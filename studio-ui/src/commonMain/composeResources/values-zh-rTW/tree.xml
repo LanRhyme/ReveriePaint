@@ -8,6 +8,7 @@
     <string name="tree_ora_only">此圖層結構請儲存為 OpenRaster (.ora)</string>
     <string name="tree_local_saved">已保留局部選取範圍，Android 開啟時會轉為全域選取範圍</string>
     <string name="tree_links_saved">已儲存。Android 開啟時，複製圖層會轉為繪畫圖層，局部選取範圍會轉為全域選取範圍</string>
+    <string name="tree_infinite_copy">無限畫布已按固定尺寸開啟，請另存副本</string>
     <string name="tree_clone_imported">專案未記錄複製來源，已作為繪畫圖層開啟</string>
     <string name="tree_clone_saved">已保留複製關聯，Android 開啟時會轉為繪畫圖層</string>
     <string name="tree_mask_defaults_saved">舊版桌面端無法開啟，Android 可能改變蒙版在畫布外的底色</string>

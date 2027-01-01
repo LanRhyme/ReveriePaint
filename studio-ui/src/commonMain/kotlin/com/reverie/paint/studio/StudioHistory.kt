@@ -93,6 +93,11 @@ class StudioActions {
 
     fun clonePixelsImported() = show(Res.string.tree_clone_imported, Res.drawable.ic_copy)
 
+    fun infiniteCopyImported(clones: Boolean) {
+        val detail = if (clones) Res.string.tree_clone_imported else null
+        show(Res.string.tree_infinite_copy, Res.drawable.ic_copy, detail)
+    }
+
     fun revpSaved(clones: Boolean, localSelections: Boolean, maskDefaults: Boolean = false) {
         val links = when {
             clones && localSelections -> Res.string.tree_links_saved

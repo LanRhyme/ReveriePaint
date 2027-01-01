@@ -12,6 +12,7 @@
     <string name="tree_ora_only">Save this layer structure as OpenRaster (.ora).</string>
     <string name="tree_local_saved">Local selections saved. Android opens them as global selections.</string>
     <string name="tree_links_saved">Saved. Android opens clones as paint layers and local selections as global selections.</string>
+    <string name="tree_infinite_copy">Opened the infinite canvas as a fixed-size copy.</string>
     <string name="tree_clone_imported">Clone sources missing. Opened as paint layers.</string>
     <string name="tree_clone_saved">Clones linked on desktop. Android opens them as paint layers.</string>
     <string name="tree_mask_defaults_saved">Older desktop versions cannot open this file. Android may change the mask beyond the canvas.</string>

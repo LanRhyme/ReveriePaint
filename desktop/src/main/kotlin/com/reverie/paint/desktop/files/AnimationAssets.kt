@@ -72,11 +72,17 @@ internal enum class RevpPatternTransform(
 
     fun bitmap(info: DocumentInfo, index: Int, dx: Int, dy: Int): BufferedImage {
         val node = info.layers[index].node
+        val tile = Core.fillLayerPattern(index) ?: fail(FileError.WRITE)
+        return transform(node, tile, dx, dy, info.width, info.height)
+    }
+
+    private fun transform(
+        node: LayerNode, tile: IntArray, dx: Int, dy: Int, canvasWidth: Int, canvasHeight: Int,
+    ): BufferedImage {
         val w = node.patternWidth
         val h = node.patternHeight
-        val tile = Core.fillLayerPattern(index) ?: fail(FileError.WRITE)
-        val cols = IntArray(w) { Math.floorMod(if (flipX) info.width - 1 - it else it - dx, w) }
-        val rows = IntArray(h) { Math.floorMod(if (flipY) info.height - 1 - it else it - dy, h) * w }
+        val cols = IntArray(w) { Math.floorMod(if (flipX) canvasWidth - 1 - it else it - dx, w) }
+        val rows = IntArray(h) { Math.floorMod(if (flipY) canvasHeight - 1 - it else it - dy, h) * w }
         val width = if (transpose) h else w
         val height = if (transpose) w else h
         val image = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
@@ -85,6 +91,15 @@ internal enum class RevpPatternTransform(
             pixels[y * width + x] = tile[if (transpose) rows[x] + cols[y] else rows[y] + cols[x]]
         }
         return image
+    }
+
+    companion object {
+        /** Shift the complete tile before comparing its projection, including repeats outside the original frame. */
+        fun shifted(node: LayerNode, tile: IntArray, dx: Int, dy: Int): IntArray {
+            if (dx % node.patternWidth == 0 && dy % node.patternHeight == 0) return tile
+            val image = Shift.transform(node, tile, dx, dy, node.patternWidth, node.patternHeight)
+            return (image.raster.dataBuffer as DataBufferInt).data
+        }
     }
 }
 

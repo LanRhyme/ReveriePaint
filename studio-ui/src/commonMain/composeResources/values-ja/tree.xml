@@ -8,6 +8,7 @@
     <string name="tree_ora_only">このレイヤー構成は OpenRaster (.ora) 形式で保存してください。</string>
     <string name="tree_local_saved">ローカル選択範囲を保存しました。Android では全体の選択範囲として開きます。</string>
     <string name="tree_links_saved">保存しました。Android ではクローンは描画レイヤーに、ローカル選択範囲は全体の選択範囲になります。</string>
+    <string name="tree_infinite_copy">無限キャンバスを固定サイズのコピーとして開きました</string>
     <string name="tree_clone_imported">クローン元の記録がないため、ペイントレイヤーとして開きました</string>
     <string name="tree_clone_saved">クローンのリンクを保存しました。Android ではペイントレイヤーとして開きます</string>
     <string name="tree_mask_defaults_saved">旧デスクトップ版では開けません。Android ではキャンバス外のマスクが変わる場合があります。</string>

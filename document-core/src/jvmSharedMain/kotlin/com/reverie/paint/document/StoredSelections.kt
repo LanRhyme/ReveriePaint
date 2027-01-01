@@ -14,7 +14,7 @@ private const val REVP_HOST = "desktopHost"
 /** Desktop REVP host rows are physical indices until masks and the reserved paper have been folded. */
 internal fun JSONObject.readSelections(
     oraSources: List<LayerSource>? = null, desktopRevp: Boolean = false,
-    oraGroupHosts: Map<String, Int> = emptyMap(),
+    oraGroupHosts: Map<String, Int> = emptyMap(), paths: RevpPaths = RevpPaths.Png,
 ): List<RasterSelection> {
     if (!has(STORED_SELECTIONS)) return emptyList()
     val list = optJSONArray(STORED_SELECTIONS) ?: fail(ProjectIssue.DAMAGED)
@@ -39,8 +39,9 @@ internal fun JSONObject.readSelections(
             supported(desktopRevp)
             item.opt(REVP_HOST) as? Int ?: fail(ProjectIssue.DAMAGED)
         } else null
-        supported(item.length() == (if (host == null) 3 else 4) && !file.endsWith(".tiles"))
-        valid(file == selectionPath(index))
+        supported(item.length() == (if (host == null) 3 else 4))
+        supported(paths == RevpPaths.Tiles || !file.endsWith(".tiles"))
+        valid(file == paths.selection(index))
         RasterSelection(id, name, host)
     }
 }

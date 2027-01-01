@@ -28,11 +28,21 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
     fun openRevp(file: File): ZipFile = openBoundedZip(file, maxRevpEntries)
 
     fun readRevpProject(zip: ZipFile): RevpContents {
+        val result = inspectRevp(zip, allowAnimation = true, allowTiles = false)
+        return RevpContents(result.project, result.timeline)
+    }
+
+    /** Opt in to finite copies of infinite drawings. A gallery can inspect this without inflating any tiles. */
+    fun readRevpImport(zip: ZipFile, allowAnimation: Boolean = true): RevpImport =
+        inspectRevp(zip, allowAnimation, allowTiles = true)
+
+    private fun inspectRevp(zip: ZipFile, allowAnimation: Boolean, allowTiles: Boolean): RevpImport {
         val format = RasterFormat.REVP
         val files = zip.manifestFiles(format, maxRevpEntries)
-        val contents = readRevp(zip, allowAnimation = true)
-        val project = validateManifest(zip, format, files, contents.project, contents.timeline, contents.assets)
-        return RevpContents(project, contents.timeline)
+        val contents = readRevp(zip, allowAnimation, allowTiles)
+        val tiles = contents.paper?.let { RevpTileSource(zip, contents.project, limits, it) }
+        val project = validateManifest(zip, format, files, contents.project, contents.timeline, contents.assets, tiles)
+        return RevpImport(project, contents.timeline, tiles)
     }
 
     fun readManifest(zip: ZipFile, format: RasterFormat): RasterProject {
@@ -54,7 +64,7 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
 
     private fun validateManifest(
         zip: ZipFile, format: RasterFormat, files: Set<String>, project: RasterProject, timeline: RasterTimeline? = null,
-        assets: Set<RevpTimelineAsset> = emptySet(),
+        assets: Set<RevpTimelineAsset> = emptySet(), tiles: RevpTileSource? = null,
     ): RasterProject {
         val hasComments = !zip.comment.isNullOrEmpty() || zip.entries().asSequence().any { !it.comment.isNullOrEmpty() }
         limits.validate(project, format)
@@ -90,7 +100,10 @@ class ProjectArchiveCodec(val limits: RasterLimits, internal val xml: ManifestXm
         for (item in audio) valid(paths.add("assets/" + item.clip.name))
         val motion = timeline?.motionAssets(project.document).orEmpty()
         for (name in motion.keys) valid(paths.add("assets/$name"))
-        val entryLimit = baseEntries + selections.size + sidecars + keys + assets.size + audio.size + motion.size
+        val continuations = tiles?.continuations().orEmpty()
+        for (part in continuations) valid(paths.add(part))
+        val entryLimit = baseEntries + selections.size + sidecars + keys + assets.size + audio.size + motion.size +
+            continuations.size
         if (zip.size() > entryLimit) fail(ProjectIssue.LIMIT)
         if (timeline != null) {
             if (project.editable) valid("mimetype" in files)

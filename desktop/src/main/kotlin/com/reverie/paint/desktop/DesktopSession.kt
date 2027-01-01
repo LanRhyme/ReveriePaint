@@ -1091,7 +1091,7 @@ internal class DesktopSession(
         val opened = if (!asTemplate && file.extension.equals("revp", true)) {
             runTimelineTask { task -> openForDisplay(beforeOpen, task, editCopy, restore) } ?: return@submitCanvas
         } else DocumentFiles.load(file)
-        val (writable, metadata, importedClonePixels, animated) = when (opened) {
+        val (writable, metadata, importedClonePixels, animated, finiteCopy) = when (opened) {
             is TimelineSource -> {
                 if (onTimeline == null) throw FileFailure(FileError.FEATURES, null)
                 publish {
@@ -1129,7 +1129,8 @@ internal class DesktopSession(
             target = file.takeIf { writable && !independent }
             state.busy = false
             if (!independent) rememberFile(file)
-            if (importedClonePixels) state.actions.clonePixelsImported()
+            if (finiteCopy) state.actions.infiniteCopyImported(importedClonePixels)
+            else if (importedClonePixels) state.actions.clonePixelsImported()
             done()
         }
     }

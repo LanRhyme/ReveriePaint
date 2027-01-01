@@ -18,11 +18,14 @@ import com.reverie.paint.document.RasterFormat
 import com.reverie.paint.document.RasterLayer
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.document.RasterProject
+import com.reverie.paint.document.RasterTransfer
+import com.reverie.paint.document.RevpImport
 import com.reverie.paint.document.canExportKra
 import com.reverie.paint.document.canUseRevpBackground
 import com.reverie.paint.document.hasLayerPixels
 import com.reverie.paint.document.oraMaskPath
 import com.reverie.paint.document.ink.InkCodec
+import com.reverie.paint.document.ink.InkTransforms
 import com.reverie.paint.document.oraInkPath
 import com.reverie.paint.document.oraPatternPath
 import com.reverie.paint.document.revpInkPath
@@ -61,7 +64,7 @@ internal sealed interface OpenResult
 
 internal data class OpenedDocument(
     val writable: Boolean, val metadata: RasterMetadata, val importedClonePixels: Boolean = false,
-    val animated: Boolean = false,
+    val animated: Boolean = false, val finiteCopy: Boolean = false,
 ) : OpenResult
 
 internal class ProjectTransfer(source: RasterDocument) {
@@ -106,8 +109,21 @@ private fun RasterProject.upgradeMaskComps(): RasterProject {
     return copy(document = document.copy(layers = layers), metadata = metadata.copy(layerComps = book.copy(items = items)))
 }
 
-private fun decodeProject(file: File, format: RasterFormat) =
-    archiveCodec.open(file).use { zip -> decodeProject(zip, format, archiveCodec.readManifest(zip, format)) }
+private fun decodeProject(file: File, format: RasterFormat) = if (format == RasterFormat.REVP) {
+    archiveCodec.openRevp(file).use { zip -> archiveCodec.readRevpImport(zip, allowAnimation = false).decode(zip) }
+} else archiveCodec.open(file).use { zip -> decodeProject(zip, format, archiveCodec.readManifest(zip, format)) }
+
+/** Share validation and the final native transaction with PNG projects. Never make a finite copy writable in place. */
+private fun RevpImport.decode(zip: ZipFile, checkActive: () -> Unit = {}): Pair<ProjectTransfer, OpenedDocument> {
+    val source = tiles ?: return decodeProject(zip, RasterFormat.REVP, project)
+    supported(project.document.layers.all { it.blendMode in Core.BLEND_MODES })
+    val transfer = source.read(checkActive)
+    val copy = project.copy(document = transfer.document).upgradeMaskComps()
+    val data = ProjectTransfer(copy.document)
+    LayerReader(zip, RasterFormat.REVP, copy).importTiles(transfer, data, checkActive)
+    checkActive()
+    return data to OpenedDocument(false, copy.metadata, copy.importedClonePixels, finiteCopy = true)
+}
 
 private fun decodeProject(zip: ZipFile, format: RasterFormat, source: RasterProject): Pair<ProjectTransfer, OpenedDocument> {
     val project = source.upgradeMaskComps()
@@ -132,7 +148,10 @@ internal fun openForDisplay(
         editCopy.version.checkCurrent()
     }
     val decoded = archiveCodec.openRevp(realFile).use { zip ->
-        val (project, timeline) = archiveCodec.readRevpProject(zip)
+        val contents = archiveCodec.readRevpImport(zip)
+        val project = contents.project
+        val timeline = contents.timeline
+        if (recovery && contents.tiles != null) fail(FileError.RECOVERY)
         if (editCopy != null && editCopy.preview.timeline != timeline) fail(FileError.CHANGED)
         if (timeline != null) {
             if (recovery && !project.editable) fail(FileError.RECOVERY)
@@ -150,7 +169,7 @@ internal fun openForDisplay(
             source.checkCurrent()
             return@fileIO TimelineSource(source, preview, project.document.canEdit(timeline))
         }
-        decodeProject(zip, RasterFormat.REVP, project)
+        contents.decode(zip, task::checkActive)
     }
     version.checkCurrent()
     source.checkCurrent()
@@ -195,9 +214,11 @@ internal fun checkGalleryDocument(file: File, task: TimelineTask = TimelineTask(
         in DocumentFiles.imageExtensions -> readRaster(file).flush()
         "psd", "kra" -> decodeLayeredImage(file)
         "revp" -> archiveCodec.openRevp(file).use { zip ->
-            val (project, timeline) = archiveCodec.readRevpProject(zip)
+            val contents = archiveCodec.readRevpImport(zip)
+            val project = contents.project
+            val timeline = contents.timeline
             when {
-                timeline == null -> decodeProject(zip, RasterFormat.REVP, project)
+                timeline == null -> contents.decode(zip, task::checkActive)
                 project.editable -> verifyAnimation(zip, project, timeline, task)
                 else -> {
                     supported(project.document.layers.all { it.blendMode in Core.BLEND_MODES })
@@ -249,6 +270,45 @@ internal class LayerReader(private val zip: ZipFile, private val format: RasterF
     fun read(target: ProjectTransfer?, checkActive: () -> Unit = {}): Boolean =
         readLayers(target, checkActive, overwrite = target == null)
 
+    /** Sparse devices store the full raster snapshot in world coordinates, independently of editable sources. */
+    fun importTiles(planes: RasterTransfer, target: ProjectTransfer, checkActive: () -> Unit) {
+        val dx = -planes.originX
+        val dy = -planes.originY
+        planes.masks?.copyInto(target.masks)
+        planes.selectionMasks.copyInto(target.selectionMasks)
+        for ((index, layer) in project.document.layers.withIndex()) {
+            checkActive()
+            val pixels = planes.pixels[index]
+            val node = layer.node
+            if (node.vector) readInk(index, target.vector, retain = true, dx = dx, dy = dy)
+            target.pixels[index] = when (node.kind) {
+                LayerKind.Pattern -> readPattern(index, node, pixels, dx, dy)
+                LayerKind.Fill -> {
+                    valid(pixels.all { it == node.argument })
+                    IntArray(0)
+                }
+                else -> pixels
+            }
+        }
+    }
+
+    /** Always validate the editable record, including when verifying a save destination. */
+    private fun readInk(index: Int, vector: DesktopInkLayers, retain: Boolean, dx: Int = 0, dy: Int = 0) {
+        val source = project.sources[index]
+        val bytes = source.inlineInk ?: zip.readEntry(source.inkPath ?: fail(FileError.DAMAGED), vector.bytesLeft)
+        if (bytes.size > vector.bytesLeft) fail(FileError.LIMIT)
+        try {
+            val data = if (dx == 0 && dy == 0) bytes else {
+                val ink = InkCodec.decode(bytes)
+                val shifted = InkTransforms.translate(ink, dx, dy)
+                if (shifted === ink) bytes else InkCodec.encode(shifted)
+            }
+            vector.accept(index, data, retain)
+        } catch (bad: IllegalArgumentException) {
+            fail(FileError.DAMAGED, bad)
+        }
+    }
+
     /** Android previews must validate the whole archive, even though it cannot be overwritten. */
     fun verifyPreview(timeline: RasterTimeline, task: TimelineTask) {
         readLayers(null, task::checkActive, overwrite = false)
@@ -278,16 +338,7 @@ internal class LayerReader(private val zip: ZipFile, private val format: RasterF
             val layer = layers[index]
             val node = layer.node
             val source = project.sources[index]
-            if (node.vector) {
-                val bytes = source.inlineInk ?: zip.readEntry(source.inkPath ?: fail(FileError.DAMAGED), vector.bytesLeft)
-                // Also validate when checking the overwrite destination. A valid projection
-                // alone cannot recover editable lines or the original Android brush data.
-                try {
-                    vector.accept(index, bytes, retain = target != null)
-                } catch (bad: IllegalArgumentException) {
-                    fail(FileError.DAMAGED, bad)
-                }
-            }
+            if (node.vector) readInk(index, vector, retain = target != null)
             source.maskPath?.let { path ->
                 layerInput(path).use { input ->
                     if (revp) {
@@ -336,11 +387,7 @@ internal class LayerReader(private val zip: ZipFile, private val format: RasterF
                         LayerKind.Adjustment -> valid(pixels.all { it == 0 })
                         LayerKind.Fill -> valid(pixels.all { it == node.argument })
                         LayerKind.Pattern -> {
-                            val tile = node.generatorColor?.let { color ->
-                                // Android also writes the projected layer PNG. Refuse conflicting backups.
-                                valid(pixels.all { it == color || (it ushr 24 == 0 && color ushr 24 == 0) })
-                                intArrayOf(color)
-                            } ?: readPattern(index, node.patternWidth, node.patternHeight, pixels)
+                            val tile = readPattern(index, node, pixels)
                             if (target != null) target.pixels[index] = tile
                         }
                         LayerKind.Clone -> valid(pixels.contentEquals(originals[node.argument]))
@@ -372,10 +419,18 @@ internal class LayerReader(private val zip: ZipFile, private val format: RasterF
     }
 
     // A reader without the extension sees the full layer. Reject conflicts before opening or overwriting.
-    private fun readPattern(index: Int, w: Int, h: Int, projection: IntArray): IntArray {
+    private fun readPattern(
+        index: Int, node: LayerNode, projection: IntArray, dx: Int = 0, dy: Int = 0,
+    ): IntArray {
+        node.generatorColor?.let { color ->
+            valid(projection.all { it == color || (it ushr 24 == 0 && color ushr 24 == 0) })
+            return intArrayOf(color)
+        }
+        val w = node.patternWidth
+        val h = node.patternHeight
         val png = if (revp) project.sources[index].patternPng ?: fail(FileError.DAMAGED)
         else zip.readEntry(oraPatternPath(index), w * h * 5 + MAX_MANIFEST_BYTES)
-        val tile = MemoryCacheImageInputStream(ByteArrayInputStream(png)).use { input ->
+        val original = MemoryCacheImageInputStream(ByteArrayInputStream(png)).use { input ->
             // Android imports can carry RGB or PNG metadata. Never strip it on an in-place save.
             val replaceable = input.checkPng(w, h)
             valid(replaceable || (revp && !project.editable))
@@ -383,6 +438,7 @@ internal class LayerReader(private val zip: ZipFile, private val format: RasterF
             valid(bitmap.width == w && bitmap.height == h)
             bitmap.getRGB(0, 0, w, h, null, 0, w)
         }
+        val tile = RevpPatternTransform.shifted(node, original, dx, dy)
         for (y in 0 until height) {
             val row = y % h * w
             for (x in 0 until width) valid(projection[y * width + x] == tile[row + x % w])

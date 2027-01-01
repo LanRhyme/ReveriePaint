@@ -87,13 +87,22 @@ private fun JSONObject.maskDefaultBlack(xml: Element?, desktop: Boolean): Boolea
     return value == 0
 }
 
-private fun checkRasterProject(meta: JSONObject) {
-    supported(meta.int("version") == 1 && !meta.flag("infiniteCanvas"))
+/** A non-null result is the projection color of Android's unbounded paper, never an editable desktop file. */
+private fun checkRasterProject(meta: JSONObject, allowTiles: Boolean): Int? {
+    val version = meta.int("version")
+    val infinite = meta.flag("infiniteCanvas")
+    supported(if (infinite) allowTiles && version == 2 else version == 1)
     supported(meta.int("colorDepth", 8) == 8 && meta.optString("colorMode", "RGB") in setOf(
         "RGB", "RGB 8-bit", "RGB 8-bit (sRGB)",
     ))
     supported(!meta.flag("isCollab"))
     supported(meta.emptyList("active3DLayers"))
+    if (!infinite) return null
+    supported(meta.optString("appName") == "ReveriePaint")
+    valid(meta.int("width") == 0 && meta.int("height") == 0)
+    val color = meta.number("backgroundArgb")
+    valid(color == color.toLong().toDouble() && color.toLong() in 0L..0xffffffffL)
+    return color.toLong().toInt()
 }
 
 private fun Element.argb(key: String): Int {
@@ -247,7 +256,7 @@ private fun readRevpLayer(
 }
 
 /** Android prioritizes layers.xml over meta.json. Never accept different trees or a raster fallback for vector ink. */
-private fun checkRevpNode(node: Element, layer: RasterLayer, index: Int) {
+private fun checkRevpNode(node: Element, layer: RasterLayer, index: Int, paths: RevpPaths) {
     val background = index == 0
     valid(blendMode(node.attr("compositeop", "normal")) == layer.blendMode)
     valid(layer.node.group || !node.hasAttribute("panel"))
@@ -260,7 +269,7 @@ private fun checkRevpNode(node: Element, layer: RasterLayer, index: Int) {
     if (!REVP.hasLayerPixels(layer.node)) {
         supported(node.int("x", 0) == 0 && node.int("y", 0) == 0)
     } else {
-        valid(node.getAttribute("filename") == REVP.layerPath(index))
+        valid(node.getAttribute("filename") == paths.layer(index))
     }
     valid(node.int("background", 0) == background.bit())
     valid(node.int("opacity", 255) == layer.opacity && node.int("visible", 1) == layer.visible.bit())
@@ -305,14 +314,19 @@ internal fun IntArray.revpHostPosition(row: Int): Int {
 /** Keep the actual declarations until path validation. A legacy script can lack optional sidecars. */
 internal class RevpArchive(
     val project: RasterProject, val timeline: RasterTimeline?, val assets: Set<RevpTimelineAsset>,
+    val paper: Int?,
 )
 
-internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean): RevpArchive {
+internal fun ProjectArchiveCodec.readRevp(
+    zip: ZipFile, allowAnimation: Boolean, allowTiles: Boolean = false,
+): RevpArchive {
     val text = zip.readEntry(RevpManifest.ENTRY).decodeToString(throwOnInvalidSequence = true)
     val manifest = RevpManifest(parseProjectJson(text))
     val meta = manifest.json
-    checkRasterProject(meta)
-    val assets = meta.readRevpAssets(zip, allowAnimation, limits.maxLayers)
+    val paper = checkRasterProject(meta, allowTiles)
+    val paths = if (paper == null) RevpPaths.Png else RevpPaths.Tiles
+    val animation = allowAnimation && paper == null
+    val assets = meta.readRevpAssets(zip, animation, limits.maxLayers)
     val list = meta.getJSONArray("layers")
     // Android serializes local selections as rows. Their byte masks have a separate budget.
     val rowLimit = limits.maxLayers + 1 + MAX_STORED_SELECTIONS
@@ -322,7 +336,9 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
         bytes.checkRevpTreeSize(list.length())
         xml.read(bytes, "layers")
     }
-    supported(tree?.hasAttribute("raster") != true && tree?.hasAttribute(LEGACY_MASK_ATTRIBUTE) != true)
+    supported(tree?.hasAttribute(LEGACY_MASK_ATTRIBUTE) != true)
+    if (paper == null) supported(tree?.hasAttribute("raster") != true)
+    else supported(tree?.getAttribute("raster") == "tiles-v1")
     valid(tree?.hasAttribute("panel") != true && !meta.has("panel"))
     valid(inkAttributes.none { tree?.hasAttribute(it) == true || meta.has(it) })
     valid(!meta.has(MASK_DEFAULT_JSON) && tree?.hasAttribute(MASK_DEFAULT_XML) != true)
@@ -342,7 +358,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
     val clones = nodes?.any { it.tagName == CLONE_TAG } == true
     val vectors = nodes?.any { inkAttributes.any(it::hasAttribute) } == true
     val desktop = meta.optString("appName") == DESKTOP_APP
-    val selections = meta.readSelections(desktopRevp = desktop)
+    val selections = meta.readSelections(desktopRevp = desktop, paths = paths)
     if (selections.size + selectionRows.size > MAX_STORED_SELECTIONS) fail(ProjectIssue.LIMIT)
     val localMasks = selections.any { it.hostIndex != null }
     val rowReferences = localMasks || clones || vectors || masks.isNotEmpty()
@@ -390,7 +406,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
             isReference = id != null && id == reference, uuid = id,
         )
         if (nodes != null) {
-            checkRevpNode(nodes[i], layer, i)
+            checkRevpNode(nodes[i], layer, i, paths)
             // REVP snapshots use canvas coordinates. ReverieCoreLayerIO applies node offsets
             // before restoring those pixels, so translating the PNG here would move it twice.
             val x = nodes[i].int("x", 0)
@@ -466,7 +482,7 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
         valid(meta.int("selectedLayerIndex") == selected && meta.int("activeLayerIndex") == selected)
         valid(meta.int("layerCount") == layers.size)
     }
-    val synthetic = !existingPaper && reservedPaper(meta, nodes, layers, selected, editable)
+    val synthetic = paper == null && !existingPaper && reservedPaper(meta, nodes, layers, selected, editable)
     val start = synthetic.bit()
     val background = when {
         desktop && meta.has(BACKGROUND_INDEX) -> meta.int(BACKGROUND_INDEX).also {
@@ -504,15 +520,16 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
     } + selectionRows.map { row ->
         val mask = layers[row]
         val host = positions.revpHostPosition(maskHosts.getValue(row))
-        RasterSelection(mask.uuid ?: REVP.layerPath(row), mask.name, host)
+        RasterSelection(mask.uuid ?: paths.layer(row), mask.name, host)
     }
     // Global history and layer nodes use different file names and different pixel encodings.
-    val selectionSources = selections.indices.map { SelectionSource(selectionPath(it), it) } +
+    val selectionSources = selections.indices.map { SelectionSource(paths.selection(it), it) } +
         selectionRows.mapIndexed { index, row ->
-            SelectionSource(REVP.layerPath(row), selections.size + index, layerMask = true)
+            SelectionSource(paths.layer(row), selections.size + index, layerMask = true)
         }
     val document = RasterDocument(
-        meta.int("width"), meta.int("height"), hosts.map(layers::get), active, saved,
+        meta.int(if (paper == null) "width" else "canvasWidth"),
+        meta.int(if (paper == null) "height" else "canvasHeight"), hosts.map(layers::get), active, saved,
     )
     if (existingPaper) {
         valid(document.canUseRevpBackground())
@@ -521,12 +538,12 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
     val project = RasterProject(
         document,
         hosts.map { index ->
-            val path = if (REVP.hasLayerPixels(layers[index].node)) REVP.layerPath(index) else ""
+            val path = if (REVP.hasLayerPixels(layers[index].node)) paths.layer(index) else ""
             val mask = rows?.transparencyByHost?.get(index)
             val vector = layers[index].node.vector
             val inlineInk = if (vector) nodes?.get(index)?.readInlineInk() else null
             LayerSource(
-                path, maskPath = mask?.let(REVP::layerPath), patternPng = patterns[index],
+                path, maskPath = mask?.let(paths::layer), patternPng = patterns[index],
                 revpMaskDefaultBlack = mask?.let(maskDefaults::get),
                 legacyRevpMask = mask != null && nodes?.get(mask)?.legacyRevpMask == true,
                 inkPath = if (vector && inlineInk == null) revpInkPath(index) else null, inlineInk = inlineInk,
@@ -541,14 +558,14 @@ internal fun ProjectArchiveCodec.readRevp(zip: ZipFile, allowAnimation: Boolean)
         val modified = meta.opt("modifiedTime") as? Number
         valid(modified != null && (modified.toString().toLongOrNull() ?: 0L) > 0L)
     }
-    val timeline = meta.readRevpTimeline(document, positions, allowAnimation, limits, desktopTimeline, assets)
+    val timeline = meta.readRevpTimeline(document, positions, animation, limits, desktopTimeline, assets)
     // Unknown view hints must not change synthetic paper detection or invalidate a complete layer tree.
     val result = when {
         meta.optString("appName") == "ReveriePaint" -> project.withoutTransformStashes(limits)
         project.editable && !knownView -> project.copy(editable = false)
         else -> project
     }
-    return RevpArchive(result, timeline, assets.declared)
+    return RevpArchive(result, timeline, assets.declared, paper)
 }
 
 private fun Boolean.bit() = if (this) 1 else 0

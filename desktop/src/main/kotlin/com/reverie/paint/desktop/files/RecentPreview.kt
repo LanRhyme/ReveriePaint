@@ -75,7 +75,7 @@ internal fun readRecentPreview(file: File, metadataOnly: Boolean = false): Recen
                     val limit = if (name == "layers.xml") MAX_REVP_TREE_BYTES else EMBEDDED_BYTES
                     valid(entry.compressedSize in 1L..limit.toLong())
                 }
-                val contents = if (revp) archiveCodec.readRevpProject(zip) else null
+                val contents = if (revp) archiveCodec.readRevpImport(zip) else null
                 val project = contents?.project ?: archiveCodec.readManifest(zip, format)
                 val document = project.document
                 val image = if (metadataOnly) null else zip.preview(format.thumbnail) ?: zip.preview(format.preview)

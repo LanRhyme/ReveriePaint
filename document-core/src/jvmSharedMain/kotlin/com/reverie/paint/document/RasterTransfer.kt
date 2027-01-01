@@ -10,4 +10,6 @@ class RasterTransfer internal constructor(
     val masks: Array<IntArray?>? = null,
     /** One byte of coverage per pixel, in document.selections order. */
     val selectionMasks: Array<ByteArray> = emptyArray(),
+    /** World position of the top-left pixel. Hosts use the same origin for editable ink and repeating patterns. */
+    val originX: Int = 0, val originY: Int = 0,
 )

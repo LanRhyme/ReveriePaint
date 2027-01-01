@@ -12,6 +12,7 @@
     <string name="tree_ora_only">此图层结构请保存为 OpenRaster (.ora)</string>
     <string name="tree_local_saved">已保留局部选区，Android 打开时会转为全局选区</string>
     <string name="tree_links_saved">已保存。Android 打开时，克隆层会转为绘画层，局部选区会转为全局选区</string>
+    <string name="tree_infinite_copy">无限画布已按固定大小打开，请另存为副本</string>
     <string name="tree_clone_imported">工程未记录克隆来源，已按绘画层打开</string>
     <string name="tree_clone_saved">已保留克隆关联，Android 打开时会转为绘画层</string>
     <string name="tree_mask_defaults_saved">旧版桌面端无法打开，Android 可能改变蒙版扩边底色</string>
