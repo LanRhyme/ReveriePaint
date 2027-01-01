@@ -50,7 +50,7 @@ internal object DesktopBundledStamps {
     internal fun decode(source: InputStream, name: String): StampSource {
         val input = DataInputStream(source.buffered())
         val version = input.readInt()
-        require(version in DesktopStampRecord.RPT6..DesktopStampRecord.RPT8)
+        require(version in DesktopStampRecord.RPT6..DesktopStampRecord.RPT9)
         val width = input.readUnsignedShort()
         val height = input.readUnsignedShort()
         require(width in 1..512 && height in 1..512)

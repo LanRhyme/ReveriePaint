@@ -5,6 +5,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
 import com.reverie.paint.document.LayerBlend
 import com.reverie.paint.model.BrushSizeLimits
+import com.reverie.paint.model.DynamicOptionConfig
 
 /** Per-dab HSV variation and the maximum contribution of the current secondary color. */
 @Immutable
@@ -47,7 +48,7 @@ data class StampVariation(
     }
 }
 
-/** Defaults from an imported brush. A minimum of one means the channel is independent of pressure. */
+/** Defaults from an imported brush. Without a curve, a minimum of one disables pressure on that channel. */
 data class StampPreset(
     val diameter: Float,
     val opacity: Float,
@@ -61,12 +62,14 @@ data class StampPreset(
     /** A temporary eraser toggle must leave the preset's original paint operation intact. */
     val composite: LayerBlend = LayerBlend.Normal,
     val eraser: Boolean = false,
+    /** Only curves that cannot be reconstructed from a pressure minimum need extra settings. */
+    val curves: Map<StampChannel, DynamicOptionConfig> = emptyMap(),
 ) {
     val usesComposite get() = eraser || composite != LayerBlend.Normal
 
     val valid: Boolean get() = diameter in BrushSizeLimits.DIAMETERS && opacity in 0f..1f && flow in 0f..1f &&
         sizeMinimum in 0f..1f && opacityMinimum in 0f..1f && flowMinimum in 0f..1f && variation.valid &&
-        surface?.valid != false && composite != LayerBlend.Erase
+        surface?.valid != false && composite != LayerBlend.Erase && validPressureCurves()
 }
 
 /** The host owns the full mask. The small preview is an unrotated coverage map in the alpha channel. */
@@ -153,7 +156,10 @@ class StudioStamps(private val raster: StudioRasterPresets = StudioRasterPresets
 
     internal fun resetScatter() = update {
         val reset = it.preset?.let { tip ->
-            tip.copy(variation = tip.variation.copy(scatterCount = 1, scatterPressure = false))
+            tip.copy(
+                variation = tip.variation.copy(scatterCount = 1, scatterPressure = false),
+                curves = tip.curves - StampChannel.Scatter,
+            )
         }
         it.copy(scatter = 0f, scatterBothAxes = true, preset = reset)
     }

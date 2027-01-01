@@ -60,7 +60,7 @@ private fun brushFileVersion(keys: Set<String>) = when {
 private fun StudioPresetParameters.inRange() =
     size in BrushSizeLimits.DIAMETERS && opacity in 0f..1f && flow in 0f..1f
 
-/** RPT6 stores the editor parameters only. Names and immutable images remain with the catalog. */
+/** The settings record stores editor parameters only. Names and immutable images remain with the catalog. */
 private fun decodeRasterEdit(id: String, record: String): RasterBrushSettings {
     require(validPresetFilename(id) && id.endsWith(".kpp"))
     val edit = decodeStampSettings(DesktopKppPreset.displayName(id), record)

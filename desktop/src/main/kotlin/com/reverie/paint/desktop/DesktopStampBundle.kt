@@ -187,10 +187,13 @@ private fun ImportedTip.preview(original: ByteArray): ByteArray {
 /** The settings block excludes the immutable GIH reference. Ordinary brushes keep their RPT6 encoding. */
 internal fun DesktopTipSettings.encodeSettings(): String {
     val bytes = ByteArrayOutputStream()
-    val extended = preset?.requiresRPT8 == true
-    val version = if (extended) DesktopStampRecord.RPT8 else DesktopStampRecord.RPT6
+    val version = preset.settingsVersion
     DataOutputStream(bytes).use { DesktopStampRecord.write(it, version, this) }
-    val header = if (extended) PortableStampRecord.EXTENDED_PREFIX else ""
+    val header = when (version) {
+        DesktopStampRecord.RPT9 -> PortableStampRecord.CURVE_PREFIX
+        DesktopStampRecord.RPT8 -> PortableStampRecord.EXTENDED_PREFIX
+        else -> ""
+    }
     return header + Base64.getEncoder().encodeToString(bytes.toByteArray())
 }
 
@@ -198,11 +201,15 @@ internal fun decodeStampSettings(name: String, encoded: String): DesktopTipSetti
     valid(name == name.trim() && name.isNotEmpty() && name.length <= StudioStamps.MAX_NAME_LENGTH)
     valid(name.none { it.isISOControl() })
     valid(encoded.length in 1..PortableStampRecord.MAX_SETTING_CHARS)
-    val content = encoded.removePrefix(PortableStampRecord.EXTENDED_PREFIX)
-    val version = if (content == encoded) DesktopStampRecord.RPT6 else DesktopStampRecord.RPT8
+    val version = when {
+        encoded.startsWith(PortableStampRecord.CURVE_PREFIX) -> DesktopStampRecord.RPT9
+        encoded.startsWith(PortableStampRecord.EXTENDED_PREFIX) -> DesktopStampRecord.RPT8
+        else -> DesktopStampRecord.RPT6
+    }
+    val content = if (version >= DesktopStampRecord.RPT8) encoded.substringAfter('.') else encoded
     return DataInputStream(Base64.getDecoder().decode(content).inputStream()).use { input ->
         val fields = DesktopStampRecord.read(input, version, name)
-        valid(version < DesktopStampRecord.RPT8 || fields.preset?.requiresRPT8 == true)
+        valid(version == fields.preset.settingsVersion)
         valid(input.read() == -1)
         valid(fields.spacing in StudioStamps.SPACING && fields.angle in StudioStamps.ANGLE)
         valid(fields.scatter in StudioStamps.SCATTER && fields.preset?.valid != false)

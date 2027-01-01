@@ -10,7 +10,7 @@ import com.reverie.paint.desktop.DesktopStampRecord.RPT4
 import com.reverie.paint.desktop.DesktopStampRecord.RPT5
 import com.reverie.paint.desktop.DesktopStampRecord.RPT6
 import com.reverie.paint.desktop.DesktopStampRecord.RPT7
-import com.reverie.paint.desktop.DesktopStampRecord.RPT8
+import com.reverie.paint.desktop.DesktopStampRecord.RPT9
 import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.desktop.files.atomicWrite
@@ -287,7 +287,7 @@ internal class DesktopStampStore(directory: File) {
         val checksum = CRC32()
         return DataInputStream(CheckedInputStream(input.buffered(), checksum)).use { stream ->
             val version = stream.readInt()
-            if (version !in RPT1..RPT8) throw IOException("Unknown brush library")
+            if (version !in RPT1..RPT9) throw IOException("Unknown brush library")
             val count = stream.readInt()
             if (count !in 0..StudioStamps.MAX_STAMPS) throw IOException("Invalid tip count")
             val entries = List(count) {
@@ -318,8 +318,9 @@ internal class DesktopStampStore(directory: File) {
             val checksum = CRC32()
             val data = DataOutputStream(CheckedOutputStream(output, checksum))
             // Keep libraries using only the original defaults readable by older desktop builds.
+            val settingsVersion = entries.maxOfOrNull { it.preset.settingsVersion } ?: RPT6
             val version = when {
-                entries.any { it.preset?.requiresRPT8 == true } -> RPT8
+                settingsVersion > RPT7 -> settingsVersion
                 entries.any { it.pipe != null } -> RPT7
                 entries.any { it.preset != null && it.preset.variation.color != StampColor.None } -> RPT6
                 entries.any { it.preset?.surface != null } -> RPT5

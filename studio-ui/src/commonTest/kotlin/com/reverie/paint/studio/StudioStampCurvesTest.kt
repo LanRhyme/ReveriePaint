@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.studio
+
+import com.reverie.paint.model.BrushSensor
+import com.reverie.paint.model.CurvePoint
+import com.reverie.paint.model.DynamicOptionConfig
+import kotlin.test.*
+
+class StudioStampCurvesTest {
+    private val base = StampPreset(40f, 1f, 1f, .25f, 1f, .5f)
+    private val points = listOf(CurvePoint(.1f, 1f), CurvePoint(.4f, .2f), CurvePoint(.8f, .75f))
+    private val size = DynamicOptionConfig("Size", enabled = true, points = points)
+
+    @Test fun straightSlopesNeedNoExtraSettingsAndRemainEditable() {
+        for (channel in StampChannel.entries) {
+            val simple = base.pressureOption(channel)
+            assertEquals(base, base.withPressureCurve(channel, simple))
+            assertEquals(1f, simple.strength)
+            assertTrue(base.withPressureCurve(channel, simple.copy(enabled = true)).curves.isEmpty())
+        }
+        assertEquals(.625f, base.sizeResponse(.5f))
+        assertEquals(base.copy(sizeMinimum = 1f), base.withPressureMinimum(StampChannel.Size, 1f))
+    }
+
+    @Test fun descendingCurvesUseTheirOwnEndpointsAndRetainTheInteriorWhileDisabled() {
+        val preset = base.withPressureCurve(StampChannel.Size, size)
+        assertTrue(preset.valid)
+        assertEquals(1f, preset.sizeMinimum)
+        assertEquals(1f, preset.sizeResponse(.05f))
+        assertEquals(.2f, preset.sizeResponse(.4f))
+        assertEquals(.75f, preset.sizeResponse(.95f))
+        val inactive = preset.withPressureCurve(StampChannel.Size, size.copy(enabled = false))
+        assertTrue(inactive.valid)
+        assertEquals(1f, inactive.sizeResponse(.4f))
+        assertEquals(points, inactive.pressureOption(StampChannel.Size).points)
+        val edited = inactive.withPressureMinimum(StampChannel.Size, .375f)
+        assertTrue(edited.valid)
+        assertEquals(.375f, edited.sizeResponse(0f))
+        assertEquals(.2f, edited.sizeResponse(.4f))
+        assertEquals(.75f, edited.sizeResponse(1f))
+        assertEquals(points.drop(1), edited.pressureOption(StampChannel.Size).points.drop(1))
+        assertEquals(.1f, edited.pressureOption(StampChannel.Size).points.first().x)
+        assertEquals(.5f, edited.flowMinimum)
+        assertFalse(edited.withPressureMinimum(StampChannel.Size, 1f).pressureOption(StampChannel.Size).enabled)
+    }
+
+    @Test fun scatterSwitchPreservesItsOwnCurveWithoutTouchingOtherOptions() {
+        val scatter = size.copy(optionKey = "Scatter")
+        val preset = base.withPressureCurve(StampChannel.Size, size)
+            .withPressureCurve(StampChannel.Scatter, scatter)
+        assertTrue(preset.valid)
+        assertTrue(preset.variation.scatterPressure)
+        val off = preset.withPressureCurve(StampChannel.Scatter, scatter.copy(enabled = false))
+        assertTrue(off.valid)
+        assertFalse(off.variation.scatterPressure)
+        assertEquals(preset, off.withPressureCurve(StampChannel.Scatter, scatter))
+        assertEquals(size, off.pressureOption(StampChannel.Size))
+    }
+
+    @Test fun malformedOptionsAndMismatchedFloorsDoNotEnterTheLibrary() {
+        val edited = base.withPressureCurve(StampChannel.Size, size)
+        assertFalse(edited.copy(sizeMinimum = 0f).valid)
+        for (invalid in listOf(
+            size.copy(sensorId = BrushSensor.FUZZY.id),
+            size.copy(strength = .5f),
+            size.copy(optionKey = "Flow"),
+            size.copy(points = emptyList()),
+            size.copy(points = points.take(1)),
+            size.copy(points = points + points.last()),
+            size.copy(points = points.reversed()),
+            size.copy(points = List(65) { CurvePoint(it / 64f, .5f) }),
+        )) {
+            assertEquals(base, base.withPressureCurve(StampChannel.Size, invalid))
+            assertFalse(edited.copy(curves = mapOf(StampChannel.Size to invalid)).valid)
+        }
+    }
+}

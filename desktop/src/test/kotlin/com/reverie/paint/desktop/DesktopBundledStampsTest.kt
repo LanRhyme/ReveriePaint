@@ -92,7 +92,8 @@ class DesktopBundledStampsTest {
         val tip = source.tip
         assertTrue(Core.newDocument(1000, 16, 0))
         try {
-            for ((pressure, radius) in listOf(1f to 375, .5f to 188)) {
+            // Reference radii for the natural spline through (0,0), (.243523,.502183), (1,1).
+            for ((pressure, radius) in listOf(1f to 375, .5f to 308, .25f to 192, .125f to 103)) {
                 assertTrue(Core.beginStampStroke(
                     500f, 8f, pressure, -1, preset.diameter, tip.width, tip.height, tip.mask, tip.spacing,
                     0f, false, floatArrayOf(), sizeMinimum = preset.sizeMinimum, opacityMinimum = preset.opacityMinimum,

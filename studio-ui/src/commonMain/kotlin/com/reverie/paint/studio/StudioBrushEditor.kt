@@ -417,11 +417,14 @@ private fun StampScatter(state: StudioState) {
                     }
                 }
                 StudioSwitchItem(stringResource(Res.string.stamps_scatter_pressure), variation.scatterPressure) { enabled ->
-                    library.editPreset(stamp.id) { it.copy(variation = it.variation.copy(scatterPressure = enabled)) }
+                    library.editPreset(stamp.id) { tip ->
+                        val channel = StampChannel.Scatter
+                        tip.withPressureCurve(channel, tip.pressureOption(channel).copy(enabled = enabled))
+                    }
                 }
             }
             if (stamp.scatter != 0f || !stamp.scatterBothAxes || (variation?.scatterCount ?: 1) > 1 ||
-                variation?.scatterPressure == true
+                variation?.scatterPressure == true || stamp.preset?.curves?.containsKey(StampChannel.Scatter) == true
             ) {
                 RevoTextButton({ library.resetScatter() }, Modifier.fillMaxWidth()) {
                     Text(stringResource(Res.string.common_reset))

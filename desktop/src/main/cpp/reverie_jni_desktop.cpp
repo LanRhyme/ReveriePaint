@@ -414,15 +414,45 @@ bool validBuffer(JNIEnv *env, jarray array, int length)
     return length > 0 && array && env->GetArrayLength(array) >= length;
 }
 
+bool readStampCurves(JNIEnv *env, jfloatArray values, jsize length, DesktopRaster::StampPressure &out)
+{
+    using Curves = DesktopRaster::StampCurves;
+    constexpr int maskLimit = 1 << Curves::Count;
+    constexpr jsize header = 19, count = Curves::Steps + 1;
+    if (length < header + count || length > header + Curves::Count * count || (length - header) % count)
+        return false;
+    jfloat mask;
+    env->GetFloatArrayRegion(values, header - 1, 1, &mask);
+    if (env->ExceptionCheck() || !(mask >= 1 && mask < maskLimit) || int(mask) != mask) return false;
+    const std::bitset<Curves::Count> active{static_cast<unsigned>(mask)};
+    if (active.count() != size_t((length - header) / count) ||
+        (active[Curves::Scatter] && !out.scatterPressure)) return false;
+    return edit([&] {
+        auto curves = std::make_shared<Curves>();
+        jsize offset = header;
+        for (size_t i = 0; i < Curves::Count; ++i) {
+            if (!active[i]) continue;
+            auto &table = curves->tables[i];
+            table.resize(count);
+            env->GetFloatArrayRegion(values, offset, count, table.data());
+            if (env->ExceptionCheck()) return false;
+            for (const float y : table) if (!(y >= 0.f && y <= 1.f)) return false;
+            offset += count;
+        }
+        out.curves = std::move(curves);
+        return true;
+    });
+}
+
 // Same order as stampVariationPacket(). Validate integers before narrowing any untrusted float.
 bool readStampVariation(JNIEnv *env, jfloatArray values, DesktopRaster::StampPressure &out)
 {
     if (!values) return true;
     constexpr jsize base = 11, withColor = 17, withComposite = 18;
     const auto size = env->GetArrayLength(values);
-    if (!out.active() || (size != base && size != withColor && size != withComposite)) return false;
+    if (!out.active() || (size != base && size != withColor && size < withComposite)) return false;
     jfloat v[withComposite];
-    env->GetFloatArrayRegion(values, 0, size, v);
+    env->GetFloatArrayRegion(values, 0, std::min(size, withComposite), v);
     if (env->ExceptionCheck()) return false;
     if (!(v[6] >= 1.f && v[6] <= 16.f) || int(v[6]) != v[6]) return false;
     for (int i = 7; i <= 10; ++i) if (v[i] != 0.f && v[i] != 1.f) return false;
@@ -442,9 +472,11 @@ bool readStampVariation(JNIEnv *env, jfloatArray values, DesktopRaster::StampPre
             uint32_t(v[16]) != v[16]) return false;
         out.color = {v[11], v[12], v[13], v[14], v[15] != 0, uint32_t(v[16])};
     }
-    if (size == withComposite) {
-        if (!(v[17] > 0 && v[17] < int(BlendMode::Count)) || int(v[17]) != v[17]) return false;
+    if (size >= withComposite) {
+        if (!(v[17] >= 0 && v[17] < int(BlendMode::Count)) || int(v[17]) != v[17]) return false;
+        if (size == withComposite && v[17] == 0) return false;
         out.composite = BlendMode(int(v[17]));
+        if (size > withComposite && !readStampCurves(env, values, size, out)) return false;
     }
     return out.valid();
 }

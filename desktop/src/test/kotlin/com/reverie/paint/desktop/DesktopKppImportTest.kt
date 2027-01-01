@@ -8,6 +8,9 @@ import com.reverie.paint.document.kpp.KppSensors
 import com.reverie.paint.document.kpp.KppXml
 import com.reverie.paint.document.kpp.PngChunks
 import com.reverie.paint.model.BrushBundleArchive
+import com.reverie.paint.model.CurvePoint
+import com.reverie.paint.model.DynamicOptionConfig
+import com.reverie.paint.model.PortableStampRecord
 import com.reverie.paint.model.ReverieBrushManifest
 import com.reverie.paint.studio.*
 import java.io.File
@@ -90,6 +93,67 @@ class DesktopKppImportTest {
         assertEquals(settings, decodeStampSettings(item.name, settings.encodeSettings()))
         val invalid = KppXml.set(source, "diameter", "NaN")
         error(FileError.DAMAGED) { DesktopKppPreset.read(kpp(invalid), KppReadBudget()) }
+    }
+
+    @Test fun allPressureCurvesTravelInKppAsWellAsExactSettingsAndCanBeDisabledGlobally() {
+        val variation = StampVariation(sizeJitter = .25f, scatterCount = 1)
+        var params = StampPreset(32f, 1f, 1f, 1f, 1f, 1f, variation, RasterSurface())
+        for (channel in StampChannel.entries) {
+            val points = listOf(
+                CurvePoint(.01f, 1f), CurvePoint(.243523f, .5f), CurvePoint(.8f, channel.ordinal * .125f),
+            )
+            params = params.withPressureCurve(channel, DynamicOptionConfig(channel.name, true, points = points))
+        }
+        val original = StudioStamp(
+            "original", "Ink", ImageBitmap(1, 1), 2, 2, spacing = .2f, scatter = .5f, preset = params,
+        )
+        val images = mapOf("brushes/main.png" to primary)
+        val preset = stampKpp(original, "main.png", preview, images)
+        val file = archive("Curves.bundle", images + (mainPath to preset))
+        val state = StudioState()
+        read(file).prepare().commit(assets, store, emptyList())(state)
+        val selected = state.stamps.items.single()
+        assertEquals(params.curves, selected.preset?.curves)
+        assertEquals(params.variation, selected.preset?.variation)
+        val restored = StudioStamps()
+        val reopened = DesktopStampStore(home).also { it.restore(restored) }
+        assertEquals(selected.tipSettings(), restored.items.single().tipSettings())
+        val exact = root.resolve("Exact.revquill")
+        DesktopStampBundle(DesktopBrushAssets(home), reopened).write(exact, "Exact", restored.items)
+        val returned = read(exact).prepare()
+        assertEquals(0, returned.approximate)
+        assertEquals(selected.tipSettings(), returned.batch.entries.single().tipSettings())
+        val content = DesktopBrushArchive.read(exact).toMutableMap()
+        val manifest = ReverieBrushManifest.decode(content.getValue(ReverieBrushManifest.PATH))
+        val entry = manifest.getJSONObject(mainPath)
+        assertEquals(4, entry.getJSONObject("stamp").getInt("version"))
+        entry.getJSONObject("controls").put("pressureEnabled", false)
+        content[ReverieBrushManifest.PATH] = ReverieBrushManifest.encode(manifest)
+        val fixed = read(archive("Fixed.revquill", content)).prepare().batch.entries.single()
+        assertEquals(variation, fixed.preset?.variation)
+        assertTrue(assertNotNull(fixed.preset).curves.isEmpty())
+    }
+
+    @Test fun commonCurveReplacesSensorCurveAndMalformedOrExcessiveKnotsAbortImport() {
+        val sensor = KppSensors.single("pressurein", "0,0.25;1,1;")
+        val active = KppXml.set(KppSensors.writeSensor(preset(auto), "Size", sensor), "PressureSize", "true")
+        val file = root.resolve("Ink.kpp")
+        fun load(curve: String): StampPreset {
+            file.writeBytes(kpp(KppXml.set(active, "SizecommonCurve", curve)))
+            return assertNotNull(read(file).prepare().batch.entries.single().preset)
+        }
+        val selected = load("1,0;0,1;0.25,0.875;")
+        assertEquals(.875f, selected.curves.getValue(StampChannel.Size).evaluate(.25f))
+        val points = List(65) { "${it / 64f},0.5;" }
+        val maximum = load(points.take(64).joinToString(""))
+        assertEquals(64, maximum.curves.getValue(StampChannel.Size).points.size)
+        val fields = DesktopTipSettings("Ink", .2f, 0f, 0f, true, maximum)
+        val encoded = fields.encodeSettings()
+        assertTrue(encoded.startsWith(PortableStampRecord.CURVE_PREFIX))
+        assertEquals(fields, decodeStampSettings("Ink", encoded))
+        for (bad in listOf("0,1;0,0;", "0,0;NaN,1;", "0,1;", points.joinToString(""))) {
+            error(FileError.DAMAGED) { load(bad) }
+        }
     }
 
     @Test fun automaticBrushReadsPressureAndSizeJitterAndConvertsAutoSpacingToAPixelStep() {

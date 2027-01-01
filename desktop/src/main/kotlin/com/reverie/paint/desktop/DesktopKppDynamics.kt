@@ -8,15 +8,19 @@ import com.reverie.paint.document.kpp.BrushParams
 import com.reverie.paint.document.kpp.CurveValue
 import com.reverie.paint.document.kpp.KppSensors
 import com.reverie.paint.model.BrushCompositeIds
+import com.reverie.paint.model.CurvePoint
+import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.model.brushTextureModeCode
 import com.reverie.paint.studio.RasterSurface
+import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamps
+import com.reverie.paint.studio.withPressureCurve
 import kotlin.math.sqrt
 
-/** Only the portable renderer needs this approximation. Android uses the original sensor list. */
+/** Read pressure separately from fuzzy variation. A shared curve overrides both child curves. */
 private class KppResponse(xml: String, channel: String) {
     private val sensor = if (KppSensors.isChecked(xml, channel) && KppSensors.useCurve(xml, channel)) {
         KppSensors.sensorXml(xml, channel)
@@ -35,6 +39,19 @@ private class KppResponse(xml: String, channel: String) {
         !pressure -> 1f
         "pressure" in ids -> minimum("pressure")
         else -> minimum("pressurein")
+    }
+
+    fun applyTo(preset: StampPreset, channel: StampChannel): StampPreset {
+        if (!pressure) return preset
+        val id = if ("pressure" in ids) "pressure" else "pressurein"
+        val curve = common ?: KppSensors.sensorCurve(sensor, id) ?: return preset
+        valid(curve.length <= 8192)
+        val raw = CurveValue.points(curve)
+        valid(raw.size in 2..StampChannel.MAX_POINTS)
+        val points = raw.map { (x, y) -> CurvePoint(x.unit(), y.unit()) }.sortedBy { it.x }
+        valid((1 until points.size).all { points[it - 1].x < points[it].x })
+        val option = DynamicOptionConfig(channel.name, enabled = true, points = points)
+        return preset.withPressureCurve(channel, option)
     }
 
     fun jitter() = if ("fuzzy" in ids) 1f - minimum("fuzzy") else 0f
@@ -76,13 +93,11 @@ internal fun DesktopKppPreset.stamp(
     val step = if (p.useAutoSpacing) p.spacing / sqrt(diameter.toDouble()) else p.spacing
     val angle = (p.angle + p.rotation).degrees()
     val variation = StampVariation(
-        roundnessMinimum = ratio.pressureFloor(),
         sizeJitter = size.jitter(),
         angleJitter = p.jitterAngle.unit(),
         roundnessJitter = ratio.jitter(),
         opacityJitter = opacity.jitter(),
         flowJitter = flow.jitter(),
-        scatterPressure = scatter.pressure,
         followDirection = p.followDirection,
         flipXJitter = p.randomFlipX,
         flipYJitter = p.randomFlipY,
@@ -91,13 +106,18 @@ internal fun DesktopKppPreset.stamp(
             secondary, pressureMix = mix.pressure,
         ),
     )
-    val preset = StampPreset(
+    var preset = StampPreset(
         diameter, p.opacity.unit(), p.flow.unit(),
-        size.pressureFloor(), opacity.pressureFloor(), flow.pressureFloor(),
+        1f, 1f, 1f,
         variation, p.surface(pattern, maskTip, patternReduction),
         composite = stampComposite(p.compositeOp),
         eraser = p.eraserMode || p.compositeOp == "erase",
     )
+    preset = size.applyTo(preset, StampChannel.Size)
+    preset = opacity.applyTo(preset, StampChannel.Opacity)
+    preset = flow.applyTo(preset, StampChannel.Flow)
+    preset = ratio.applyTo(preset, StampChannel.Ratio)
+    preset = scatter.applyTo(preset, StampChannel.Scatter)
     valid(preset.valid && step.isFinite())
     return StampSource(
         tip.copy(

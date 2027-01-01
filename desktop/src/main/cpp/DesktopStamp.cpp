@@ -106,7 +106,8 @@ void DesktopRaster::Stamp::prepare(int w, int h, const uint8_t *pixels, float si
     const float minimum = response.active() ? response.sizeMinimum : .15f;
     // The narrow axis can shrink below one texel even when the base size never does.
     if (!solid && (minimum * scale < 1 || response.sizeJitter || response.roundnessJitter ||
-                   response.roundnessMinimum < 1)) buildIntegral(w, h, mask, integral);
+                   response.roundnessMinimum < 1 || response.hasCurve(StampCurves::Size) ||
+                   response.hasCurve(StampCurves::Ratio))) buildIntegral(w, h, mask, integral);
 }
 
 DesktopRaster::Stamp::Sampler DesktopRaster::Stamp::sampler(const TipPipe *pipe, uint64_t index,
@@ -204,9 +205,10 @@ float DesktopRaster::Stamp::Sampler::sample(float x, float y, float zoomX, float
 DesktopRaster::Stamp::Variation DesktopRaster::Stamp::vary(uint64_t index, float pressure) const
 {
     if (!response.active()) return {.15f + .85f * pressure, 1, std::sqrt(pressure), 1};
-    const auto linear = [pressure](float minimum) { return minimum + (1.f - minimum) * pressure; };
-    Variation v{linear(response.sizeMinimum), linear(response.roundnessMinimum),
-                linear(response.opacityMinimum), linear(response.flowMinimum)};
+    Variation v{response.value(StampCurves::Size, pressure, response.sizeMinimum),
+                response.value(StampCurves::Ratio, pressure, response.roundnessMinimum),
+                response.value(StampCurves::Opacity, pressure, response.opacityMinimum),
+                response.value(StampCurves::Flow, pressure, response.flowMinimum)};
     if (response.followDirection) {
         // Recover the tangent from the very same normal used by single-axis scatter.
         v.cosine = normalY;
@@ -322,7 +324,9 @@ DirtyRect DesktopRaster::stampImpression(const Stamp &tip, std::vector<uint8_t> 
         // Three separate 21-bit samples: the fuzzy strength and two signed offsets.
         // Scatter in the original stroke frame, then reflect/rotate the displacement.
         const auto bits = mixBits((tip.seed ^ 0xd1b54a32d192ed03ULL) + index);
-        const float radius = tip.scatterRadius * variation.size * (response.scatterPressure ? pressure : unit(bits, 0));
+        const float weight = response.scatterPressure ? response.value(StampCurves::Scatter, pressure, 0.f)
+                                                      : unit(bits, 0);
+        const float radius = tip.scatterRadius * variation.size * weight;
         const float offset = radius * (2 * unit(bits, 21) - 1);
         const float dx = tip.scatterBothAxes ? offset : offset * tip.normalX;
         const float dy = tip.scatterBothAxes ? radius * (2 * unit(bits, 42) - 1) : offset * tip.normalY;
@@ -436,7 +440,7 @@ void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float an
     // Identical full-flow marks combine by maximum. Repeating them can cost 16 full scans
     // without changing a pixel. Low flow and any per-impression randomness still need every mark.
     const bool identical = !tip.animated && !scatter && !tip.response.jittered() &&
-                           m_brushFlow == 1 && tip.response.flowMinimum == 1;
+                           m_brushFlow == 1 && tip.response.flowMinimum == 1 && !tip.response.hasCurve(StampCurves::Flow);
     tip.impressions = identical ? 1 : tip.response.scatterCount;
     if (tip.response.varied() && m_brushFlow) {
         // Reserve work for each potentially visible impression, never the skipped part of a path.

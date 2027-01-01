@@ -9,6 +9,7 @@ import com.reverie.paint.document.kpp.KppSensors
 import com.reverie.paint.document.kpp.KppXml
 import com.reverie.paint.document.kpp.PngChunks
 import com.reverie.paint.studio.RasterSurface
+import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamp
 import com.reverie.paint.studio.StudioStamps
@@ -52,8 +53,8 @@ internal fun stampKpp(
     }
     valid(tip.endsWith(if (stamp.pipe == null) ".png" else ".gih"))
     asset("brushes", tip)
-    val brush = StampKppXml(stamp.name)
-    brush.main(stamp, tip)
+    val brush = StampKppXml(stamp)
+    brush.main(tip)
     stamp.preset?.let { preset ->
         val surface = preset.surface ?: return@let
         if (surface.maskTip.isNotEmpty()) asset("brushes", surface.maskTip)
@@ -63,7 +64,8 @@ internal fun stampKpp(
     return KppHelper.replacePresetXml(preview, brush.xml)
 }
 
-private class StampKppXml(name: String) {
+private class StampKppXml(private val stamp: StudioStamp) {
+    private val name = stamp.name
     private val title = name.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
     var xml = """<?xml version="1.0" encoding="UTF-8"?>
 <Preset name="$title" paintopid="paintbrush">
@@ -74,7 +76,7 @@ private class StampKppXml(name: String) {
         xml = KppXml.set(xml, key, value.toString())
     }
 
-    fun main(stamp: StudioStamp, tip: String) {
+    fun main(tip: String) {
         val preset = stamp.preset
         val variation = preset?.variation ?: StampVariation.None
         val edge = maxOf(stamp.width, stamp.height)
@@ -94,14 +96,14 @@ private class StampKppXml(name: String) {
         set("requiredBrushFilesList", tip)
 
         // Plain masks use the same size and opacity response as DesktopRaster::Stamp::vary.
-        response("Size", 1f, preset?.sizeMinimum ?: .15f, variation.sizeJitter)
+        response(StampChannel.Size, 1f, preset?.sizeMinimum ?: .15f, variation.sizeJitter)
         if (preset == null) {
             option("Opacity", 1f, KppSensors.single("pressure", "0,0;0.0625,0.25;0.25,0.5;0.5625,0.75;1,1;"))
         } else {
-            response("Opacity", preset.opacity, preset.opacityMinimum, variation.opacityJitter)
+            response(StampChannel.Opacity, preset.opacity, preset.opacityMinimum, variation.opacityJitter)
         }
-        response("Flow", preset?.flow ?: 1f, preset?.flowMinimum ?: 1f, variation.flowJitter)
-        response("Ratio", 1f, variation.roundnessMinimum, variation.roundnessJitter)
+        response(StampChannel.Flow, preset?.flow ?: 1f, preset?.flowMinimum ?: 1f, variation.flowJitter)
+        response(StampChannel.Ratio, 1f, variation.roundnessMinimum, variation.roundnessJitter)
         rotation(variation)
         scatter(stamp.scatter, stamp.scatterBothAxes, variation.scatterPressure)
         mirror(variation.flipXJitter, variation.flipYJitter)
@@ -138,10 +140,16 @@ private class StampKppXml(name: String) {
         set("${id}curveMode", 0)
     }
 
-    private fun response(id: String, value: Float, minimum: Float, jitter: Float) {
-        var sensor = if (minimum < 1f) KppSensors.single("pressure", ramp(minimum)) else null
+    private fun pressureCurve(channel: StampChannel): String? {
+        val option = stamp.preset?.curves?.get(channel)?.takeIf { it.enabled } ?: return null
+        return option.points.joinToString("") { "${it.x},${it.y};" }
+    }
+
+    private fun response(channel: StampChannel, value: Float, minimum: Float, jitter: Float) {
+        val curve = pressureCurve(channel) ?: if (minimum < 1f) ramp(minimum) else null
+        var sensor = curve?.let { KppSensors.single("pressure", it) }
         if (jitter > 0f) sensor = KppSensors.addSensor(sensor, "fuzzy", ramp(1f - jitter))
-        option(id, value, sensor)
+        option(channel.name, value, sensor)
     }
 
     private fun rotation(variation: StampVariation) {
@@ -154,7 +162,9 @@ private class StampKppXml(name: String) {
     private fun scatter(value: Float, both: Boolean, pressure: Boolean, prefix: String = "") {
         if (value <= 0f) return
         val fuzzy = KppSensors.single("fuzzy")
-        val sensor = if (pressure) KppSensors.addSensor(fuzzy, "pressure") else fuzzy
+        val sensor = if (pressure) {
+            KppSensors.addSensor(fuzzy, "pressure", pressureCurve(StampChannel.Scatter) ?: KppSensors.LINEAR)
+        } else fuzzy
         set("${prefix}PressureScatter", true)
         set("${prefix}ScatterValue", value)
         set("${prefix}ScatterUseCurve", true)

@@ -57,6 +57,20 @@ class PortableStampRecordTest {
         }
     }
 
+    @Test fun curveSettingsRequireVersionFourAndCannotMasqueradeAsALegacyComposite() {
+        val source = assertNotNull(PortableStampRecord.decode(entry()))
+        val body = Base64.encode(ByteArray(96).also { it[13] = 1 })
+        for (tip in listOf(main, main.removeSuffix(".png") + ".gih")) {
+            val record = source.copy(tip = tip, settings = PortableStampRecord.CURVE_PREFIX + body)
+            assertEquals(4, record.toJson().getInt("version"))
+            assertEquals(record, PortableStampRecord.decode(record.toJson()))
+            for (version in 1..3) assertNull(PortableStampRecord.decode(record.toJson().put("version", version)))
+            for (invalid in listOf(body, "RPT8.$body", "RPT9.$settings", "RPT9.RPT8.$body")) {
+                assertNull(PortableStampRecord.decode(record.toJson().put("settings", invalid)))
+            }
+        }
+    }
+
     @Test fun rejectUnsafeLabelsAndUnknownShapes() {
         for ((key, value) in listOf(
             "version" to 2, "version" to "1", "tip" to "../$main", "name" to "", "name" to "x".repeat(81),

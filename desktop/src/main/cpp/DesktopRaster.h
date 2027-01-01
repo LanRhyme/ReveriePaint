@@ -775,6 +775,21 @@ public:
     bool beginKritaStroke(float x, float y, float pressure, Pixel color, float size,
                           int kind, float ratio, float hardness, float spacing, float angle,
                           bool erase, const float *copies, int count);
+    // One immutable set per curved stroke. Linear presets continue to use the scalar minima alone.
+    // The order and resolution form part of stampVariationPacket's private wire format.
+    struct StampCurves {
+        enum Channel { Size, Opacity, Flow, Ratio, Scatter, Count };
+        static constexpr int Steps = 1024;
+        std::array<std::vector<float>, Count> tables;
+
+        float sample(Channel channel, float pressure) const
+        {
+            const auto &values = tables[channel];
+            const float pos = std::clamp(pressure, 0.f, 1.f) * Steps;
+            const int low = std::min(int(pos), Steps - 1);
+            return values[low] + (values[low + 1] - values[low]) * (pos - low);
+        }
+    };
     struct StampPressure {
         float sizeMinimum, opacityMinimum, flowMinimum;
         float roundnessMinimum = 1, sizeJitter = 0, angleJitter = 0, roundnessJitter = 0;
@@ -783,6 +798,16 @@ public:
         bool scatterPressure = false, followDirection = false, flipXJitter = false, flipYJitter = false;
         StampColor color{};
         BlendMode composite = BlendMode::Normal;
+        std::shared_ptr<const StampCurves> curves{};
+        bool hasCurve(StampCurves::Channel channel) const
+        {
+            return curves && !curves->tables[channel].empty();
+        }
+        float value(StampCurves::Channel channel, float pressure, float minimum) const
+        {
+            if (hasCurve(channel)) return curves->sample(channel, pressure);
+            return minimum + (1.f - minimum) * pressure;
+        }
         bool active() const { return sizeMinimum >= 0; }
         bool jittered() const
         {
@@ -792,7 +817,8 @@ public:
         bool rotates() const { return followDirection || angleJitter; }
         bool varied() const
         {
-            return roundnessMinimum != 1 || scatterCount != 1 || scatterPressure || followDirection || jittered();
+            return curves || roundnessMinimum != 1 || scatterCount != 1 || scatterPressure ||
+                   followDirection || jittered();
         }
         bool valid() const
         {
@@ -805,13 +831,11 @@ public:
                    unit(flowJitter) && scatterCount >= 1 && scatterCount <= 16;
         }
     };
-    static constexpr StampPressure DefaultStampPressure{
-        -1, -1, -1, 1, 0, 0, 0, 0, 0, 1, false, false, false, false, {}, BlendMode::Normal,
-    };
+    static StampPressure defaultStampPressure() { return {-1, -1, -1}; }
     bool beginStampStroke(float x, float y, float pressure, Pixel color, float size, int width, int height,
                           const uint8_t *mask, float spacing, float angle, bool erase, const float *copies, int count,
                           float scatter = 0, bool scatterBothAxes = true,
-                          StampPressure response = DefaultStampPressure);
+                          StampPressure response = defaultStampPressure());
     bool beginGradientStroke(float x, float y, int kind, int repeat,
                              const float *positions, const Pixel *colors, int count,
                              BlendMode blendMode, float opacity, bool dither);
@@ -927,7 +951,7 @@ private:
         uint64_t seed = 0, dabIndex = 0;
         float scatterRadius = 0, normalX = 0, normalY = 1;
         bool scatterBothAxes = true;
-        StampPressure response = DefaultStampPressure;
+        StampPressure response = defaultStampPressure();
         StampColorField colors;
         Branch branches[MaxStrokeCopies + 1];
         Branch mirrored[MaxStrokeCopies + 1];

@@ -4,9 +4,13 @@ package com.reverie.paint.studio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.studio.resources.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -58,17 +62,7 @@ internal fun StampDynamics(state: StudioState, stamp: StudioStamp) {
         BrushParameter(state, stringResource(label), current, 0f..1f, "%", change = change)
     }
 
-    StudioGroupCard(stringResource(Res.string.stamps_pressure_minimum)) {
-        Text(stringResource(Res.string.stamps_pressure_hint), color = RevoTheme.colors.subText, fontSize = 12.sp)
-        amount(Res.string.brush_param_size, preset.sizeMinimum) { value -> edit { it.copy(sizeMinimum = value) } }
-        amount(Res.string.stamps_roundness, variation.roundnessMinimum) { value ->
-            vary { it.copy(roundnessMinimum = value) }
-        }
-        amount(Res.string.brush_param_opacity, preset.opacityMinimum) { value ->
-            edit { it.copy(opacityMinimum = value) }
-        }
-        amount(Res.string.brush_param_flow, preset.flowMinimum) { value -> edit { it.copy(flowMinimum = value) } }
-    }
+    StampPressureSettings(state, stamp, preset)
     StudioGroupCard(stringResource(Res.string.stamps_dab_variation)) {
         StudioSwitchItem(stringResource(Res.string.brush_studio_geo_auto_rotate), variation.followDirection) { value ->
             vary { it.copy(followDirection = value) }
@@ -92,6 +86,50 @@ internal fun StampDynamics(state: StudioState, stamp: StudioStamp) {
             vary { it.copy(opacityJitter = value) }
         }
         amount(Res.string.stamps_flow_jitter, variation.flowJitter) { value -> vary { it.copy(flowJitter = value) } }
+    }
+}
+
+@Composable
+private fun StampPressureSettings(state: StudioState, stamp: StudioStamp, preset: StampPreset) {
+    var curves by remember(stamp.id) { mutableStateOf(false) }
+    val sensors = remember { listOf(BrushSensor.PRESSURE) }
+
+    @Composable
+    fun channel(key: StampChannel, label: StringResource) {
+        val title = stringResource(label)
+        if (curves) {
+            PaintingDynamicCurveEditor(
+                config = preset.pressureOption(key),
+                onConfigChange = { option ->
+                    state.stamps.editPreset(stamp.id) { it.withPressureCurve(key, option) }
+                },
+                title = title,
+                sensors = sensors,
+                showStrength = false,
+            )
+        } else {
+            BrushParameter(state, title, preset.pressureMinimum(key), 0f..1f, "%") { value ->
+                state.stamps.editPreset(stamp.id) { it.withPressureMinimum(key, value) }
+            }
+        }
+    }
+
+    StudioGroupCard(
+        stringResource(if (curves) Res.string.brush_sensor_pressure else Res.string.stamps_pressure_minimum),
+        trailing = {
+            RevoTextButton(onClick = { curves = !curves }) {
+                Text(stringResource(if (curves) Res.string.stamps_show_sliders else Res.string.stamps_show_curves))
+            }
+        },
+    ) {
+        if (!curves) {
+            Text(stringResource(Res.string.stamps_pressure_hint), color = RevoTheme.colors.subText, fontSize = 12.sp)
+        }
+        channel(StampChannel.Size, Res.string.brush_param_size)
+        channel(StampChannel.Ratio, Res.string.stamps_roundness)
+        channel(StampChannel.Opacity, Res.string.brush_param_opacity)
+        channel(StampChannel.Flow, Res.string.brush_param_flow)
+        if (curves) channel(StampChannel.Scatter, Res.string.brush_param_scatter)
     }
 }
 

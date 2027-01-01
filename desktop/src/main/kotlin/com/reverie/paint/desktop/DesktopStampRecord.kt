@@ -2,7 +2,10 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.document.LayerBlend
+import com.reverie.paint.model.CurvePoint
+import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.studio.RasterSurface
+import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampVariation
@@ -11,8 +14,13 @@ import java.io.DataOutputStream
 import java.io.IOException
 import java.util.Properties
 
-/** RPT1–7 readers reject diameters above 512 px, even when the underlying mask is smaller. */
-internal val StampPreset.requiresRPT8 get() = usesComposite || diameter > 512f
+/** Select the oldest standalone settings format that can reproduce this preset. */
+internal val StampPreset?.settingsVersion: Int get() = when {
+    this == null -> DesktopStampRecord.RPT6
+    curves.isNotEmpty() -> DesktopStampRecord.RPT9
+    usesComposite || diameter > 512f -> DesktopStampRecord.RPT8
+    else -> DesktopStampRecord.RPT6
+}
 
 /** Persist the same tip settings in the local library and in the optional desktop record in a brush bundle. */
 internal object DesktopStampRecord {
@@ -24,6 +32,7 @@ internal object DesktopStampRecord {
     const val RPT6 = 0x52505406 // Color dynamics. The actual secondary color is captured at stroke start.
     const val RPT7 = 0x52505407 // Immutable primary pipe identifier after the editable settings.
     const val RPT8 = 0x52505408 // Brush composite ID and default eraser state in the editable settings.
+    const val RPT9 = 0x52505409 // Named pressure curves with original control points.
 
     fun readPipe(stream: DataInputStream, version: Int): String? {
         if (version < RPT7) return null
@@ -55,6 +64,7 @@ internal object DesktopStampRecord {
             if (version >= RPT5 && stream.flag()) stream.surface() else null,
             if (version >= RPT8) stream.composite() else LayerBlend.Normal,
             version >= RPT8 && stream.flag(),
+            if (version >= RPT9) stream.curves() else emptyMap(),
         ) else null
         return DesktopTipSettings(name, spacing, angle, scatter, bothAxes, preset)
     }
@@ -80,7 +90,47 @@ internal object DesktopStampRecord {
                 if (version >= RPT8) {
                     data.writeUTF(it.composite.id)
                     data.writeBoolean(it.eraser)
-                } else check(!it.requiresRPT8)
+                } else check(it.settingsVersion < RPT8)
+                if (version >= RPT9) data.curves(it.curves) else check(it.curves.isEmpty())
+            }
+        }
+    }
+
+    private fun DataInputStream.curves(): Map<StampChannel, DynamicOptionConfig> {
+        val count = readUnsignedByte()
+        if (count > StampChannel.entries.size) throw IOException("Too many pressure curves")
+        return buildMap {
+            repeat(count) {
+                val name = readUTF()
+                val channel = StampChannel.entries.firstOrNull { it.name == name }
+                    ?: throw IOException("Unknown pressure channel")
+                if (channel in this) throw IOException("Duplicate pressure channel")
+                val enabled = flag()
+                val length = readUnsignedByte()
+                if (length !in 2..StampChannel.MAX_POINTS) throw IOException("Invalid curve length")
+                var previous = -1f
+                val points = List(length) {
+                    val x = readFloat()
+                    val y = readFloat()
+                    if (x !in 0f..1f || y !in 0f..1f || x <= previous) throw IOException("Invalid curve point")
+                    previous = x
+                    CurvePoint(x, y)
+                }
+                put(channel, DynamicOptionConfig(name, enabled, points = points))
+            }
+        }
+    }
+
+    private fun DataOutputStream.curves(options: Map<StampChannel, DynamicOptionConfig>) {
+        writeByte(options.size)
+        for (channel in StampChannel.entries) {
+            val option = options[channel] ?: continue
+            writeUTF(channel.name)
+            writeBoolean(option.enabled)
+            writeByte(option.points.size)
+            for (point in option.points) {
+                writeFloat(point.x)
+                writeFloat(point.y)
             }
         }
     }

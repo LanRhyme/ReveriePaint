@@ -12,8 +12,10 @@
     <string name="stamps_rename">重命名笔尖</string>
     <string name="stamps_delete">删除笔尖</string>
     <string name="stamps_delete_question">从笔尖库中删除「%1$s」？</string>
-    <string name="stamps_pressure_minimum">轻压下限</string>
-    <string name="stamps_pressure_hint">分别调节轻压时的最小值。设为 100% 时，该项不随压感变化。</string>
+    <string name="stamps_pressure_minimum">轻压起点</string>
+    <string name="stamps_pressure_hint">滑块调节曲线起点。拖至 100% 可关闭该项压感，其他控制点会保留。</string>
+    <string name="stamps_show_curves">曲线</string>
+    <string name="stamps_show_sliders">滑块</string>
     <string name="stamps_roundness">圆度</string>
     <string name="stamps_dab_variation">方向与抖动</string>
     <string name="stamps_roundness_jitter">圆度抖动</string>

@@ -4,6 +4,7 @@ package com.reverie.paint.studio
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import com.reverie.paint.model.CurvePreset
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
@@ -99,6 +100,37 @@ class StudioStampDynamicsSceneTest {
             state.tool = StudioTool.Eraser
             panel.settleBrushTab()
             assertFalse(panel.hasLabel(Res.string.brush_studio_tab_color))
+        }
+    }
+
+    @Test fun pressureCurveEditingAndQuickSlidersShareTheSameSizeResponse() {
+        open(860).use { panel ->
+            panel.click(Res.string.brush_studio_tab_dynamics)
+            panel.settleBrushTab()
+            panel.click(Res.string.stamps_show_curves)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_curve_edit)
+            panel.settleDialog()
+            assertFalse(panel.hasLabel(Res.string.brush_dynamics_strength))
+            panel.click(Res.string.brush_curve_preset_soft)
+            val points = CurvePreset.SOFT.createPoints()
+            val selected = assertNotNull(state.stamps.current?.preset)
+            assertEquals(points, selected.pressureOption(StampChannel.Size).points)
+            assertEquals(.5f, cursorSizeFraction(.25f, null, selected))
+            panel.click(Res.string.common_confirm)
+            panel.settleDialog()
+            panel.click(Res.string.stamps_show_sliders)
+            panel.settleBrushTab()
+            panel.input("0%", "27")
+            val edited = assertNotNull(state.stamps.current?.preset)
+            assertEquals(.27f, edited.sizeMinimum)
+            assertEquals(.27f, cursorSizeFraction(0f, null, edited))
+            assertEquals(.9f, cursorSizeFraction(.75f, null, edited))
+            assertEquals(points.drop(1), edited.pressureOption(StampChannel.Size).points.drop(1))
+            state.chooseStamp(plain.id)
+            panel.settleBrushTab()
+            assertFalse(panel.hasDynamics())
+            assertEquals(plain, state.stamps.current)
         }
     }
 

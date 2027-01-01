@@ -72,6 +72,7 @@ fun PaintingDynamicCurveEditor(
     textSub: Color = RevoTheme.colors.subText,
     title: String? = null,
     sensors: List<BrushSensor> = BrushSensor.entries,
+    showStrength: Boolean = true,
     readout: @Composable (Float, (Float) -> Unit) -> Unit = { value, _ ->
         Text("${(value * 100).toInt()}%", fontSize = 11.sp)
     },
@@ -238,7 +239,7 @@ fun PaintingDynamicCurveEditor(
                         fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        text = "${(config.strength * 100).toInt()}% · " +
+                        text = (if (showStrength) "${(config.strength * 100).toInt()}% · " else "") +
                             stringResource(Res.string.brush_studio_curve_edit),
                         color = textSub,
                         fontSize = 10.sp,
@@ -266,6 +267,7 @@ fun PaintingDynamicCurveEditor(
             borderCol = borderCol,
             title = resolvedTitle,
             sensors = sensors,
+            showStrength = showStrength,
             readout = readout,
         )
     }
@@ -286,6 +288,7 @@ internal fun BrushDynamicCurveDialog(
     title: String,
     sensors: List<BrushSensor>,
     readout: @Composable (Float, (Float) -> Unit) -> Unit,
+    showStrength: Boolean = true,
 ) {
     val colors = RevoTheme.colors
     val haptic = LocalHapticFeedback.current
@@ -344,7 +347,7 @@ internal fun BrushDynamicCurveDialog(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             // 传感器下拉选择
-                            Box {
+                            if (sensors.size > 1) Box {
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(RevoTheme.corners.sm))
@@ -493,7 +496,7 @@ internal fun BrushDynamicCurveDialog(
                     )
 
                     // 5. 影响强度调节滑块
-                    Row(
+                    if (showStrength) Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -12,8 +12,10 @@
     <string name="stamps_rename">给笔尖改名</string>
     <string name="stamps_delete">删除笔尖</string>
     <string name="stamps_delete_question">要从笔尖库里删除「%1$s」吗喵？</string>
-    <string name="stamps_pressure_minimum">轻轻按下时的下限喵</string>
-    <string name="stamps_pressure_hint">调调轻压时的最小值。设为 100% 就不跟着笔压变喵。</string>
+    <string name="stamps_pressure_minimum">轻压起点喵</string>
+    <string name="stamps_pressure_hint">用滑块调曲线起点，拖到 100% 就能关掉这项笔压，其他点还在喵。</string>
+    <string name="stamps_show_curves">曲线喵</string>
+    <string name="stamps_show_sliders">滑块喵</string>
     <string name="stamps_roundness">圆度喵</string>
     <string name="stamps_dab_variation">方向和抖动喵</string>
     <string name="stamps_roundness_jitter">圆度抖动喵</string>

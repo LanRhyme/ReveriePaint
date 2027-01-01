@@ -193,7 +193,7 @@ private fun StampSource.withPressure(enabled: Boolean): StampSource {
     )
     return copy(preset = p.copy(
         sizeMinimum = 1f, opacityMinimum = 1f, flowMinimum = 1f,
-        variation = fixed, surface = p.surface?.copy(textureMinimum = -1f),
+        variation = fixed, surface = p.surface?.copy(textureMinimum = -1f), curves = emptyMap(),
     ))
 }
 

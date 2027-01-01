@@ -136,11 +136,11 @@ internal class StudioBrushCursor {
 }
 
 /** Android tests Size/pressure only. Do not synthesize tilt or random samples when estimating a cursor. */
-internal fun cursorSizeFraction(pressure: Float, preset: StudioPreset?): Float {
+internal fun cursorSizeFraction(pressure: Float, preset: StudioPreset?, stamp: StampPreset? = null): Float {
     if (!pressure.isFinite()) return 1f
     val p = pressure.coerceIn(0f, 1f)
     // Matches the desktop round and stamp rasterizers in DesktopStroke and DesktopStamp.
-    if (preset == null) return .15f + .85f * p
+    if (preset == null) return stamp?.sizeResponse(p) ?: (.15f + .85f * p)
     val size = preset.dynamics.options["Size"] ?: return 1f
     if (!size.enabled || size.sensorId != BrushSensor.PRESSURE.id) return 1f
     return size.cursorFraction(p)
@@ -247,7 +247,10 @@ internal fun DrawScope.drawBrushCursor(
     val erasing = tool == StudioTool.Eraser || state.brushEraseMode
     val edit = vector && (erasing || state.vectorInkMode != StudioVectorInkMode.Draw)
     val effective = !edit && options.reflectSize && cursor.touching && tool != StudioTool.Liquify
-    val fraction = if (effective) cursorSizeFraction(cursor.pressure, state.presetFor(tool)) else 1f
+    val fraction = if (effective) {
+        val stamp = if (!vector && tool == StudioTool.Brush) state.stamps.current?.preset else null
+        cursorSizeFraction(cursor.pressure, state.presetFor(tool), stamp)
+    } else 1f
     val size = when {
         tool == StudioTool.Liquify -> state.liquify.size
         edit -> {

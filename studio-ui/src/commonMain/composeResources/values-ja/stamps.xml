@@ -12,8 +12,10 @@
     <string name="stamps_rename">先端の名前を変更</string>
     <string name="stamps_delete">先端を削除</string>
     <string name="stamps_delete_question">ライブラリから「%1$s」を削除しますか？</string>
-    <string name="stamps_pressure_minimum">弱い筆圧での最小値</string>
-    <string name="stamps_pressure_hint">弱く描いたときの最小値を設定します。100% の項目は筆圧の影響を受けません。</string>
+    <string name="stamps_pressure_minimum">弱い筆圧での値</string>
+    <string name="stamps_pressure_hint">スライダーで曲線の始点を調整します。100% にすると、その項目の筆圧が無効になります。</string>
+    <string name="stamps_show_curves">曲線</string>
+    <string name="stamps_show_sliders">スライダー</string>
     <string name="stamps_roundness">真円率</string>
     <string name="stamps_dab_variation">向きとジッター</string>
     <string name="stamps_roundness_jitter">真円率のジッター</string>
