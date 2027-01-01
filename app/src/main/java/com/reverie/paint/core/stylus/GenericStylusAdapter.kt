@@ -51,6 +51,8 @@ class GenericStylusAdapter : StylusBrandAdapter {
     private val wacom = WacomPenButtons()
     private var wacomDeviceId = Int.MIN_VALUE
     private var isWacomPen = false
+    private var namedProPen = false
+    private var detectedPenName: String? = null
     private var hoverExit: Runnable? = null
     private var lastStylusChannelDeviceId: Int = Int.MIN_VALUE
     private var rememberedStylusChannel: Boolean = false
@@ -62,10 +64,22 @@ class GenericStylusAdapter : StylusBrandAdapter {
 
     private fun usesWacomButtons(id: Int): Boolean {
         if (id != wacomDeviceId) {
+            val name = InputDevice.getDevice(id)?.name
             wacomDeviceId = id
-            isWacomPen = WacomPenButtons.matches(InputDevice.getDevice(id)?.name, Build.MODEL)
+            namedProPen = WacomPenButtons.isProPen(name)
+            isWacomPen = WacomPenButtons.matches(name, Build.MODEL, detectedPenName)
         }
         return isWacomPen
+    }
+
+    private fun usesWacomButtons(event: MotionEvent): Boolean {
+        if (!usesWacomButtons(event.deviceId)) return false
+        // A named pen can use mouse reports. An anonymous source must also identify itself as a pen.
+        if (namedProPen) return true
+        if (event.pointerCount == 0) return false
+        val tool = event.getToolType(0)
+        return tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER ||
+            event.isFromSource(InputDevice.SOURCE_STYLUS)
     }
 
     override val isSideButtonPressed: Boolean
@@ -77,6 +91,10 @@ class GenericStylusAdapter : StylusBrandAdapter {
     override fun detect(context: Context, vm: PaintViewModel): StylusDeviceDetected {
         val hw = StylusHardwareInspector.inspect(context)
         val connectedPenName = hw.deviceName
+        if (detectedPenName != connectedPenName) {
+            detectedPenName = connectedPenName
+            wacomDeviceId = Int.MIN_VALUE
+        }
         val batterySuffix = hw.batteryPercent?.let { " · $it%" } ?: ""
         val named = connectedPenName?.let { "$it$batterySuffix" }
         val deviceName = when {
@@ -227,12 +245,11 @@ class GenericStylusAdapter : StylusBrandAdapter {
         val action = event.actionMasked
         val actionBtn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) event.actionButton else 0
 
-        if (usesWacomButtons(event.deviceId)) {
-            val bits = WacomPenButtons.motionBits(buttonState, action, actionBtn)
+        if (usesWacomButtons(event)) {
             val previous = wacom.active
-            if (bits != 0 || previous != null) {
-                val canceled = action == MotionEvent.ACTION_CANCEL
-                if (canceled) wacom.reset() else wacom.onMotion(bits)
+            val canceled = action == MotionEvent.ACTION_CANCEL
+            if (canceled) wacom.reset() else wacom.onMotion(buttonState, action, actionBtn)
+            if (wacom.active != null || previous != null) {
                 return updateWacom(previous, event, canceled, vm, feedbackManager)
             }
         }
@@ -362,9 +379,10 @@ class GenericStylusAdapter : StylusBrandAdapter {
     }
 
     internal fun heldTool(event: MotionEvent, vm: PaintViewModel): Tool? {
-        if (usesWacomButtons(event.deviceId)) {
-            val bits = WacomPenButtons.motionBits(event.buttonState, event.actionMasked, event.actionButton)
-            wacom.preview(bits)?.let { return vm.physicalButtons.hold(it) }
+        if (usesWacomButtons(event)) {
+            wacom.preview(event.buttonState, event.actionMasked, event.actionButton)?.let {
+                return vm.physicalButtons.hold(it)
+            }
         }
         val stylus = GenericStylusProtocol.isStylusSpecificChannel(
             event.buttonState, 0, rememberedStylusChannel && event.deviceId == lastStylusChannelDeviceId,

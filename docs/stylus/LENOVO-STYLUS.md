@@ -83,8 +83,10 @@
   适配器不挂接任何钩子, 现有 OPPO OCS、vivo 书写振动、通用马达与纸面音效保持不变
 - 方法缺失、跨进程异常、隐藏 API 限制均被 `try/catch` 吞掉并返回失败, 不崩溃
 - 需要兼容的联想手写笔且系统服务 `isHapticReady()` 为真; 蓝牙断开或系统触觉关闭时静默不触发
-- 设备探测使用 `InputDevice.sources` 完整掩码匹配 `SOURCE_STYLUS` / `SOURCE_BLUETOOTH_STYLUS`,
-  避免联想鼠标、触摸屏等共享 `SOURCE_CLASS_POINTER` 位的设备被误判为已连接手写笔
+- 连接状态优先读取 ZUI 全局设置 `lenovo_pen_status`。0 表示已断开，1 至 4 表示已连接。
+  读不到设置或遇到未知值时才检查触觉服务和输入设备。
+- 检查输入设备时完整匹配 `SOURCE_STYLUS` 或 `SOURCE_BLUETOOTH_STYLUS`，
+  Android 10 起还要求是外接设备。这样可排除蓝牙断开后仍注册的内置 `NVTCapacitivePen`。
 - `setUseHaptic(true)` 可能受系统 `pen_haptic_packages` 白名单策略影响, 需真机确认
 - `targetSdk 33` 下反射系统隐藏服务类可能受隐藏 API 限制, 需真机确认
 - 尚未接入: 悬停触觉、`setEraserRect` 区域遮罩、系统内置信件音效与 ZUI 专有笔型细项
