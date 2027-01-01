@@ -4,6 +4,7 @@ package com.reverie.paint.studio
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
 import com.reverie.paint.document.LayerBlend
+import com.reverie.paint.model.BrushCopyInput
 import com.reverie.paint.model.BrushSizeLimits
 import com.reverie.paint.model.DynamicOptionConfig
 
@@ -64,12 +65,14 @@ data class StampPreset(
     val eraser: Boolean = false,
     /** Only curves that cannot be reconstructed from a pressure minimum need extra settings. */
     val curves: Map<StampChannel, DynamicOptionConfig> = emptyMap(),
+    /** Standard .revquill controls live outside the KPP, even for exact desktop records. */
+    val input: BrushCopyInput = DefaultStampInput,
 ) {
     val usesComposite get() = eraser || composite != LayerBlend.Normal
 
     val valid: Boolean get() = diameter in BrushSizeLimits.DIAMETERS && opacity in 0f..1f && flow in 0f..1f &&
         sizeMinimum in 0f..1f && opacityMinimum in 0f..1f && flowMinimum in 0f..1f && variation.valid &&
-        surface?.valid != false && composite != LayerBlend.Erase && validPressureCurves()
+        surface?.valid != false && composite != LayerBlend.Erase && validPressureCurves() && input.validStampInput()
 }
 
 /** The host owns the full mask. The small preview is an unrotated coverage map in the alpha channel. */

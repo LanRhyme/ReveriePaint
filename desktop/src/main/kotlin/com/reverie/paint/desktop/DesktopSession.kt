@@ -2525,7 +2525,8 @@ internal class DesktopSession(
             DesktopVectorStroke(layer.id, ink, size, mode.radius(size, density, state.viewport.scale), mode, erase)
         }
         val needsTip = vector?.drawing != false
-        val stamp = if (paint && needsTip) state.stamps.current else null
+        val stamp = if (paint && needsTip) state.stamps.current?.forStroke() else null
+        val input = stamp?.preset?.input
         val preset = if (freehand && needsTip) state.presetFor(tool) else null
         val flow = state.builtinFlowFor(tool)
         val auto = if (paint && stamp == null && state.tip == BrushTip.Krita) state.autoTip else null
@@ -2534,14 +2535,16 @@ internal class DesktopSession(
             error = SessionError(Res.string.tip_missing)
             return
         }
-        val smoothing = if (freehand) preset?.effectiveSmoothing(state.smoothing) ?: state.smoothing else noSmoothing
+        val smoothing = if (freehand) {
+            input?.effectiveSmoothing(state.smoothing) ?: preset?.effectiveSmoothing(state.smoothing) ?: state.smoothing
+        } else noSmoothing
         val pressureLevel = if (freehand) state.pressureSmoothing else 0f
         val speed = if (freehand && state.speedPressure) state.speedPressureInfluence else 0f
         samples.begin(
             x, y, pressure, time, smoothing, pressureLevel, state.viewport.scale, density, speed,
             curve = if (freehand) state.pressureCurve.mapping else null,
-            taper = preset?.taper ?: 0f, diameter = size,
-            brushPressure = preset?.pressure,
+            taper = input?.taper ?: preset?.taper ?: 0f, diameter = size,
+            brushPressure = input?.brushPressure() ?: preset?.pressure,
             fingerOnly = state.speedPressureFingerOnly, isStylus = isStylus,
         )
         val initialPressure = samples.p

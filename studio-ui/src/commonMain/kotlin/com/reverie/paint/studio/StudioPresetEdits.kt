@@ -8,12 +8,15 @@ import kotlin.math.roundToInt
 
 internal const val MAX_PRESET_DIAMETER = BrushSizeLimits.MAXIMUM
 // Preserve the existing manual slider range until the user or a preset supplies a different limit.
-private val defaultLimits = BrushSizeLimits(1.0, 512.0)
+private val defaultLimits = DefaultStampInput.limits
 internal fun BrushCatalog.baseLimits(id: String) = copies[id]?.input?.limits ?: defaultLimits
 
 internal val StudioState.brushLimits: BrushSizeLimits get() = limitsFor(tool)
 
 private fun StudioState.limitsFor(input: StudioTool): BrushSizeLimits {
+    if (input == StudioTool.Brush && presets.raster.current == null) {
+        stamps.custom?.preset?.input?.let { return it.limits }
+    }
     val id = presetFor(input)?.filename ?: when (input) {
         StudioTool.Smudge, StudioTool.Eraser -> null
         else -> presets.raster.current?.id

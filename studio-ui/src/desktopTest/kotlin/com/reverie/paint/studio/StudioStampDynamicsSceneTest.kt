@@ -103,6 +103,24 @@ class StudioStampDynamicsSceneTest {
         }
     }
 
+    @Test fun theBrushPressureSwitchCanBeReenabledWithoutLosingItsOriginalFloor() {
+        open(860).use { panel ->
+            panel.click(Res.string.brush_studio_tab_dynamics)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_press_enable)
+            panel.settleBrushTab()
+            val disabled = assertNotNull(state.stamps.current?.preset)
+            assertFalse(disabled.input.pressureEnabled)
+            assertEquals(1f, disabled.forStroke().sizeMinimum)
+            assertEquals(.23f, disabled.sizeMinimum)
+            assertFalse(panel.hasLabel(Res.string.stamps_show_curves))
+            panel.click(Res.string.brush_studio_press_enable)
+            panel.settleBrushTab()
+            assertEquals(preset, state.stamps.current?.preset)
+            assertTrue(panel.hasLabel(Res.string.stamps_show_curves))
+        }
+    }
+
     @Test fun pressureCurveEditingAndQuickSlidersShareTheSameSizeResponse() {
         open(860).use { panel ->
             panel.click(Res.string.brush_studio_tab_dynamics)

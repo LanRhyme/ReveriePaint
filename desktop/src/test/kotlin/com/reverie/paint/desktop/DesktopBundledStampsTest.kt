@@ -129,6 +129,8 @@ class DesktopBundledStampsTest {
         assertEquals(credits, readBrushCredits(metadata.getJSONObject("presets").getJSONObject(key)))
         val imported = bundle.inspect(listOf(file), 1).prepare().batch.entries.single()
         assertEquals(copy.name, imported.name)
-        assertEquals(options.applyTo(imported).tipSettings(), imported.tipSettings())
+        val input = DefaultStampInput.copy(useLocalSlots = true, slots = slots.banks)
+        val expected = options.copy(preset = options.preset.copy(input = input))
+        assertEquals(expected.applyTo(imported).tipSettings(), imported.tipSettings())
     }
 }

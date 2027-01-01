@@ -7,6 +7,7 @@ import com.reverie.paint.desktop.files.*
 import com.reverie.paint.model.BrushBundleArchive
 import com.reverie.paint.model.PortableStampRecord
 import com.reverie.paint.model.ReverieBrushManifest
+import com.reverie.paint.studio.DefaultStampInput
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StudioBrushPackChoice
 import com.reverie.paint.studio.StudioBrushPackKind
@@ -31,7 +32,7 @@ internal class DesktopBundleCatalog private constructor(
 
     private class Entry(
         val path: String, val choice: StudioBrushPackChoice,
-        val kppDigest: String? = null, val pressure: Boolean = true,
+        val kppDigest: String? = null,
     )
 
     override val choices = packs.flatMap { pack -> pack.entries.map { it.choice } }
@@ -61,16 +62,17 @@ internal class DesktopBundleCatalog private constructor(
                 val pixels = DesktopKppImages(source.paths, ::read, images)
                 for (entry in subset) {
                     val bytes = read(entry.path)
+                    val controls = settings?.getJSONObject(entry.path)
                     if (entry.kppDigest == null) {
-                        val record = stamp(checkNotNull(settings).getJSONObject(entry.path))
+                        val record = stamp(checkNotNull(controls))
                         valid(hash(bytes) == record.presetDigest)
-                        brushes += decoder.decode(record).withPressure(entry.pressure)
+                        brushes += decoder.decode(record).withInput(controls)
                         continue
                     }
                     if (hash(bytes) != entry.kppDigest) fail(FileError.CHANGED)
                     val preset = DesktopKppPreset.read(bytes, budget.kpp) ?: fail(FileError.CHANGED)
                     try {
-                        brushes += pixels.decode(preset, entry.choice.name).withPressure(entry.pressure)
+                        brushes += pixels.decode(preset, entry.choice.name).withInput(controls)
                         approximate++
                     } catch (failure: FileFailure) {
                         // Missing dependencies and unsupported formats skip just this approximation.
@@ -145,7 +147,7 @@ internal class DesktopBundleCatalog private constructor(
                     val diameter = fields.preset?.diameter?.roundToInt()
                     val kind = if (diameter == null && pressure) StudioBrushPackKind.Tip else StudioBrushPackKind.Preset
                     val choice = StudioBrushPackChoice(fields.name, file.name, index + 1, diameter, kind)
-                    Entry(path, choice, pressure = pressure)
+                    Entry(path, choice)
                 } else {
                     if (native) supported(credits?.has(path) == true)
                     if (path.endsWith(".myb", true) || entry?.has("desktop") == true) return@mapIndexedNotNull null
@@ -155,7 +157,7 @@ internal class DesktopBundleCatalog private constructor(
                     val choice = StudioBrushPackChoice(
                         name, file.name, index + 1, preset.diameter, StudioBrushPackKind.Pixel,
                     )
-                    Entry(path, choice, hash(bytes), pressure)
+                    Entry(path, choice, hash(bytes))
                 }
             }
             return Pack(version, manifest?.let(::hash), source.assetChecksums, entries, paths.size - entries.size)
@@ -182,19 +184,20 @@ private class BundleReadBudget {
 
 private fun PortableStampRecord.tipSettings() = decodeStampSettings(name, settings)
 
-/** Android stores the global pressure switch outside KPP, even for an unedited desktop stamp. */
-private fun StampSource.withPressure(enabled: Boolean): StampSource {
-    if (enabled) return this
-    val p = preset ?: return copy(preset = StampPreset(maxOf(tip.width, tip.height).toFloat(), 1f, 1f, 1f, 1f, 1f))
-    val color = p.variation.color
-    val fixed = p.variation.copy(
-        roundnessMinimum = 1f, scatterPressure = false,
-        color = if (color.pressureMix) color.copy(secondaryMix = 0f, pressureMix = false) else color,
-    )
-    return copy(preset = p.copy(
-        sizeMinimum = 1f, opacityMinimum = 1f, flowMinimum = 1f,
-        variation = fixed, surface = p.surface?.copy(textureMinimum = -1f), curves = emptyMap(),
-    ))
+/** Standard controls can change on Android without changing the KPP or invalidating a desktop stamp. */
+private fun StampSource.withInput(entry: JSONObject?): StampSource {
+    if (entry == null) return this
+    val profile = readBrushInput(entry)
+    val controls = entry.getJSONObject("controls")
+    // Android omits default scalar fields, including its 500 px maximum. Old desktop records
+    // explicitly wrote only pressureEnabled=true and used the historical 512 px manual slider.
+    val legacy = entry.has("stamp") && !entry.has("input") && controls.length() == 1 &&
+        controls.optBoolean("pressureEnabled", false)
+    val bare = preset == null && !controls.has("maxSizeLimit")
+    val input = if (legacy || bare) profile.copy(maxSizeLimit = DefaultStampInput.maxSizeLimit) else profile
+    if (input == DefaultStampInput) return this
+    val settings = preset ?: StampPreset(maxOf(tip.width, tip.height).toFloat(), 1f, 1f, 1f, 1f, 1f)
+    return copy(preset = settings.copy(input = input))
 }
 
 /** Decode each referenced image once per package, and stage it for a single library commit. */

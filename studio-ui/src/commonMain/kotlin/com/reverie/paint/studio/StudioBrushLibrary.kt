@@ -121,14 +121,23 @@ internal class StudioBrushLibrary(val state: StudioState) {
     }
 
     fun setSizeLimits(id: String, minimum: Double? = null, maximum: Double? = null) {
-        if (state.busy || state.libraryBrushId != id) return
+        val custom = state.stamps.customId == id && state.libraryBrushId == null
+        if (state.busy || !custom && state.libraryBrushId != id) return
         if (minimum != null && minimum !in 1.0..50.0) return
         if (maximum != null && (state.brushSizeScalesWithCanvas || maximum !in 50.0..MAX_PRESET_DIAMETER)) return
         val old = state.brushLimits
         val next = old.copy(minimum = minimum ?: old.minimum, maximum = maximum ?: old.maximum)
         if (old == next) return
-        val updates = if (next == catalog.baseLimits(id)) catalog.sizeLimits - id else catalog.sizeLimits + (id to next)
-        catalog = catalog.copy(sizeLimits = updates)
+        if (custom) {
+            val edited = state.editStampInput(id) {
+                it.copy(minSizeLimit = next.minimum, maxSizeLimit = next.maximum)
+            }
+            if (!edited) return
+        } else {
+            val edits = if (next == catalog.baseLimits(id)) catalog.sizeLimits - id
+            else catalog.sizeLimits + (id to next)
+            catalog = catalog.copy(sizeLimits = edits)
+        }
         val ceiling = if (state.brushSizeScalesWithCanvas) MAX_PRESET_DIAMETER else next.maximum
         state.restoreActiveDiameter(state.requestedDiameter.coerceIn(next.minimum.toFloat(), ceiling.toFloat()))
     }

@@ -62,7 +62,16 @@ internal fun StampDynamics(state: StudioState, stamp: StudioStamp) {
         BrushParameter(state, stringResource(label), current, 0f..1f, "%", change = change)
     }
 
-    StampPressureSettings(state, stamp, preset)
+    val input = preset.input
+    PaintingBrushPressure(
+        BrushValue(input.pressureEnabled) { enabled ->
+            state.editStampInput(stamp.id) { it.copy(pressureEnabled = enabled) }
+        },
+        BrushValue(input.pressureCurve) { curve ->
+            state.editStampInput(stamp.id) { it.copy(pressureCurve = curve) }
+        },
+    )
+    if (input.pressureEnabled) StampPressureSettings(state, stamp, preset)
     StudioGroupCard(stringResource(Res.string.stamps_dab_variation)) {
         StudioSwitchItem(stringResource(Res.string.brush_studio_geo_auto_rotate), variation.followDirection) { value ->
             vary { it.copy(followDirection = value) }

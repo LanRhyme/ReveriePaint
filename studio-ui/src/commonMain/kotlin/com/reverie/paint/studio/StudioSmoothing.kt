@@ -25,9 +25,13 @@ internal fun StudioSmoothing(state: StudioState) {
     }
 
     val preset = state.activePreset
-    PaintingGlobalSmoothing(state.smoothing, preset?.smoothing, { state.smoothing = it }) {
+    val stamp = state.stamps.current?.takeIf { preset == null && state.brushEditorTool == StudioTool.Brush }
+    val custom = preset?.smoothing ?: stamp?.preset?.input?.smoothing
+    PaintingGlobalSmoothing(state.smoothing, custom, { state.smoothing = it }) {
         val current = state.activePreset
-        if (current != null && current.filename == preset?.filename) {
+        if (stamp != null) {
+            state.editStampInput(stamp.id) { it.copy(smoothing = null) }
+        } else if (current != null && current.filename == preset?.filename) {
             state.activePreset = current.copy(smoothing = null)
         }
     }

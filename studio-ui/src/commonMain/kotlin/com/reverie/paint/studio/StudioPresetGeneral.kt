@@ -2,6 +2,7 @@
 package com.reverie.paint.studio
 
 import androidx.compose.runtime.Composable
+import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.brush_gate_direct_paint_engine
 import org.jetbrains.compose.resources.stringResource
@@ -31,16 +32,39 @@ internal fun StudioPresetGeneral(state: StudioState, preset: StudioPreset) {
             },
         )
     }
+    StudioStrokeAssistance(
+        state, preset.streamline, preset.taper, preset.smoothing,
+        changeSmoothing = { value -> update { it.copy(smoothing = value) } },
+        changeStreamline = { value -> update { it.copy(streamline = value) } },
+        changeTaper = { value -> update { it.copy(taper = value) } },
+    )
+}
+
+@Composable
+internal fun StudioStampGeneral(state: StudioState, stamp: StudioStamp) {
+    val input = stamp.preset?.input ?: return
+    val id = stamp.id
+    StampBlendSettings(state, stamp)
+    StudioStrokeAssistance(
+        state, input.streamline, input.taper, input.smoothing,
+        changeSmoothing = { value -> state.editStampInput(id) { it.copy(smoothing = value) } },
+        changeStreamline = { value -> state.editStampInput(id) { it.copy(streamline = value) } },
+        changeTaper = { value -> state.editStampInput(id) { it.copy(taper = value) } },
+    )
+    if (state.stamps.customId == id) StudioBrushLimits(state, id)
+}
+
+@Composable
+private fun StudioStrokeAssistance(
+    state: StudioState, streamline: Float, taper: Float, smoothing: BrushSmoothing?,
+    changeSmoothing: (BrushSmoothing?) -> Unit, changeStreamline: (Float) -> Unit, changeTaper: (Float) -> Unit,
+) {
     PaintingBrushStrokeAssistance(
-        streamline = if (preset.smoothing == null) preset.streamline.toDouble() else null,
-        taper = preset.taper.toDouble(),
-        smoothing = {
-            PaintingBrushSmoothing(state.smoothing, preset.smoothing) { profile ->
-                update { it.copy(smoothing = profile) }
-            }
-        },
-        changeStreamline = { value -> update { it.copy(streamline = value.toFloat()) } },
-        changeTaper = { value -> update { it.copy(taper = value.toFloat()) } },
+        streamline = if (smoothing == null) streamline.toDouble() else null,
+        taper = taper.toDouble(),
+        smoothing = { PaintingBrushSmoothing(state.smoothing, smoothing, changeSmoothing) },
+        changeStreamline = { changeStreamline(it.toFloat()) },
+        changeTaper = { changeTaper(it.toFloat()) },
     ) { label, value, change ->
         BrushParameter(state, label, value.toFloat(), 0f..1f, "%") { change(it.toDouble()) }
     }

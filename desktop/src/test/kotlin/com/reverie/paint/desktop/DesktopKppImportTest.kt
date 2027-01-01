@@ -8,9 +8,11 @@ import com.reverie.paint.document.kpp.KppSensors
 import com.reverie.paint.document.kpp.KppXml
 import com.reverie.paint.document.kpp.PngChunks
 import com.reverie.paint.model.BrushBundleArchive
+import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.model.PortableStampRecord
+import com.reverie.paint.model.PresetSlider
 import com.reverie.paint.model.ReverieBrushManifest
 import com.reverie.paint.studio.*
 import java.io.File
@@ -130,8 +132,12 @@ class DesktopKppImportTest {
         entry.getJSONObject("controls").put("pressureEnabled", false)
         content[ReverieBrushManifest.PATH] = ReverieBrushManifest.encode(manifest)
         val fixed = read(archive("Fixed.revquill", content)).prepare().batch.entries.single()
-        assertEquals(variation, fixed.preset?.variation)
-        assertTrue(assertNotNull(fixed.preset).curves.isEmpty())
+        val stored = assertNotNull(fixed.preset)
+        assertFalse(stored.input.pressureEnabled)
+        assertEquals(params.curves, stored.curves)
+        assertEquals(variation, stored.forStroke().variation)
+        assertTrue(stored.forStroke().curves.isEmpty())
+        assertEquals(selected.preset, stored.copy(input = DefaultStampInput).forStroke())
     }
 
     @Test fun commonCurveReplacesSensorCurveAndMalformedOrExcessiveKnotsAbortImport() {
@@ -154,6 +160,66 @@ class DesktopKppImportTest {
         for (bad in listOf("0,1;0,0;", "0,0;NaN,1;", "0,1;", points.joinToString(""))) {
             error(FileError.DAMAGED) { load(bad) }
         }
+    }
+
+    @Test fun androidOmitsItsDefaultSizeLimitButOlderDesktopRecordsKeepTheirManualSliderRange() {
+        val xml = kpp(preset(auto))
+        val data = ReverieBrushManifest.encode(JSONObject().put(mainPath, JSONObject().put("controls", JSONObject())))
+        val android = archive("Default.revquill", mapOf(mainPath to xml, ReverieBrushManifest.PATH to data))
+        val converted = read(android).prepare().batch.entries.single()
+        assertEquals(500.0, converted.preset?.input?.maxSizeLimit)
+
+        val state = StudioStamps()
+        val source = read(root.resolve("Ink.kpp").apply { writeBytes(xml) }).prepare()
+        assertNotNull(store.commitImport(emptyList(), source.batch)).invoke(state)
+        val local = root.resolve("Desktop.revquill")
+        bundles.write(local, "Desktop", state.items)
+        val content = DesktopBrushArchive.read(local).toMutableMap()
+        val manifest = ReverieBrushManifest.decode(content.getValue(ReverieBrushManifest.PATH))
+        manifest.getJSONObject(mainPath).put("controls", JSONObject().put("pressureEnabled", true))
+        content[ReverieBrushManifest.PATH] = ReverieBrushManifest.encode(manifest)
+        val legacy = read(archive("Old.revquill", content)).prepare().batch.entries.single()
+        assertEquals(512.0, legacy.preset?.input?.maxSizeLimit)
+    }
+
+    @Test fun androidControlsTravelSeparatelyFromTipPixelsAndRespectAnAndroidOnlyEditAfterRestart() {
+        val profile = DefaultStampInput.copy(
+            streamline = .25f, taper = .375f, smoothing = BrushSmoothing(BrushSmoothing.PIXEL),
+            minSizeLimit = 6.0, maxSizeLimit = 750.0, pressureCurve = 2, useLocalSlots = true,
+            slots = mapOf(PresetSlider.SIZE to List(9) { null }, PresetSlider.FLOW to PresetSlider.FLOW.defaults),
+        )
+        val manifest = ReverieBrushManifest.encode(JSONObject().put(mainPath, profile.toBrushJson()))
+        val source = archive("Android.revquill", mapOf(
+            mainPath to kpp(preset(auto)), ReverieBrushManifest.PATH to manifest,
+        ))
+        val pending = read(source).prepare()
+        val stamp = pending.batch.entries.single()
+        assertEquals(profile, stamp.preset?.input)
+        val local = stamp.tipSettings().encodeSettings()
+        assertEquals(stamp.tipSettings(), decodeStampSettings(stamp.name, local))
+        pending.commit(assets, store, emptyList())(StudioState())
+        val state = StudioStamps()
+        val reopened = DesktopStampStore(home).also { it.restore(state) }
+        assertEquals(stamp.tipSettings(), state.items.single().tipSettings())
+
+        val file = root.resolve("Reexport.revquill")
+        DesktopStampBundle(assets, reopened).write(file, "Reexport", state.items)
+        val content = DesktopBrushArchive.read(file).toMutableMap()
+        val settings = ReverieBrushManifest.decode(content.getValue(ReverieBrushManifest.PATH))
+        val entry = settings.getJSONObject(mainPath)
+        assertEquals(profile, readBrushInput(entry))
+        val exact = assertNotNull(PortableStampRecord.decode(entry.getJSONObject("stamp")))
+        assertEquals(DefaultStampInput, decodeStampSettings(exact.name, exact.settings).preset?.input)
+        assertEquals(stamp.tipSettings(), read(file).prepare().batch.entries.single().tipSettings())
+
+        // Android changes the app controls without touching the KPP or optional exact stamp.
+        entry.getJSONObject("controls").put("pressureCurve", 3).put("taper", .75)
+        content[ReverieBrushManifest.PATH] = ReverieBrushManifest.encode(settings)
+        val edited = read(archive("Edited.revquill", content)).prepare()
+        assertEquals(0, edited.approximate)
+        val returned = edited.batch.entries.single()
+        assertEquals(profile.copy(taper = .75f, pressureCurve = 3), returned.preset?.input)
+        assertContentEquals(pending.batch.masks.getValue(stamp.id), edited.batch.masks.getValue(returned.id))
     }
 
     @Test fun automaticBrushReadsPressureAndSizeJitterAndConvertsAutoSpacingToAPixelStep() {
@@ -180,8 +246,10 @@ class DesktopKppImportTest {
             mainPath to file.readBytes(), ReverieBrushManifest.PATH to settings(mainPath, pressure = false),
         ))
         val quiet = assertNotNull(read(android).prepare().batch.entries.single().preset)
-        assertEquals(1f, quiet.sizeMinimum)
-        assertEquals(.5f, quiet.variation.sizeJitter)
+        assertFalse(quiet.input.pressureEnabled)
+        assertEquals(.25f, quiet.sizeMinimum)
+        assertEquals(1f, quiet.forStroke().sizeMinimum)
+        assertEquals(.5f, quiet.forStroke().variation.sizeJitter)
     }
 
     @Test fun standaloneEmbeddedTipWorksButAnAdjacentImageIsNeverLoaded() {
@@ -205,7 +273,7 @@ class DesktopKppImportTest {
             val file = archive("Mix.revquill", mapOf(
                 mainPath to kpp(xml), ReverieBrushManifest.PATH to settings(mainPath, pressure = pressure),
             ))
-            return read(file).prepare().batch.entries.single().preset!!.variation.color
+            return read(file).prepare().batch.entries.single().preset!!.forStroke().variation.color
         }
         assertEquals(StampColor(secondaryMix = .25f), mix("fuzzy", pressure = false, common = false))
         assertEquals(StampColor(secondaryMix = .125f), mix("fuzzy", pressure = true, common = true))
@@ -288,8 +356,9 @@ class DesktopKppImportTest {
         )
         assertEquals(params.copy(
             sizeMinimum = 1f, opacityMinimum = 1f, flowMinimum = 1f, variation = noPressure,
-            surface = mapped.copy(textureMinimum = -1f),
-        ), fixed.preset)
+            surface = mapped.copy(textureMinimum = -1f), input = DefaultStampInput.copy(pressureEnabled = false),
+        ), fixed.preset?.forStroke())
+        assertEquals(selected.preset, fixed.preset?.copy(input = DefaultStampInput))
     }
 
     @Test fun androidSelectionMayCombineAPlainStampWithAnEditedPixelPresetAndAMissingResource() {
@@ -319,7 +388,8 @@ class DesktopKppImportTest {
         val selected = catalog.prepare()
         assertEquals(1, selected.skipped)
         assertEquals(1, selected.approximate)
-        assertEquals(StampPreset(2f, 1f, 1f, 1f, 1f, 1f), selected.batch.entries.first().preset)
+        val fixed = StampPreset(2f, 1f, 1f, 1f, 1f, 1f, input = DefaultStampInput.copy(pressureEnabled = false))
+        assertEquals(fixed, selected.batch.entries.first().preset)
         assertEquals("Ink", selected.batch.entries.last().name)
         assertTrue(home.listFiles().orEmpty().isEmpty())
     }

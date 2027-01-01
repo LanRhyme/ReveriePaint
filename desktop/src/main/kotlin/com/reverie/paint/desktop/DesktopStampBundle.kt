@@ -14,6 +14,7 @@ import com.reverie.paint.model.ReverieBrushManifest
 import com.reverie.paint.model.decodeBrushPipe
 import com.reverie.paint.studio.BrushBundleDetails
 import com.reverie.paint.studio.BrushTransfer
+import com.reverie.paint.studio.DefaultStampInput
 import com.reverie.paint.studio.PortableBrush
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StudioStamp
@@ -130,7 +131,9 @@ internal class DesktopStampBundle(private val assets: DesktopBrushAssets, privat
             var i = 2
             while (!names.add(entry.lowercase())) entry = "$base (${i++}).kpp"
             items += BrushBundleItem(entry) { kpp.inputStream() }
-            val settings = stamp.tipSettings().encodeSettings()
+            // Only one authoritative copy of input controls. Android can edit them independently of the KPP.
+            val fields = stamp.tipSettings()
+            val settings = fields.copy(preset = fields.preset?.copy(input = DefaultStampInput)).encodeSettings()
             val info = PortableStampRecord(stamp.name, key, labels, hash(kpp), settings).toJson()
             val path = "paintoppresets/$entry"
             val entrySettings = record.brush?.let { brush ->
@@ -139,10 +142,12 @@ internal class DesktopStampBundle(private val assets: DesktopBrushAssets, privat
                     credits.put(path, author.toBrushJson())
                     if (author.author.isNotBlank()) authors += author.author
                 }
-                val baseInput = brush.effectiveInput()
+                val current = stamp.preset?.input?.takeUnless { it == DefaultStampInput }
+                val baseInput = brush.effectiveInput(current ?: brush.copy.input ?: DefaultStampInput)
                 val input = brush.limits?.let { baseInput.copy(minSizeLimit = it.minimum, maxSizeLimit = it.maximum) }
                 (input ?: baseInput).toBrushJson()
-            } ?: JSONObject().put("controls", JSONObject().put("pressureEnabled", true))
+            } ?: stamp.preset?.input?.toBrushJson()
+                ?: JSONObject().put("controls", JSONObject().put("pressureEnabled", true))
             manifest.put(path, entrySettings.put("stamp", info))
         }
         fun folder(name: String) = resources.filterKeys { it.startsWith("$name/") }.map { (key, bytes) ->
@@ -184,12 +189,16 @@ private fun ImportedTip.preview(original: ByteArray): ByteArray {
     return normalizedTip(copy(width = w, height = h, mask = resizeMask(mask, width, height, w, h)))
 }
 
+// Local workbench edits include the input profile. Packages keep this in the Android manifest.
+private const val LOCAL_INPUT_PREFIX = "RPT10."
+
 /** The settings block excludes the immutable GIH reference. Ordinary brushes keep their RPT6 encoding. */
 internal fun DesktopTipSettings.encodeSettings(): String {
     val bytes = ByteArrayOutputStream()
     val version = preset.settingsVersion
     DataOutputStream(bytes).use { DesktopStampRecord.write(it, version, this) }
     val header = when (version) {
+        DesktopStampRecord.RPT10 -> LOCAL_INPUT_PREFIX
         DesktopStampRecord.RPT9 -> PortableStampRecord.CURVE_PREFIX
         DesktopStampRecord.RPT8 -> PortableStampRecord.EXTENDED_PREFIX
         else -> ""
@@ -202,6 +211,7 @@ internal fun decodeStampSettings(name: String, encoded: String): DesktopTipSetti
     valid(name.none { it.isISOControl() })
     valid(encoded.length in 1..PortableStampRecord.MAX_SETTING_CHARS)
     val version = when {
+        encoded.startsWith(LOCAL_INPUT_PREFIX) -> DesktopStampRecord.RPT10
         encoded.startsWith(PortableStampRecord.CURVE_PREFIX) -> DesktopStampRecord.RPT9
         encoded.startsWith(PortableStampRecord.EXTENDED_PREFIX) -> DesktopStampRecord.RPT8
         else -> DesktopStampRecord.RPT6

@@ -216,16 +216,19 @@ internal class DesktopScratchpad(
         }
         val zoom = size.width.toFloat() / width
         val diameter = (state.diameter / zoom).coerceIn(BrushSizeLimits.DIAMETERS)
-        val stamp = state.stamps.current.takeUnless { state.smudgeActive || state.eraserActive }
+        val stamp = state.stamps.current.takeUnless { state.smudgeActive || state.eraserActive }?.forStroke()
+        val input = stamp?.preset?.input
         val mask = stamp?.let { tipMask(it.id) ?: return false }
         val preset = state.activePreset
+        val smoothing = input?.effectiveSmoothing(state.smoothing)
+            ?: preset?.effectiveSmoothing(state.smoothing) ?: state.smoothing
         samples.begin(
             pos.x / zoom, pos.y * height / size.height, pressure, point.uptimeMillis,
-            preset?.effectiveSmoothing(state.smoothing) ?: state.smoothing, state.pressureSmoothing, zoom, density,
+            smoothing, state.pressureSmoothing, zoom, density,
             if (state.speedPressure) state.speedPressureInfluence else 0f,
             curve = state.pressureCurve.mapping,
-            taper = preset?.taper ?: 0f, diameter = diameter,
-            brushPressure = preset?.pressure,
+            taper = input?.taper ?: preset?.taper ?: 0f, diameter = diameter,
+            brushPressure = input?.brushPressure() ?: preset?.pressure,
             fingerOnly = state.speedPressureFingerOnly, isStylus = isStylus,
         )
         val start = batch(Core.SCRATCH_BEGIN)

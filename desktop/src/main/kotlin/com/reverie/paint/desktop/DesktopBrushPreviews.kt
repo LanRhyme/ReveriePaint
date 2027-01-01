@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.studio.RasterBrushSettings
+import com.reverie.paint.studio.forStroke
 import com.reverie.paint.studio.StudioPresetSettings
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -82,7 +83,7 @@ internal fun DesktopRasterSurface.renderStampPreview(name: String, settings: Ras
     if (settings?.valid == false) return null
     val source = DesktopBundledStamps.read(name) ?: return null
     val tip = source.tip
-    val preset = settings?.preset ?: source.preset ?: return null
+    val preset = (settings?.preset ?: source.preset)?.forStroke() ?: return null
     val config = floatArrayOf(
         preset.diameter, preset.opacity, preset.flow, settings?.angle ?: tip.angle, settings?.spacing ?: tip.spacing,
     )

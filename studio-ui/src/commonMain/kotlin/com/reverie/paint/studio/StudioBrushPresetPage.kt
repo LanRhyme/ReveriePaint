@@ -67,18 +67,8 @@ fun scratchpadIconActions(state: StudioState, image: () -> ImageBitmap?): BrushI
 }
 
 @Composable
-internal fun StudioBrushPresetPage(state: StudioState, engine: @Composable () -> Unit) {
-    val id = state.libraryBrushId ?: return
-    val manager = rememberBrushManager(state, id)
-    val library = state.presets
-    val catalog = library.catalog
-    val builtIn = id !in catalog.copies
-    val name = catalog.displayName(id)
-    val group = catalog.group(id)
-    val groupTitle = catalog.folders[group] ?: brushGroupLabel(group)
-    val thumbnail = manager.thumbnailAction(id)
-    if (thumbnail != null) PaintingBrushThumbnail(name, library.rememberThumbnail(id), thumbnail)
-    engine()
+internal fun StudioBrushLimits(state: StudioState, id: String) {
+    val manager = remember(state) { StudioBrushLibrary(state) }
     val limits = state.brushLimits
     PaintingBrushSizeLimits(
         minimum = BrushValue(limits.minimum) { manager.setSizeLimits(id, minimum = it) },
@@ -98,6 +88,22 @@ internal fun StudioBrushPresetPage(state: StudioState, engine: @Composable () ->
             binding.change(it.toDouble())
         }
     }
+}
+
+@Composable
+internal fun StudioBrushPresetPage(state: StudioState, engine: @Composable () -> Unit) {
+    val id = state.libraryBrushId ?: return
+    val manager = rememberBrushManager(state, id)
+    val library = state.presets
+    val catalog = library.catalog
+    val builtIn = id !in catalog.copies
+    val name = catalog.displayName(id)
+    val group = catalog.group(id)
+    val groupTitle = catalog.folders[group] ?: brushGroupLabel(group)
+    val thumbnail = manager.thumbnailAction(id)
+    if (thumbnail != null) PaintingBrushThumbnail(name, library.rememberThumbnail(id), thumbnail)
+    engine()
+    StudioBrushLimits(state, id)
     PaintingBrushOperations(
         builtIn,
         onDuplicate = manager.duplicateAction(id),

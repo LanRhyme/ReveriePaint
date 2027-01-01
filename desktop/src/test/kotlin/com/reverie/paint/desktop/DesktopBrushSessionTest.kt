@@ -5,10 +5,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import com.reverie.paint.desktop.files.RecoveryStore
+import com.reverie.paint.desktop.files.ImportedTip
+import com.reverie.paint.model.BrushPressure
 import com.reverie.paint.model.InitialBrush
 import com.reverie.paint.studio.Command
+import com.reverie.paint.studio.DefaultStampInput
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.RasterSurface
+import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StudioPreset
 import com.reverie.paint.studio.StudioPresetKey
 import com.reverie.paint.studio.StudioPresetParameters
@@ -47,6 +51,7 @@ class DesktopBrushSessionTest {
             session = DesktopSession(
                 studio, "Layer", "Paper", "Copy", recovery = RecoveryStore(root.resolve("recovery")),
                 brushAssets = prefs.brushAssets, initialBrushPending = prefs.initialBrushPending,
+                tipMask = prefs.stampStore::mask,
             )
         }
         try {
@@ -55,6 +60,44 @@ class DesktopBrushSessionTest {
         } finally {
             EventQueue.invokeAndWait { session.close() }
             assertTrue(session.awaitClosed(20, TimeUnit.SECONDS))
+        }
+    }
+
+    @Test fun stampInputIsMappedExactlyOncePerStrokeAndDisabledPressurePaintsAtFullStrength() {
+        if (bundledKrita) return
+        val levels = listOf(1, 2, 3, 0, -1)
+        val tips = levels.map { curve ->
+            val input = DefaultStampInput.copy(pressureEnabled = curve >= 0, pressureCurve = curve.coerceAtLeast(0))
+            StampSource(
+                ImportedTip("Tip $curve", 2, 2, ByteArray(4) { -1 }, .2f, 0f),
+                StampPreset(10f, 1f, 1f, 1f, 0f, 1f, input = input),
+            )
+        }
+        session(transparent = true) { preferences ->
+            val batch = StampImport.prepareBrushes(tips)
+            val install = assertNotNull(preferences.stampStore.commitImport(emptyList(), batch))
+            runAndWait {
+                install(state.stamps)
+                state.speedPressure = false
+            }
+            for ((index, curve) in levels.withIndex()) {
+                val x = 16 + 20 * index
+                val expected = if (curve < 0) 1f else BrushPressure.response(.5, curve).toFloat()
+                runAndWait {
+                    state.chooseStamp(batch.entries[index].id)
+                    state.color = Color.Black
+                    down(x.toFloat(), 40f, .5f, StudioTool.Brush, isStylus = true)
+                    assertEquals(expected, cursorPressure, 1e-5f)
+                    up()
+                    settled {}
+                }
+                val alpha = frame.single().bitmap.toPixelMap()[x, 40].alpha
+                assertEquals(expected, alpha, 1f / 255f, "curve $curve")
+            }
+            runAndWait { command(Command.Undo); settled {} }
+            assertEquals(0f, frame.single().bitmap.toPixelMap()[96, 40].alpha)
+            runAndWait { command(Command.Redo); settled {} }
+            assertEquals(1f, frame.single().bitmap.toPixelMap()[96, 40].alpha)
         }
     }
 

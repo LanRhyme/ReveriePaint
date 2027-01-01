@@ -2,8 +2,10 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.document.LayerBlend
+import com.reverie.paint.model.BrushCopyInput
 import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
+import com.reverie.paint.studio.DefaultStampInput
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampColor
@@ -13,10 +15,12 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
 import java.util.Properties
+import org.json.JSONObject
 
 /** Select the oldest standalone settings format that can reproduce this preset. */
 internal val StampPreset?.settingsVersion: Int get() = when {
     this == null -> DesktopStampRecord.RPT6
+    input != DefaultStampInput -> DesktopStampRecord.RPT10
     curves.isNotEmpty() -> DesktopStampRecord.RPT9
     usesComposite || diameter > 512f -> DesktopStampRecord.RPT8
     else -> DesktopStampRecord.RPT6
@@ -33,6 +37,7 @@ internal object DesktopStampRecord {
     const val RPT7 = 0x52505407 // Immutable primary pipe identifier after the editable settings.
     const val RPT8 = 0x52505408 // Brush composite ID and default eraser state in the editable settings.
     const val RPT9 = 0x52505409 // Named pressure curves with original control points.
+    const val RPT10 = 0x5250540a // Local input controls. Brush packages use the shared manifest instead.
 
     fun readPipe(stream: DataInputStream, version: Int): String? {
         if (version < RPT7) return null
@@ -65,6 +70,7 @@ internal object DesktopStampRecord {
             if (version >= RPT8) stream.composite() else LayerBlend.Normal,
             version >= RPT8 && stream.flag(),
             if (version >= RPT9) stream.curves() else emptyMap(),
+            if (version >= RPT10) stream.inputProfile() else DefaultStampInput,
         ) else null
         return DesktopTipSettings(name, spacing, angle, scatter, bothAxes, preset)
     }
@@ -92,7 +98,23 @@ internal object DesktopStampRecord {
                     data.writeBoolean(it.eraser)
                 } else check(it.settingsVersion < RPT8)
                 if (version >= RPT9) data.curves(it.curves) else check(it.curves.isEmpty())
+                if (version >= RPT10) {
+                    data.writeUTF(if (it.input == DefaultStampInput) "" else it.input.toBrushJson().toString())
+                } else check(it.input == DefaultStampInput)
             }
+        }
+    }
+
+    private fun DataInputStream.inputProfile(): BrushCopyInput {
+        val raw = readUTF()
+        if (raw.isEmpty()) return DefaultStampInput
+        if (raw.length > 8192) throw IOException("Invalid brush input length")
+        return try {
+            readBrushInput(JSONObject(raw))
+        } catch (failure: IllegalArgumentException) {
+            throw IOException("Invalid brush input", failure)
+        } catch (failure: org.json.JSONException) {
+            throw IOException("Invalid brush input", failure)
         }
     }
 

@@ -75,6 +75,7 @@ internal fun StampPreset.withPressureMinimum(channel: StampChannel, value: Float
 }
 
 internal fun StampPreset.sizeResponse(pressure: Float): Float {
+    if (!input.pressureEnabled) return 1f
     val curve = curves[StampChannel.Size]
     if (curve != null && curve.enabled) return curve.evaluate(pressure)
     return sizeMinimum + (1f - sizeMinimum) * pressure

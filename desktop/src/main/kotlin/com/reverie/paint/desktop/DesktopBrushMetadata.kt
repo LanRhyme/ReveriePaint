@@ -46,8 +46,9 @@ internal fun readBrushInput(data: JSONObject): BrushCopyInput {
 }
 
 /** Send the effective controls to Android while preserving the untouched baseline for a desktop round-trip. */
-internal fun PortableBrush.effectiveInput(): BrushCopyInput {
-    val original = copy.input ?: BrushCopyInput(0f, 0f, null)
+internal fun PortableBrush.effectiveInput(
+    original: BrushCopyInput = copy.input ?: BrushCopyInput(0f, 0f, null),
+): BrushCopyInput {
     val base = slotOverride?.let { original.copy(useLocalSlots = it.local, slots = it.banks) } ?: original
     val preset = (settings ?: importedDefaults)?.preset ?: return base
     return base.copy(
