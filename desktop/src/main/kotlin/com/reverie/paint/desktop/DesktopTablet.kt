@@ -233,7 +233,10 @@ internal class DesktopTablet(
         val now = System.currentTimeMillis()
         poll(now)
         if (closed) return null
-        val matched = queue.matchAwt(point.x, point.y, transform.scaleX, transform.scaleY, mouse.`when`, now, status)
+        val matched = queue.matchAwt(
+            point.x, point.y, transform.scaleX, transform.scaleY, mouse.`when`, now, status,
+            primaryPress = mouse.id == MouseEvent.MOUSE_PRESSED && mouse.button == MouseEvent.BUTTON1,
+        )
         val value = if (matched == null && mouse === pressed && queue.timely(mouse.`when`, now)) {
             pressed = null
             queue.pressAxes.fill(0f)
@@ -274,6 +277,7 @@ internal class TabletSamples(
         private const val TAP_HISTORY_MS = 2 * AGE_MS // DesktopTabletWindows.cpp completedTap
         private const val RADIUS_PX = 4f
         private const val DRIVER_DELAY_MS = 8L
+        private const val WIN_TAB_PROMOTION_MS = 16L
         private const val UNTIMED = Long.MIN_VALUE
     }
 
@@ -372,37 +376,45 @@ internal class TabletSamples(
 
     fun matchAwt(
         x: Int, y: Int, scaleX: Double, scaleY: Double, eventTime: Long, now: Long, status: TabletReaderStatus?,
+        primaryPress: Boolean = false,
     ): Float? {
         val primary = match((x * scaleX).toFloat(), (y * scaleY).toFloat(), eventTime, now)
         // At 400% a rounded AWT point and a WinTab point can differ by (+3, +3) pixels.
-        // Only try to recover a unique, closely timed sample on a known WinTab-only surface.
-        if (primary != null || size == 0 || scaleX != scaleY || scaleX !in 4.0..5.0 ||
+        // A stalled primary press can also be promoted one system tick after PK_TIME.
+        // Only recover a unique sample. Never combine spatial and temporal tolerances.
+        val delayedPress = primaryPress && now - eventTime > AGE_MS
+        if (primary != null || size == 0 || scaleX != scaleY || scaleX !in 1.0..5.0 ||
+            (!delayedPress && scaleX < 4.0) ||
             x < 0 || y < 0 || now - eventTime !in 0..TAP_HISTORY_MS || status?.winTabOnly != true
         ) return primary
         val scale = scaleX.toFloat()
+        val delay = if (delayedPress) WIN_TAB_PROMOTION_MS else DRIVER_DELAY_MS
         var candidate = -1
         for (i in 1..size) {
             val index = (head - i + CAPACITY) % CAPACITY
-            if (!eligible(index, eventTime, now) ||
-                !inWinTabCell(points[index * 3], x, scale) || !inWinTabCell(points[index * 3 + 1], y, scale)
+            val late = delayedPress && eventTime - received[index] > DRIVER_DELAY_MS
+            val margin = if (scaleX >= 4.0 && !late) 1f else 0f
+            if (!eligible(index, eventTime, now, delay) ||
+                !inWinTabCell(points[index * 3], x, scale, margin) ||
+                !inWinTabCell(points[index * 3 + 1], y, scale, margin)
             ) continue
             if (candidate >= 0 || firstEvent[index] == UNTIMED ||
-                abs(received[index] - eventTime) > DRIVER_DELAY_MS
+                abs(received[index] - eventTime) > delay
             ) return null
             candidate = i
         }
         return consume(candidate)
     }
 
-    private fun inWinTabCell(pixel: Float, logical: Int, scale: Float): Boolean {
+    private fun inWinTabCell(pixel: Float, logical: Int, scale: Float, margin: Float): Boolean {
         // JDK 17 AwtWin32GraphicsDevice::ClipRound computes ceil(physical / scale - 0.5).
         // WinTab maps the tablet endpoints independently, up to one pixel from the system cursor.
         // Test whether any of those integer pixels lies in the half-open AWT interval.
         if (pixel < 0f || pixel % 1f != 0f) return false
-        return (pixel - 1f) / scale <= logical + .5 && (pixel + 1f) / scale > logical - .5
+        return (pixel - margin) / scale <= logical + .5 && (pixel + margin) / scale > logical - .5
     }
 
-    private fun eligible(index: Int, eventTime: Long, now: Long): Boolean {
+    private fun eligible(index: Int, eventTime: Long, now: Long, delay: Long = DRIVER_DELAY_MS): Boolean {
         val earliest = if (firstEvent[index] == UNTIMED) lastLift else firstEvent[index]
         val down = received[index]
         val up = lifted[index]
@@ -411,7 +423,7 @@ internal class TabletSamples(
         // A busy EDT can deliver the entire tap late. Keep the original timestamps. A mouse
         // click after the lift must not acquire the pen's pressure, side or orientation.
         return firstEvent[index] != UNTIMED && up != Long.MAX_VALUE && up - down in 1..AGE_MS &&
-            now - down in 0..TAP_HISTORY_MS && abs(eventTime - down) <= DRIVER_DELAY_MS
+            now - down in 0..TAP_HISTORY_MS && abs(eventTime - down) <= delay
     }
 
     fun match(x: Float, y: Float, eventTime: Long, now: Long): Float? {

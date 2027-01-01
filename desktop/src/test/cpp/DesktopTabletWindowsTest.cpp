@@ -877,6 +877,88 @@ void checkDelayedTaps(Checks &check)
     check.expect(!ink.read(batch, 4, 1280, 0), "capture loss is not a timed lift");
 }
 
+void checkSplitTaps(Checks &check)
+{
+    // A timer drained the press before the promoted mouse event stalled for 96 ms.
+    // The lift is the next packet, but arrives at the consumer in a different read.
+    const DWORD ticks[] = {1020, 1034};
+    Sample tap[2]{{482, 256, .405f}, {482, 256, 0}};
+    tap[0].eraser = true;
+    PacketClock clock(1000);
+    check.expect(clock.apply(tap, ticks, 1, 1021) == 1 && tap[0].ageMs == 1, "driver starts a short tap");
+    clock.apply(tap, ticks, 0, 1028);
+    check.expect(clock.apply(tap + 1, ticks + 1, 1, 1116) == 1 && tap[1].ageMs == 82,
+                 "the driver preserves a late lift after a previous drain");
+    check.expect(!clock.apply(tap + 1, ticks + 1, 1, 1117), "a second late lift has no matching press");
+    PacketClock interrupted(1000);
+    interrupted.apply(tap, ticks, 1, 1021);
+    interrupted.breakContact();
+    check.expect(!interrupted.apply(tap + 1, ticks + 1, 1, 1116), "driver overflow breaks adjacency");
+    PacketClock reversed(1000);
+    reversed.apply(tap, ticks, 1, 1021);
+    const DWORD invalidTick = 1019;
+    reversed.apply(tap, &invalidTick, 1, 1026);
+    check.expect(!reversed.apply(tap + 1, ticks + 1, 1, 1116), "a clock reversal invalidates the press");
+    PacketClock wrap(0xfffffff0);
+    const DWORD rollover[] = {0xfffffffc, 10};
+    Sample copy[2]{tap[0], tap[1]};
+    check.expect(wrap.apply(copy, rollover, 1, 1) == 1 && wrap.apply(copy + 1, rollover + 1, 1, 92) == 1 &&
+                 copy[1].ageMs == 82, "a split tap can cross a tick wrap");
+
+    Sample batch[4]{};
+    WinTabPackets queue;
+    tap[1].deviceTick = ticks[1];
+    tap[1].ageMs = 0;
+    queue.publish(tap, 1, 1021);
+    check.expect(queue.read(nullptr, batch, 4, [] { return DWORD(1023); }) == 1 &&
+                 batch[0].eraser && batch[0].ageMs == 3, "the timer moves the eraser to the AWT queue");
+    check.expect(!queue.read(nullptr, batch, 4, [] { return DWORD(1026); }), "empty timer poll");
+    queue.publish(tap + 1, 1, 1034);
+    check.expect(queue.read(nullptr, batch, 4, [] { return DWORD(1116); }) == 1 &&
+                 !batch[0].pressure && batch[0].ageMs == 82, "a split WinTab tap retains its original lift");
+    queue.publish(tap + 1, 1, 1035);
+    check.expect(!queue.read(nullptr, batch, 4, [] { return DWORD(1117); }), "hover cannot extend the tap");
+
+    enum class Fault { UntimedDown, Cancelled, Truncated, UntimedUp, Expired };
+    for (const auto fault : {Fault::UntimedDown, Fault::Cancelled, Fault::Truncated,
+                             Fault::UntimedUp, Fault::Expired}) {
+        WinTabPackets invalid;
+        Sample down = tap[0];
+        if (fault == Fault::UntimedDown) down.deviceTick.reset();
+        invalid.publish(&down, 1, 1021);
+        invalid.read(nullptr, batch, 4, [] { return DWORD(1023); });
+        if (fault == Fault::Cancelled) {
+            invalid.cancel(1025);
+            invalid.read(nullptr, batch, 4, [] { return DWORD(1026); });
+        }
+        if (fault == Fault::Truncated) invalid.publish(&down, 1, 1026);
+        Sample up = tap[1];
+        if (fault == Fault::UntimedUp) up.deviceTick.reset();
+        invalid.publish(&up, 1, 1034);
+        const int count = fault == Fault::Expired ?
+            invalid.read(nullptr, batch, 1, [] { return DWORD(1149); }) :
+            invalid.read(nullptr, batch, 1, [] { return DWORD(1116); });
+        check.expect(!count, "no cross-read tap after untimed input, cancellation, truncation or expiry");
+    }
+
+    Pen ink;
+    ink.handle(stylus(WM_POINTERDOWN, 1020, 512));
+    check.expect(ink.read(batch, 4, 1021, 0) == 1 && batch[0].pressure == .5f, "Ink pressure drained early");
+    ink.handle(stylus(WM_POINTERUP, 1034));
+    check.expect(ink.read(batch, 4, 1116, 0) == 1 && !batch[0].pressure && batch[0].ageMs == 82,
+                 "a split Ink tap survives EDT lag");
+    ink.handle(stylus(WM_POINTERDOWN, 1200, 512));
+    ink.read(batch, 4, 1201, 0);
+    ink.cancel(1214);
+    check.expect(!ink.read(batch, 4, 1296, 0), "Ink cancellation is never a split tap");
+    ink.handle(stylus(WM_POINTERDOWN, 1400, 512));
+    ink.read(batch, 4, 1401, 0);
+    ink.handle(stylus(WM_POINTERUP, 1414));
+    batch[0] = {482, 256, .75f, 2};
+    check.expect(ink.read(batch, 4, 1496, 1) == 1 && batch[0].pressure == .75f,
+                 "late Ink lift does not hide fresh WinTab input");
+}
+
 void checkWinTabClockErrors(Checks &check)
 {
     PacketClock clock(1000);
@@ -1135,6 +1217,7 @@ int main(int argc, char **argv)
     checkWinTabStatus(check);
     checkWinTabTime(check);
     checkDelayedTaps(check);
+    checkSplitTaps(check);
     checkWinTabClockErrors(check);
     checkWinTabQueue(check);
     checkWinTabCancellation(check);

@@ -664,6 +664,64 @@ class DesktopTabletTest {
         }
     }
 
+    @Test fun timerBeforeAnEdtStallKeepsTheEraserForOnlyTheOriginalTap() {
+        packet(482f, .405f, y = 256f, age = 3f)
+        samples.buffer[TabletSamples.ERASER_OFFSET] = 1f
+        samples.accept(1, 1023L)
+        samples.accept(0, 1026L)
+        packet(482f, 0f, y = 256f, age = 82f)
+        samples.accept(1, 1116L)
+        assertNull(samples.match(482f, 256f, 1055L, 1116L))
+        assertEquals(.405f, samples.matchAwt(482, 256, 1.0, 1.0, 1022L, 1116L, reader()))
+        assertTrue(samples.matchedEraser)
+        assertNull(samples.matchAwt(482, 256, 1.0, 1.0, 1055L, 1120L, reader()))
+        assertFalse(samples.matchedEraser)
+    }
+
+    @Test fun aLateWinTabPromotionRequiresOnePrimaryPressInTheOriginalPixelAndBeforeLift() {
+        val status = reader()
+        packet(482f, .405f, y = 256f, age = 109f)
+        samples.buffer[TabletSamples.ERASER_OFFSET] = 1f
+        packet(482f, 0f, 1, 256f, 96f)
+        samples.accept(2, 1109L)
+        fun recover(
+            time: Long, x: Int = 482, primary: Boolean = true, source: TabletReaderStatus? = status,
+        ) = samples.matchAwt(x, 256, 1.0, 1.0, time, 1109L, source, primary)
+        assertNull(recover(1010L, primary = false))
+        assertNull(recover(1010L, x = 483))
+        assertNull(recover(1010L, source = null))
+        assertNull(recover(1010L, source = reader(TabletSettings(true).apply { readers = 3 })))
+        assertNull(recover(991L))
+        assertNull(recover(1013L))
+        assertNull(recover(1035L))
+        // At 400% the original pixel 482 belongs to column 120, not 121. Do not also
+        // borrow the one-pixel WinTab endpoint margin for late promotion.
+        assertNull(samples.matchAwt(121, 64, 4.0, 4.0, 1010L, 1109L, status, true))
+        assertEquals(.405f, recover(1010L))
+        assertTrue(samples.matchedEraser)
+        assertNull(recover(1010L))
+        assertFalse(samples.matchedEraser)
+    }
+
+    @Test fun oneSystemTickOfWinTabPromotionNeverBridgesUnknownOrAmbiguousContacts() {
+        val status = reader()
+        fun recover(time: Long) = samples.matchAwt(386, 205, 1.25, 1.25, time, 1128L, status, true)
+        packet(482f, .4f, y = 256f, age = 128f)
+        samples.accept(1, 1128L)
+        assertNull(recover(1010L))
+        packet(482f, 0f, y = 256f, age = 108f)
+        samples.accept(1, 1128L)
+        assertNull(recover(1017L))
+        assertEquals(.4f, recover(1016L))
+        packet(482f, .5f, y = 256f, age = 103f)
+        packet(482f, .7f, 1, 256f, 102f)
+        packet(482f, 0f, 2, 256f, 90f)
+        samples.accept(3, 1128L)
+        assertNull(recover(1036L))
+        assertEquals(.5f, recover(1025L))
+        assertEquals(.7f, recover(1026L))
+    }
+
     @Test fun delayedPressRequiresAnOrderedLiftAndExpiresEvenAfterAPreviousPoll() {
         packet(18f, .4f, age = 4f)
         samples.accept(1, 1004L)

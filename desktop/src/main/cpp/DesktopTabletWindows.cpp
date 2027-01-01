@@ -66,13 +66,21 @@ struct ContactTime {
     bool timed;
 };
 
+// A poll can split an adjacent pair. Remember just the last delivered pressure time,
+// consumed by the next non-empty batch. Never replay the pressure or move the lift.
+ContactTime takePress(std::optional<DWORD> &press, DWORD now)
+{
+    const auto tick = std::exchange(press, std::nullopt);
+    return {true, tick ? DWORD(now - *tick) : 0, tick.has_value()};
+}
+
 template<class Read>
-bool completedTap(unsigned index, unsigned count, const Read &read)
+bool completedTap(unsigned index, unsigned count, const Read &read, ContactTime previous)
 {
     const auto current = read(index);
     if (!current.timed || current.age > tapHistory) return false;
-    if (current.pressure ? index + 1 >= count : !index) return false;
-    const auto down = current.pressure ? current : read(index - 1);
+    if (current.pressure && index + 1 >= count) return false;
+    const auto down = current.pressure ? current : (index ? read(index - 1) : previous);
     const auto up = current.pressure ? read(index + 1) : current;
     return down.timed && up.timed && down.pressure && !up.pressure && down.age <= tapHistory &&
            down.age > up.age && down.age - up.age <= maxPacketAge;
@@ -284,10 +292,14 @@ class PacketClock {
 public:
     explicit PacketClock(DWORD opened = 0) : m_opened(opened), m_polled(opened) {}
 
+    void breakContact() { m_press.reset(); }
+
     int apply(Sample *samples, const DWORD *times, int count, DWORD now)
     {
         const DWORD interval = now - std::exchange(m_polled, now);
-        if (count <= 0 || count > packetLimit) return 0;
+        if (!count) return 0;
+        const auto previous = takePress(m_press, now);
+        if (count < 0 || count > packetLimit) return 0;
         const bool wasForeign = std::exchange(m_foreign, false);
         for (int i = 1; i < count; ++i) {
             if (DWORD(times[i] - times[i - 1]) > INT_MAX) return 0;
@@ -308,19 +320,22 @@ public:
         int next = 0;
         for (int i = 0; i < count; ++i) {
             const DWORD age = now - times[i]; // unsigned subtraction also covers tick wrap
-            if (age > elapsed || (age > maxPacketAge && !completedTap(i, count, contact))) continue;
+            if (age > elapsed || (age > maxPacketAge && !completedTap(i, count, contact, previous))) continue;
             if (m_last && age > DWORD(now - *m_last)) return 0;
             samples[next] = samples[i];
             samples[next].deviceTick = times[i];
             samples[next++].ageMs = int(age);
         }
-        if (next) m_last = times[count - 1];
+        if (next) {
+            m_last = times[count - 1];
+            if (samples[next - 1].pressure) m_press = m_last;
+        }
         return next;
     }
 
 private:
     DWORD m_opened, m_polled;
-    std::optional<DWORD> m_last;
+    std::optional<DWORD> m_last, m_press;
     bool m_foreign = false;
 };
 
@@ -418,6 +433,7 @@ public:
                 out[next] = *sample;
                 if (++next == capacity) next = 0;
                 if (count < capacity) ++count;
+                else m_clock.breakContact();
             }
             if (n < request) break;
             remaining -= n;
@@ -468,6 +484,7 @@ public:
         const std::lock_guard<std::mutex> guard(m_mutex);
         m_size = 0;
         m_pressureLag = -1;
+        m_press.reset();
         if (m_contact == Contact::Delivered) m_contact = Contact::Cancelled;
         if (lost) m_ready = -1;
     }
@@ -489,6 +506,7 @@ public:
             m_ring[m_head] = {samples[i], now};
             if (++m_head == limit) m_head = 0;
             if (m_size < limit) ++m_size;
+            else m_press.reset();
         }
     }
 
@@ -518,7 +536,12 @@ public:
             m_contact = Contact::Idle;
             if (count == capacity) return count;
         }
-        m_size = std::min(m_size, unsigned(capacity - count));
+        if (!m_size) return count;
+        if (m_size > unsigned(capacity - count)) {
+            m_size = unsigned(capacity - count);
+            m_press.reset();
+        }
+        const auto previous = takePress(m_press, now);
         const unsigned available = m_size;
         const auto contact = [&](unsigned i) {
             const auto &entry = m_ring[(m_head + limit - available + i) % limit];
@@ -532,7 +555,8 @@ public:
             // Driver queue time and mailbox time share one expiry budget.
             const DWORD elapsed = now - entry.time;
             int lag = std::max(0, entry.sample.ageMs);
-            if (std::uint64_t(elapsed) + lag > maxPacketAge && !completedTap(available - m_size - 1, available, contact)) {
+            if (std::uint64_t(elapsed) + lag > maxPacketAge &&
+                !completedTap(available - m_size - 1, available, contact, previous)) {
                 continue;
             }
             // A coarse GetTickCount step can place a separately delivered lift before
@@ -544,6 +568,7 @@ public:
             m_contact = entry.sample.pressure ? Contact::Delivered : Contact::Idle;
             m_pressureLag = entry.sample.pressure ? entry.sample.ageMs : -1;
             m_pressureTime = entry.time;
+            if (!m_size && m_pressureLag >= 0 && entry.sample.deviceTick) m_press = entry.time - lag;
             out[count] = entry.sample;
             out[count++].ageMs = int(elapsed) + lag;
         }
@@ -561,6 +586,7 @@ private:
     unsigned m_head = 0, m_size = 0;
     int m_ready = 0;
     int m_pressureLag = -1;
+    std::optional<DWORD> m_press;
     DWORD m_polled = 0, m_wake = 0, m_pressureTime = 0;
 };
 
@@ -699,11 +725,12 @@ public:
         if (!out || capacity <= 0) return 0;
         // A live WinTab batch still wins as soon as the ordinary duplicate guard expires.
         if (m_recent && DWORD(now - m_last) > maxAge &&
-            (winTabCount || m_size < 2 || DWORD(now - m_last) > tapHistory)) {
+            (winTabCount || !m_size || (m_size == 1 && !m_press) || DWORD(now - m_last) > tapHistory)) {
             m_recent = false;
             m_size = 0;
         }
         if (!m_recent) {
+            m_press.reset();
             m_gap.reset();
             if (winTabCount > 0) m_forwardedWinTab = out[winTabCount - 1].pressure > 0;
             if (m_tracking && m_forwardedWinTab && m_pressure == Pressure::None) m_pressure = Pressure::Driver;
@@ -716,7 +743,12 @@ public:
         int n = reset ? 1 : 0;
         if (n == capacity) return n;
         if (m_gap && winTabCount > 0) resumeDriver(out, winTabCount, now);
-        m_size = std::min(m_size, unsigned(capacity - n));
+        if (!m_size) return n;
+        if (m_size > unsigned(capacity - n)) {
+            m_size = unsigned(capacity - n);
+            m_press.reset();
+        }
+        const auto previous = takePress(m_press, now);
         const unsigned available = m_size;
         const auto contact = [&](unsigned i) {
             const auto &entry = m_entries[(m_next + limit - available + i) % limit];
@@ -726,9 +758,10 @@ public:
             const auto &entry = m_entries[(m_next + limit - m_size) % limit];
             --m_size;
             const DWORD age = now - entry.time;
-            if (age > maxAge && !completedTap(available - m_size - 1, available, contact)) continue;
+            if (age > maxAge && !completedTap(available - m_size - 1, available, contact, previous)) continue;
             out[n] = entry.sample;
             if (entry.timed) out[n].ageMs = int(age);
+            if (!m_size && m_recent && entry.timed && entry.sample.pressure) m_press = entry.time;
             ++n;
         }
         return n;
@@ -801,6 +834,7 @@ private:
 
     void invalidate(DWORD tick)
     {
+        m_press.reset();
         m_pressure = Pressure::None;
         push({0, 0, 0.f}, tick, false);
     }
@@ -817,6 +851,7 @@ private:
         m_entries[m_next] = {sample, tick, timed};
         if (++m_next == limit) m_next = 0;
         if (m_size < limit) ++m_size;
+        else m_press.reset();
     }
 
     static constexpr DWORD maxAge = maxPacketAge;
@@ -826,7 +861,7 @@ private:
     unsigned m_size = 0, m_next = 0;
     UINT32 m_id = 0;
     DWORD m_time = 0, m_last = 0;
-    std::optional<DWORD> m_lift;
+    std::optional<DWORD> m_lift, m_press;
     std::optional<Gap> m_gap;
     Sample m_lastInk{};
     Pressure m_pressure = Pressure::None;
