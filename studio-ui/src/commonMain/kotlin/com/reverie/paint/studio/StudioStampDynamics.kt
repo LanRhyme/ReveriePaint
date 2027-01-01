@@ -181,7 +181,9 @@ private fun StampPressureSettings(state: StudioState, stamp: StudioStamp, preset
 
 /** A pending number editor must still target the same brush, even if an eraser shortcut kept its tip selected. */
 internal fun StudioState.editStampColor(id: String, change: StampColor.() -> StampColor): Boolean {
-    if (brushEditorTool != StudioTool.Brush || activePreset != null) return false
+    if (brushEditorTool != StudioTool.Brush || activePreset != null || stamps.current?.preset?.tangent != null) {
+        return false
+    }
     return stamps.editPreset(id) { preset ->
         val variation = preset.variation
         preset.copy(variation = variation.copy(color = variation.color.change()))
@@ -190,8 +192,13 @@ internal fun StudioState.editStampColor(id: String, change: StampColor.() -> Sta
 
 @Composable
 internal fun StampColorDynamics(state: StudioState, stamp: StudioStamp) {
-    val color = stamp.preset?.variation?.color ?: return
-    if (stamp.preset.smudge != null) StampSmudgeSettings(state, stamp.id, stamp.preset)
+    val preset = stamp.preset ?: return
+    if (preset.tangent != null) {
+        StampTangentSettings(state, stamp.id, preset.tangent)
+        return
+    }
+    val color = preset.variation.color
+    if (preset.smudge != null) StampSmudgeSettings(state, stamp.id, preset)
     fun edit(change: StampColor.() -> StampColor) {
         state.editStampColor(stamp.id, change)
     }

@@ -17,8 +17,8 @@
     <string name="stamps_show_curves">曲线</string>
     <string name="stamps_show_sliders">滑块</string>
     <string name="stamps_roundness">圆度</string>
-    <string name="stamps_pen_tilt">笔杆倾斜</string>
-    <string name="stamps_pen_tilt_hint">需要支持倾斜感应的数位笔。关闭压感后，倾斜曲线仍然有效。</string>
+    <string name="stamps_pen_tilt">笔杆倾斜与旋转</string>
+    <string name="stamps_pen_tilt_hint">需要数位笔支持对应的倾斜或笔杆旋转感应。关闭压感后曲线仍然有效</string>
     <string name="stamps_motion">运笔动态</string>
     <string name="stamps_motion_open">编辑</string>
     <string name="stamps_motion_hint">让笔刷随速度、距离或时间变化，也可以为每一笔随机取值</string>
@@ -27,6 +27,12 @@
     <string name="stamps_motion_distance">行程距离</string>
     <string name="stamps_motion_duration">持续时间</string>
     <string name="stamps_motion_repeat">循环曲线</string>
+    <string name="stamps_normal_source">方向来源</string>
+    <string name="stamps_normal_mix">倾斜与运笔混合</string>
+    <string name="stamps_normal_sensitivity">坡度灵敏度</string>
+    <string name="stamps_normal_weight">运笔方向占比</string>
+    <string name="stamps_normal_rotation">笔杆旋转</string>
+    <string name="stamps_normal_rotation_hint">未获取笔杆旋转数据时使用零度</string>
     <string name="stamps_dab_variation">方向与抖动</string>
     <string name="stamps_roundness_jitter">圆度抖动</string>
     <string name="stamps_opacity_jitter">不透明度抖动</string>
@@ -42,7 +48,7 @@
     <string name="stamps_done">完成</string>
     <string name="abr_import_brushes">导入 ABR 画笔…</string>
     <string name="abr_confirm_stamps">将 %1$d 份 ABR 文件中的画笔导入自定义笔尖？笔尖库最多可存 64 个笔尖，剩余名额不足时可选择要导入的画笔。</string>
-    <string name="abr_stamp_result">已将 %1$d 支画笔加入自定义笔尖，跳过 %2$d 支。已导入可读取的纹理和副笔尖。压感和混合效果可能有差异，暂不支持倾斜动态</string>
+    <string name="abr_stamp_result">已将 %1$d 支画笔加入自定义笔尖，跳过 %2$d 支。已导入可读取的纹理和副笔尖。压感、倾斜响应和混合效果可能与原笔刷有差异</string>
     <string name="abr_brush_result">已导入 %1$d 支画笔，其中 %2$d 支为近似效果，跳过 %3$d 支。纹理、双笔尖和部分动态效果可能有差异。</string>
     <string name="abr_unavailable">请选择包含采样笔尖或圆形笔刷的完整 ABR 文件，暂不支持涂抹和混合器画笔。</string>
 </resources>

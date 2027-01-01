@@ -48,6 +48,65 @@ class StudioStampDynamicsSceneTest {
         } != null
     }
 
+    @Test fun normalBrushColorPageEditsDirectionAndChannelMappingWithoutChangingOrdinaryDynamics() {
+        val normal = StampTangent(sensitivity = .67f, mix = .42f)
+        val variation = StampVariation(sizeJitter = .21f)
+        val original = stamp.copy(preset = preset.copy(tangent = normal, variation = variation))
+        state.stamps.restore(listOf(original, colorful), original.id)
+        fun live() = assertNotNull(state.stamps.current?.preset?.tangent)
+        open(860).use { panel ->
+            panel.click(Res.string.brush_studio_tab_color)
+            panel.settleBrushTab()
+            assertTrue(panel.hasLabel(Res.string.brush_studio_engine_tangent))
+            assertFalse(panel.hasLabel(Res.string.brush_studio_color_hue_jitter))
+            assertFalse(panel.hasLabel(Res.string.stamps_normal_weight))
+            panel.input("67%", "70")
+            panel.click(Res.string.stamps_normal_source)
+            panel.settleDialog()
+            panel.click(Res.string.stamps_normal_mix)
+            panel.settleDialog()
+            panel.input("42%", "61")
+            panel.click(Res.string.curves_ch_red)
+            panel.settleDialog()
+            val negativeZ = panel.text("−Z").boundsInRoot.center
+            panel.click(negativeZ.x, negativeZ.y)
+            panel.settleDialog()
+            assertEquals(StampTangent(StampTangent.Source.Mix, red = 5, sensitivity = .7f, mix = .61f), live())
+            panel.click(Res.string.stamps_normal_source)
+            panel.settleDialog()
+            panel.click(Res.string.stamps_normal_rotation)
+            panel.settleDialog()
+            assertTrue(panel.hasLabel(Res.string.stamps_normal_rotation_hint))
+            assertFalse(panel.hasLabel(Res.string.stamps_normal_weight))
+            assertEquals(.61f, live().mix)
+            panel.click(Res.string.common_reset)
+            panel.settleBrushTab()
+            assertEquals(preset.copy(tangent = StampTangent(), variation = variation), state.stamps.current?.preset)
+            panel.click(Res.string.brush_studio_revert_changes)
+            panel.settleDialog()
+            panel.click(Res.string.common_confirm)
+            panel.settleDialog()
+            assertEquals(original, state.stamps.current)
+        }
+    }
+
+    @Test fun switchingBrushWhileChoosingANormalAxisLeavesBothBrushesIntact() {
+        val normal = stamp.copy(preset = preset.copy(tangent = StampTangent()))
+        state.stamps.restore(listOf(normal, colorful), normal.id)
+        open(470).use { panel ->
+            panel.click(Res.string.brush_studio_tab_color)
+            panel.settleBrushTab()
+            panel.click(Res.string.curves_ch_green)
+            panel.settleDialog()
+            panel.text("−X")
+            state.chooseStamp(colorful.id)
+            panel.settleBrushTab()
+            assertTrue(panel.hasLabel(Res.string.brush_studio_color_hue_jitter))
+            assertFalse(panel.hasLabel(Res.string.stamps_normal_source))
+            assertEquals(listOf(normal, colorful), state.stamps.items)
+        }
+    }
+
     @Test fun colorSmudgeSharesTheMainEngineControlsAndRevertingRestoresTheWetSettings() {
         val wet = StampSmudge(length = .67f, colorRate = .52f, radius = .2f)
         val mixer = stamp.copy(preset = preset.copy(smudge = wet))

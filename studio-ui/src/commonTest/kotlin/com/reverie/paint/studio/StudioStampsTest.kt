@@ -321,6 +321,30 @@ class StudioStampsTest {
         }
     }
 
+    @Test fun normalEditsRejectStaleSourcesAndCannotOverrideNonNormalBrushes() {
+        val base = StampPreset(24f, .5f, .75f, .13f, .35f, .1f)
+        val original = first.copy(preset = base.copy(tangent = StampTangent()))
+        val alternate = second.copy(preset = base)
+        val state = StudioState()
+        state.stamps.restore(listOf(original, alternate), original.id)
+        state.chooseStamp(original.id)
+        assertFalse(state.editStampColor(original.id) { error("Unexpected color edit") })
+        assertFalse(state.editStampTangent(original.id) { copy(blue = 6) })
+        assertFalse(state.editStampTangent(original.id) { copy(mix = Float.NaN) })
+        assertEquals(original, state.stamps.current)
+        val initial = BrushWorkbenchSnapshot(state)
+        assertTrue(state.editStampTangent(original.id) { copy(green = 5) })
+        assertTrue(initial.changed(state))
+        state.chooseStamp(alternate.id)
+        assertFalse(state.editStampTangent(alternate.id) { StampTangent() })
+        assertFalse(state.editStampTangent(original.id) { error("Stale callback") })
+        assertEquals(alternate, state.stamps.current)
+        state.chooseStamp(original.id)
+        state.tool = StudioTool.Eraser
+        assertFalse(state.editStampTangent(original.id) { copy(red = 1) })
+        assertEquals(StampTangent(green = 5), state.stamps.current?.preset?.tangent)
+    }
+
     @Test fun colorEditsRespectTheSelectedTipAndCanBeResetWithoutAffectingOtherDynamics() {
         val color = StampColor(.11f, .22f, .33f, .44f, pressureMix = true)
         val variation = StampVariation(sizeJitter = .18f, scatterCount = 5, followDirection = true, color = color)

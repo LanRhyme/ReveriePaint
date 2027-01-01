@@ -17,8 +17,8 @@
     <string name="stamps_show_curves">曲线喵</string>
     <string name="stamps_show_sliders">滑块喵</string>
     <string name="stamps_roundness">圆度喵</string>
-    <string name="stamps_pen_tilt">笔杆倾斜喵</string>
-    <string name="stamps_pen_tilt_hint">要用支持倾斜感应的数位笔喵。关掉压感后，倾斜曲线也能用。</string>
+    <string name="stamps_pen_tilt">笔杆倾斜与旋转喵</string>
+    <string name="stamps_pen_tilt_hint">需要支持倾斜或笔杆旋转感应的数位笔喵。关掉压感后曲线也能用</string>
     <string name="stamps_motion">运笔动态喵</string>
     <string name="stamps_motion_open">编辑喵</string>
     <string name="stamps_motion_hint">让笔刷随速度、距离或时间变化，也可以为每一笔随机取值喵</string>
@@ -27,6 +27,12 @@
     <string name="stamps_motion_distance">行程距离喵</string>
     <string name="stamps_motion_duration">持续时间喵</string>
     <string name="stamps_motion_repeat">循环曲线喵</string>
+    <string name="stamps_normal_source">方向来源</string>
+    <string name="stamps_normal_mix">倾斜与运笔混合</string>
+    <string name="stamps_normal_sensitivity">坡度灵敏度</string>
+    <string name="stamps_normal_weight">运笔方向占比</string>
+    <string name="stamps_normal_rotation">笔杆旋转</string>
+    <string name="stamps_normal_rotation_hint">读不到笔杆旋转数据时会用零度喵</string>
     <string name="stamps_dab_variation">方向和抖动喵</string>
     <string name="stamps_roundness_jitter">圆度抖动喵</string>
     <string name="stamps_opacity_jitter">不透明度抖动喵</string>
@@ -42,7 +48,7 @@
     <string name="stamps_done">完成</string>
     <string name="abr_import_brushes">导入 ABR 画笔…</string>
     <string name="abr_confirm_stamps">把 %1$d 份 ABR 文件里的画笔放进自定义笔尖喵？笔尖库最多能放 64 个，装不下时可以挑喜欢的画笔喵。</string>
-    <string name="abr_stamp_result">自定义笔尖添了 %1$d 支画笔，跳过 %2$d 支喵。能读取的纹理和副笔尖已导入。压感和混合效果可能有差异，还不支持倾斜动态喵</string>
+    <string name="abr_stamp_result">自定义笔尖添了 %1$d 支画笔，跳过 %2$d 支喵。能读取的纹理和副笔尖已导入。压感、倾斜响应和混合效果可能和原笔刷有点不一样喵</string>
     <string name="abr_brush_result">导入 %1$d 支画笔，其中 %2$d 支为近似效果，跳过 %3$d 支喵。纹理、双笔尖和部分动态效果可能有差异。</string>
     <string name="abr_unavailable">请选含采样笔尖或圆笔的完整 ABR 文件喵，暂不支持涂抹和混合器画笔。</string>
 </resources>

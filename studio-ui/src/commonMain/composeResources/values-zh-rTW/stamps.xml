@@ -17,8 +17,8 @@
     <string name="stamps_show_curves">曲線</string>
     <string name="stamps_show_sliders">滑桿</string>
     <string name="stamps_roundness">圓度</string>
-    <string name="stamps_pen_tilt">筆桿傾斜</string>
-    <string name="stamps_pen_tilt_hint">需要支援傾斜感應的數位筆。關閉筆壓後，傾斜曲線仍然有效。</string>
+    <string name="stamps_pen_tilt">筆桿傾斜與旋轉</string>
+    <string name="stamps_pen_tilt_hint">需要數位筆支援對應的傾斜或筆桿旋轉感應。關閉筆壓後曲線仍然有效</string>
     <string name="stamps_motion">運筆動態</string>
     <string name="stamps_motion_open">編輯</string>
     <string name="stamps_motion_hint">讓筆刷隨速度、距離或時間變化，也可以為每一筆隨機取值</string>
@@ -27,6 +27,12 @@
     <string name="stamps_motion_distance">行程距離</string>
     <string name="stamps_motion_duration">持續時間</string>
     <string name="stamps_motion_repeat">循環曲線</string>
+    <string name="stamps_normal_source">方向來源</string>
+    <string name="stamps_normal_mix">傾斜與運筆混合</string>
+    <string name="stamps_normal_sensitivity">坡度靈敏度</string>
+    <string name="stamps_normal_weight">運筆方向占比</string>
+    <string name="stamps_normal_rotation">筆桿旋轉</string>
+    <string name="stamps_normal_rotation_hint">未取得筆桿旋轉資料時使用零度</string>
     <string name="stamps_dab_variation">方向與抖動</string>
     <string name="stamps_roundness_jitter">圓度抖動</string>
     <string name="stamps_opacity_jitter">不透明度抖動</string>
@@ -42,7 +48,7 @@
     <string name="stamps_done">完成</string>
     <string name="abr_import_brushes">匯入 ABR 畫筆…</string>
     <string name="abr_confirm_stamps">要將 %1$d 份 ABR 檔案中的畫筆匯入自訂筆尖嗎？筆尖庫最多可存 64 個筆尖，剩餘空間不足時可選擇要匯入的畫筆。</string>
-    <string name="abr_stamp_result">已將 %1$d 支畫筆加入自訂筆尖，略過 %2$d 支。已匯入可讀取的紋理和副筆尖。筆壓和混合效果可能有差異，暫不支援傾斜動態</string>
+    <string name="abr_stamp_result">已將 %1$d 支畫筆加入自訂筆尖，略過 %2$d 支。已匯入可讀取的紋理和副筆尖。筆壓、傾斜反應和混合效果可能與原筆刷有差異</string>
     <string name="abr_brush_result">已匯入 %1$d 支畫筆，其中 %2$d 支為近似效果，略過 %3$d 支。紋理、雙筆尖和部分動態效果可能有差異。</string>
     <string name="abr_unavailable">請選擇含取樣筆尖或圓形筆刷的完整 ABR 檔案，暫不支援塗抹和混合器畫筆。</string>
 </resources>
