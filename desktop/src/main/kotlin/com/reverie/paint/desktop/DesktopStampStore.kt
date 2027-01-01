@@ -319,7 +319,7 @@ internal class DesktopStampStore(directory: File) {
             val data = DataOutputStream(CheckedOutputStream(output, checksum))
             // Keep libraries using only the original defaults readable by older desktop builds.
             val version = when {
-                entries.any { it.preset?.usesComposite == true } -> RPT8
+                entries.any { it.preset?.requiresRPT8 == true } -> RPT8
                 entries.any { it.pipe != null } -> RPT7
                 entries.any { it.preset != null && it.preset.variation.color != StampColor.None } -> RPT6
                 entries.any { it.preset?.surface != null } -> RPT5

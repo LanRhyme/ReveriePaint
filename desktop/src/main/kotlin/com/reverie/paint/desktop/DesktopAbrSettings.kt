@@ -4,6 +4,7 @@ package com.reverie.paint.desktop
 import com.reverie.paint.document.AbrPresetInfo
 import com.reverie.paint.model.BrushCompositeIds
 import com.reverie.paint.model.BrushSensor
+import com.reverie.paint.model.BrushSizeLimits
 import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.model.isBrushTipAsset
@@ -113,7 +114,7 @@ private fun AbrPresetInfo.hasApproximateDynamics(): Boolean {
         pressureFlow && flowJitter > JITTER_THRESHOLD
 }
 
-internal val AbrPresetInfo.brushDiameter get() = diameter.coerceIn(1.0, 512.0)
+internal val AbrPresetInfo.brushDiameter get() = diameter.coerceIn(1.0, BrushSizeLimits.MAXIMUM)
 internal val AbrPresetInfo.brushAngle get() = ((angle % 360.0 + 540.0) % 360.0 - 180.0).toFloat()
 internal val AbrPresetInfo.brushRatio get() = roundness.coerceIn(.05, 1.0)
 

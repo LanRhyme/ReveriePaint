@@ -7,7 +7,7 @@ import org.json.JSONObject
 
 /**
  * Optional desktop stamp in a .revquill preset. Static primaries use v1, GIH primaries use v2.
- * Only a brush with an explicit composite or eraser default requires v3 (either kind of primary).
+ * Brushes with a special composite, eraser default or diameter over 512 px require v3.
  * Other platforms can carry these settings while the preset and its assets are unchanged.
  */
 data class PortableStampRecord(
@@ -25,8 +25,8 @@ data class PortableStampRecord(
     companion object {
         const val VERSION = 1
         private const val PIPE_VERSION = 2
-        private const val COMPOSITE_VERSION = 3
-        const val COMPOSITE_PREFIX = "RPT8."
+        private const val EXTENDED_VERSION = 3
+        const val EXTENDED_PREFIX = "RPT8."
         const val MAX_NAME_LENGTH = 80
         const val MAX_SETTING_CHARS = 16 * 1024
         const val MAX_PRESET_BYTES = 4 * 1024 * 1024
@@ -41,7 +41,7 @@ data class PortableStampRecord(
             (if (pattern) "rp_p_" else "rp_b_") + digest + "." + extension
 
         private fun version(tip: String, settings: String) = when {
-            settings.startsWith(COMPOSITE_PREFIX) -> COMPOSITE_VERSION
+            settings.startsWith(EXTENDED_PREFIX) -> EXTENDED_VERSION
             tip.endsWith(".gih") -> PIPE_VERSION
             else -> VERSION
         }
@@ -62,14 +62,14 @@ data class PortableStampRecord(
             if (!mainTip.matches(tip) || !digest.matches(hash) || labels.length() > 2) return null
             if (settings.length !in 1..MAX_SETTING_CHARS) return null
             val bytes = try {
-                Base64.decode(settings.removePrefix(COMPOSITE_PREFIX))
+                Base64.decode(settings.removePrefix(EXTENDED_PREFIX))
             } catch (_: IllegalArgumentException) {
                 return null
             }
             // Three floats and two booleans precede the optional preset body.
             if (bytes.size < 14 || bytes[12].toInt() !in 0..1 || bytes[13].toInt() !in 0..1) return null
             if ((bytes.size == 14) != (bytes[13].toInt() == 0)) return null
-            if (settings.startsWith(COMPOSITE_PREFIX) && bytes[13].toInt() == 0) return null
+            if (settings.startsWith(EXTENDED_PREFIX) && bytes[13].toInt() == 0) return null
             val names = linkedMapOf<String, String>()
             val folders = mutableSetOf<String>()
             for (path in labels.keys()) {

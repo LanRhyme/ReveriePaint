@@ -11,6 +11,9 @@ import java.io.DataOutputStream
 import java.io.IOException
 import java.util.Properties
 
+/** RPT1–7 readers reject diameters above 512 px, even when the underlying mask is smaller. */
+internal val StampPreset.requiresRPT8 get() = usesComposite || diameter > 512f
+
 /** Persist the same tip settings in the local library and in the optional desktop record in a brush bundle. */
 internal object DesktopStampRecord {
     const val RPT1 = 0x52505401
@@ -77,7 +80,7 @@ internal object DesktopStampRecord {
                 if (version >= RPT8) {
                     data.writeUTF(it.composite.id)
                     data.writeBoolean(it.eraser)
-                } else check(!it.usesComposite)
+                } else check(!it.requiresRPT8)
             }
         }
     }

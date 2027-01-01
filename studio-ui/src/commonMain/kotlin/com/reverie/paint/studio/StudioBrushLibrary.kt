@@ -129,7 +129,7 @@ internal class StudioBrushLibrary(val state: StudioState) {
         if (old == next) return
         val updates = if (next == catalog.baseLimits(id)) catalog.sizeLimits - id else catalog.sizeLimits + (id to next)
         catalog = catalog.copy(sizeLimits = updates)
-        val ceiling = if (state.brushSizeScalesWithCanvas) MAX_PRESET_DIAMETER else next.effectiveMaximum
+        val ceiling = if (state.brushSizeScalesWithCanvas) MAX_PRESET_DIAMETER else next.maximum
         state.restoreActiveDiameter(state.requestedDiameter.coerceIn(next.minimum.toFloat(), ceiling.toFloat()))
     }
 

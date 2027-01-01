@@ -9,6 +9,7 @@ import com.reverie.paint.document.kpp.KppPayload
 import com.reverie.paint.document.kpp.KppPresetCodec
 import com.reverie.paint.document.kpp.KppXml
 import com.reverie.paint.document.kpp.PngChunks
+import com.reverie.paint.model.BrushSizeLimits
 import com.reverie.paint.studio.StudioStamps
 import java.nio.ByteBuffer
 import java.util.zip.CRC32
@@ -36,7 +37,7 @@ internal class DesktopKppPreset private constructor(
 
     val diameter: Int? get() = codec.readSize(xml)?.let {
         valid(it.isFinite() && it > 0)
-        it.coerceIn(1.0, 512.0).roundToInt()
+        it.coerceIn(1.0, BrushSizeLimits.MAXIMUM).roundToInt()
     }
 
     /** KPP files usually omit width and height on bitmap tips. Use the source dimensions before reduction. */
@@ -44,7 +45,7 @@ internal class DesktopKppPreset private constructor(
         val scale = KppXml.brushAttr(xml, "scale")?.toDoubleOrNull() ?: 1.0
         val size = codec.readSize(xml) ?: (edge * scale)
         valid(size.isFinite() && size > 0)
-        return size.coerceIn(1.0, 512.0).toFloat()
+        return size.coerceIn(1.0, BrushSizeLimits.MAXIMUM).toFloat()
     }
 
     fun embedded(accept: (String, String) -> Boolean) = payload.resources(accept) { issue, _, _ ->
@@ -73,7 +74,12 @@ internal class DesktopKppPreset private constructor(
             val xml = if (pattern != null) KppXml.remove(full, LEGACY_PATTERN) else full
             if (xml.length > MAX_XML_CHARS) fail(FileError.LIMIT)
             valid(xml.contains("<Preset") && xml.contains("</Preset>"))
-            val engine = KppXml.paintOpId(xml) ?: KppXml.get(xml, "paintop") ?: fail(FileError.DAMAGED)
+            val engine = KppXml.effectivePaintOpId(xml) ?: fail(FileError.DAMAGED)
+            if (engine == "roundmarker") {
+                val diameter = codec.readSize(xml) ?: return null
+                valid(diameter.isFinite() && diameter > 0)
+                return DesktopKppPreset(payload, xml, null, automatic = true)
+            }
             if (engine != "paintbrush") return null
             val type = KppXml.brushAttr(xml, "type")
             val auto = when (type) {

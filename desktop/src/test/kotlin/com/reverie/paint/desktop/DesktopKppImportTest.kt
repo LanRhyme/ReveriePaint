@@ -72,6 +72,26 @@ class DesktopKppImportTest {
         assertTrue(home.listFiles().orEmpty().isEmpty())
     }
 
+    @Test fun roundMarkersDoNotNeedBitmapResourcesAndLargeDiametersSurviveAReopen() {
+        val rootXml = """<Preset paintopid="roundmarker"></Preset>"""
+        val source = KppXml.set(rootXml, "diameter", "2000")
+        val withStep = KppXml.set(source, "spacing", ".15")
+        val file = root.resolve("Marker.kpp").apply { writeBytes(kpp(withStep)) }
+        val catalog = read(file)
+        assertEquals(1000, catalog.choices.single().diameter)
+        val stage = catalog.prepare()
+        assertEquals(1, stage.approximate)
+        val item = stage.batch.entries.single()
+        assertEquals(.15f, item.spacing)
+        val settings = item.tipSettings()
+        val preset = assertNotNull(settings.preset)
+        assertEquals(1000f, preset.diameter)
+        assertFalse(preset.copy(diameter = 1000.01f).valid)
+        assertEquals(settings, decodeStampSettings(item.name, settings.encodeSettings()))
+        val invalid = KppXml.set(source, "diameter", "NaN")
+        error(FileError.DAMAGED) { DesktopKppPreset.read(kpp(invalid), KppReadBudget()) }
+    }
+
     @Test fun automaticBrushReadsPressureAndSizeJitterAndConvertsAutoSpacingToAPixelStep() {
         val sensors = KppSensors.addSensor(KppSensors.single("pressure", "0,0.25;1,1;"), "fuzzy", "0,0.5;1,1;")
         var xml = KppSensors.writeSensor(preset(auto), "Size", sensors)

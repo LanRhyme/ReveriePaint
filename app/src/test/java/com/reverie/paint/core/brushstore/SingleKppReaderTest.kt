@@ -14,6 +14,27 @@ class SingleKppReaderTest {
     private fun read(xml: String): BrushParams = PresetReadback.fromXml(xml)
 
     @Test
+    fun builtinRoundMarkersKeepTheirNativeSizeAndSpacingMode() {
+        for ((name, diameter) in mapOf(
+            "Quick_circle_big" to 250.0, "Quick_circle_huge" to 750.0,
+            "Quick_circle_layout" to 50.0, "b)_Basic-1" to 40.0,
+        )) {
+            val xml = KppFixtures.xml(name)
+            val params = read(xml)
+            val auto = name == "Quick_circle_layout"
+            assertEquals(diameter, params.size, 0.0)
+            assertEquals(auto, params.useAutoSpacing)
+            assertEquals(if (auto) 1.0 else .1, params.spacing, 1e-6)
+            val context = PresetContext.of(xml)
+            assertTrue(BrushApplicability.reason(ControlId.SPACING, context) == null)
+            assertTrue(BrushApplicability.reason(ControlId.USE_AUTO_SPACING, context) == null)
+            assertFalse(context.hasBrushDef)
+            assertTrue(params.tipAsset.isEmpty())
+            assertFalse(PresetPropertyMap.spec(ControlId.ANGLE).applicable(context))
+        }
+    }
+
+    @Test
     fun `fade 取 hfade 与 vfade 的较大者 softness 是另一个属性`() {
         val xml = """<Preset name="Basic" paintopid="paintbrush">
   <param type="string" name="brush_definition"><![CDATA[<Brush scale="1" type="auto_brush" spacing="0.1" angle="0.0"> <MaskGenerator diameter="20" hfade="0.7" vfade="0.3" id="default" spikes="2" type="circle" ratio="1.0" antialiasEdges="1"/> </Brush>]]></param>

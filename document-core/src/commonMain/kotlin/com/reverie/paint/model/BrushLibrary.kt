@@ -55,7 +55,13 @@ data class BrushCopyInput(
 
 data class BrushSizeLimits(val minimum: Double, val maximum: Double) {
     init {
-        require(minimum in 1.0..50.0 && maximum in 50.0..1000.0)
+        require(minimum in 1.0..50.0 && maximum in 50.0..MAXIMUM)
+    }
+
+    companion object {
+        /** Document pixels, independent of the sampled mask's resolution and the display zoom. */
+        const val MAXIMUM = 1000.0
+        val DIAMETERS = 1f..MAXIMUM.toFloat()
     }
 }
 

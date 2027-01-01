@@ -7,6 +7,7 @@ import com.reverie.paint.desktop.core.DesktopNativeLibrary
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.model.BrushCopyInput
 import com.reverie.paint.model.BrushPressure
+import com.reverie.paint.model.BrushSizeLimits
 import com.reverie.paint.model.InitialBrush
 import com.reverie.paint.studio.PresetDynamics
 import com.reverie.paint.studio.StudioPreset
@@ -59,7 +60,7 @@ internal fun loadDesktopPreset(
         pressure = base?.let { BrushPressure(it.pressureEnabled, it.pressureCurve) },
     )
     val minimum = base?.minSizeLimit?.toFloat() ?: 1f
-    val maximum = base?.maxSizeLimit?.toFloat()?.coerceAtMost(512f) ?: 512f
+    val maximum = (base?.maxSizeLimit ?: BrushSizeLimits.MAXIMUM).toFloat()
     val factory = StudioPresetSettings(preset, settings[0].coerceIn(minimum, maximum), settings[1].coerceIn(0f, 1f))
     if (saved == null && importedDefaults == null) return LoadedPreset(preset, factory)
     return resolveDesktopPreset(

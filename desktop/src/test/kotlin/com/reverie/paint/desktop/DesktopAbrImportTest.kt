@@ -241,14 +241,14 @@ class DesktopAbrImportTest {
         assertEquals(expected, stamps.map { it.name })
         assertEquals(listOf(.05f, 2f), stamps.map { it.spacing })
         assertEquals(listOf(-90f, 135f), stamps.map { it.angle })
-        assertEquals(512f, assertNotNull(stamps.first().preset).diameter)
+        assertEquals(900f, assertNotNull(stamps.first().preset).diameter)
         val transfer = readAbrBrushes(file, 2, assets)
         assertEquals(expected, transfer.brushes.map { it.copy.name })
         assertEquals(2, transfer.approximate)
         val settings = transfer.brushes.map { assertNotNull(it.settings) }
         assertEquals(listOf(.04f, 2.5f), settings.map { it.preset.spacing })
         assertEquals(listOf(-90f, 135f), settings.map { it.preset.angle })
-        assertEquals(512f, settings.first().size)
+        assertEquals(900f, settings.first().size)
     }
 
     @Test fun invalidReferencesAndLateCorruptionNeverPublishEarlierTips() {

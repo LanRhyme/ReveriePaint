@@ -60,7 +60,7 @@ internal class StrokeSamples(private val source: SpeedPressureSource = SpeedPres
         filter.activeSmoothing = settings
         deltaX = 0f
         deltaY = 0f
-        taperLength = if (taper in 0f..1f && diameter in 1f..512f) diameter * taper * .75f else 0f
+        taperLength = if (taper in 0f..1f && diameter in BrushSizeLimits.DIAMETERS) diameter * taper * .75f else 0f
         rawX = if (pixel) StrokeFilters.center(x) else x
         rawY = if (pixel) StrokeFilters.center(y) else y
         filter.beginStrokeSmoothing(rawX, rawY, pressure, 0.0, 0.0, 0.0, time)

@@ -79,8 +79,14 @@ class ApplicabilityMatrixTest {
                     assertEquals("${r.stem} $id", expect, r.na[id])
                 }
             }
-            // spacing 曲线/数值只要求有 brush_definition
-            assertEquals("${r.stem} spacing", r.tipType == null, ControlId.SPACING in r.na)
+            // Round markers carry their own top-level spacing fields without a brush_definition.
+            val lacksSpacing = r.tipType == null && r.paintop != "roundmarker"
+            val spacing = listOf(
+                ControlId.SPACING, ControlId.USE_AUTO_SPACING, ControlId.ISOTROPIC_SPACING, ControlId.CURVE_SPACING,
+            )
+            for (id in spacing) {
+                assertEquals("${r.stem} $id", lacksSpacing, id in r.na)
+            }
             // 尺寸/不透明度/流量与 APP_ONLY 控件永远可用（角度写在 brush_definition 里，没有它时不适用）
             assertEquals("${r.stem} angle", r.tipType == null, ControlId.ANGLE in r.na)
             for (id in listOf(ControlId.SIZE, ControlId.OPACITY, ControlId.FLOW) + ControlId.entries.filter { it.klass == ControlClass.APP_ONLY }) {

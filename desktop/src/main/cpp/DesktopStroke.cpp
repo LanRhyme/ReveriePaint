@@ -492,8 +492,9 @@ bool DesktopRaster::moveStroke(const float *samples, int count, const int *times
 bool DesktopRaster::renderStampPreview(const SampledTip &stamp, const PresetSettings &settings,
                                         int64_t surfaceKey, std::vector<uint8_t> &frame) const
 {
-    const auto [diameter, opacity, flow, angle, spacing] = settings;
-    if (painting() || m_current.layers.empty() || !(diameter >= 1 && diameter <= 512 &&
+    const float diameter = settings[0], opacity = settings[1], flow = settings[2];
+    const float angle = settings[3], spacing = settings[4];
+    if (painting() || m_current.layers.empty() || !(diameter >= 1 && diameter <= 1000 &&
         opacity >= 0 && opacity <= 1) || !stamp.response.valid()) return false;
     const bool eraser = stamp.response.composite == BlendMode::Erase;
     const BrushPreview path(diameter, opacity, eraser);

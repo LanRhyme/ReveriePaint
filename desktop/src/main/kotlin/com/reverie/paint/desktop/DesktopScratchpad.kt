@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.model.BrushSizeLimits
 import com.reverie.paint.studio.*
 import com.reverie.paint.studio.resources.*
 import java.util.concurrent.RejectedExecutionException
@@ -214,7 +215,7 @@ internal class DesktopScratchpad(
             height = (size.height * scale).roundToInt().coerceIn(1, 1024)
         }
         val zoom = size.width.toFloat() / width
-        val diameter = (state.diameter / zoom).coerceIn(1f, 512f)
+        val diameter = (state.diameter / zoom).coerceIn(BrushSizeLimits.DIAMETERS)
         val stamp = state.stamps.current.takeUnless { state.smudgeActive || state.eraserActive }
         val mask = stamp?.let { tipMask(it.id) ?: return false }
         val preset = state.activePreset

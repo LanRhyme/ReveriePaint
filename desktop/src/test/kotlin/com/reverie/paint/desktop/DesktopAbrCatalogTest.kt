@@ -57,7 +57,7 @@ class DesktopAbrCatalogTest {
         val round = StudioBrushPackKind.Round
         val sampled = StudioBrushPackKind.Sampled
         assertEquals(listOf(round, sampled, sampled, round, sampled), catalog.choices.map { it.kind })
-        assertEquals(512, catalog.choices[1].diameter)
+        assertEquals(700, catalog.choices[1].diameter)
         assertEquals("Fall.abr", catalog.choices.last().pack)
         rejected(FileError.LIMIT) { catalog.prepare() }
         rejected(FileError.LIMIT) { catalog.prepare(emptySet()) }
@@ -68,7 +68,7 @@ class DesktopAbrCatalogTest {
         val staged = catalog.prepare(linkedSetOf(4, 1))
         assertEquals(1, staged.skipped)
         assertEquals(listOf("Ink (2)", "Ink (3)"), staged.batch.entries.map { it.name })
-        assertEquals(listOf(512f, 48f), staged.batch.entries.map { it.preset?.diameter })
+        assertEquals(listOf(700f, 48f), staged.batch.entries.map { it.preset?.diameter })
         staged.batch.entries.forEach { assertContentEquals(nib.pixels, staged.batch.masks[it.id]) }
         assertEquals(setOf(first, second), root.listFiles()?.toSet())
     }

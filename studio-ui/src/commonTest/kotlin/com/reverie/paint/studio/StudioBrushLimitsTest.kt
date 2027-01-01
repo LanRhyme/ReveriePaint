@@ -37,7 +37,9 @@ class StudioBrushLimitsTest {
         state.document = doc.copy(width = 8192)
         assertEquals(201f, state.diameter)
         state.diameter = 900f
-        assertEquals(512f, state.diameter)
+        assertEquals(900f, state.diameter)
+        state.diameter = 2000f
+        assertEquals(1000f, state.diameter)
         state.document = doc
         state.resizeTip(.5f)
         state.document = doc.copy(width = 8192)

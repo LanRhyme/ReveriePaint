@@ -44,7 +44,7 @@ class PortableStampRecordTest {
 
     @Test fun compositeSettingsNeedTheirOwnVersionAndAPresetBodyForBothTipTypes() {
         val source = assertNotNull(PortableStampRecord.decode(entry()))
-        val prefix = PortableStampRecord.COMPOSITE_PREFIX
+        val prefix = PortableStampRecord.EXTENDED_PREFIX
         val body = Base64.encode(ByteArray(96).also { it[13] = 1 })
         for (tip in listOf(main, main.removeSuffix(".png") + ".gih")) {
             val record = source.copy(tip = tip, settings = prefix + body)

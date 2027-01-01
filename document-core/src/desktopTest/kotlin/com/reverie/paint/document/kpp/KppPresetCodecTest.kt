@@ -34,6 +34,51 @@ class KppPresetCodecTest {
         assertEquals(ControlId.entries.toSet(), standalone.specs.map { it.id }.toSet())
     }
 
+    @Test fun roundMarkersReadTheirOwnGeometryWithoutGivingOtherEnginesABrushDefinition() {
+        val codec = KppPresetCodec()
+        for (marker in listOf(
+            """<Preset paintopid="roundmarker"></Preset>""",
+            """<Preset><param name="paintop">roundmarker</param></Preset>""",
+        )) {
+            val legacy = KppXml.set(marker, "paintopSize", "25")
+            val root = KppXml.set(legacy, "diameter", "750")
+            val original = KppXml.set(root, "spacing", "0.15")
+            val params = codec.readParams(original)
+            assertEquals("roundmarker", params.paintOpId)
+            assertEquals(750.0, params.size)
+            assertEquals(750.0, codec.readPaintOpSize(original))
+            assertEquals(25.0, codec.readSize(legacy))
+            assertFalse(params.useAutoSpacing)
+            assertEquals(.15, params.spacing)
+            val auto = codec.applyToXml(original, mapOf(ControlId.USE_AUTO_SPACING to true), params)
+            assertNull(KppXml.mainBrushDef(auto))
+            assertTrue(codec.readParams(auto).useAutoSpacing)
+            assertEquals(.15, KppXml.getDouble(auto, "autoSpacingCoeff"))
+            val other = original.replace("roundmarker", "spraybrush")
+            assertEquals(25.0, codec.readSize(other))
+            assertNull(codec.readSpacing(other))
+            assertFalse(codec.spec(ControlId.SPACING).applicable(PresetContext.of(other)))
+        }
+    }
+
+    @Test fun changingSpacingAndItsModeInTheSameEditKeepsTheInactiveValue() {
+        val codec = KppPresetCodec()
+        val marker = """<Preset paintopid="roundmarker"><param name="spacing">0.25</param></Preset>"""
+        for (source in listOf(xml, marker)) {
+            var current = source
+            for ((auto, value) in listOf(true to .7, false to .32)) {
+                val edits = mapOf(ControlId.SPACING to value, ControlId.USE_AUTO_SPACING to auto)
+                val after = codec.applyToParams(codec.readParams(current), edits)
+                current = codec.applyToXml(current, edits, after)
+                val params = codec.readParams(current)
+                assertEquals(auto, params.useAutoSpacing)
+                assertEquals(value, params.spacing)
+                val restored = codec.applyToXml(current, mapOf(ControlId.USE_AUTO_SPACING to !auto), params)
+                assertEquals(if (auto) .25 else .7, codec.readSpacing(restored))
+            }
+        }
+    }
+
     @Test fun readSizeCurveAndJitterIndependentlyFromTheSameSensorList() {
         val codec = KppPresetCodec()
         val sensor = KppSensors.addSensor(KppSensors.single("pressure", "0,0.2;1,1;"), "fuzzy", "0,0.6;1,1;")

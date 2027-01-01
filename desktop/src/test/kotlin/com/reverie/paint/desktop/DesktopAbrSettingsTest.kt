@@ -93,7 +93,7 @@ class DesktopAbrSettingsTest {
             diameter = 9999.0, roundness = .01, spacing = 5.0, angle = 900.0,
         )))
         assertTrue(clipped.approximate)
-        assertEquals(512f, clipped.settings.size)
+        assertEquals(1000f, clipped.settings.size)
         assertEquals(2.5f, clipped.settings.preset.spacing)
         assertEquals(-180f, clipped.settings.preset.angle)
         assertContains(clipped.settings.preset.dynamics.encoded, "@TipRatio=0.05")

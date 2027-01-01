@@ -163,7 +163,7 @@ class DesktopBrushStoreTest {
 
         val parameters = mapOf(
             StudioPresetKey(StudioTool.Brush, another.filename) to StudioPresetParameters(1f, 0f, 1f),
-            StudioPresetKey(StudioTool.Smudge, another.filename) to StudioPresetParameters(512f, 1f, 0f),
+            StudioPresetKey(StudioTool.Smudge, another.filename) to StudioPresetParameters(1000f, 1f, 0f),
             StudioPresetKey(StudioTool.Eraser, another.filename) to StudioPresetParameters(64.5f, .3f, .7f),
             StudioPresetKey(StudioTool.Eraser, defaults.filename) to StudioPresetParameters(47f, .6f, .4f),
         )
@@ -232,7 +232,7 @@ class DesktopBrushStoreTest {
             "version=3\n@brush/../ink.kpp=24,1,1",
             "version=3\n@eraser/ink.png=24,1,1",
             "version=3\n@smudge/ink.kpp=0,1,1",
-            "version=3\n@smudge/ink.kpp=513,1,1",
+            "version=3\n@smudge/ink.kpp=1001,1,1",
             "version=3\n@brush/ink.kpp=24,NaN,1",
             "version=3\n@brush/ink.kpp=24,1,Infinity",
             "version=3\n@brush/ink.kpp=24,1.1,0",

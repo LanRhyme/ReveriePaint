@@ -177,8 +177,12 @@ object KppXml {
     }
 
     /** `<Preset ... paintopid="X">` */
-    fun paintOpId(xml: String): String? =
-        Regex("""<Preset\b[^>]*\bpaintopid="([^"]*)"""").find(xml)?.groupValues?.get(1)
+    private val paintOpAttribute = Regex("""<Preset\b[^>]*\bpaintopid="([^"]*)"""")
+
+    fun paintOpId(xml: String): String? = paintOpAttribute.find(xml)?.groupValues?.get(1)
+
+    /** Legacy KPPs may only carry the paintop property. A present root attribute takes precedence. */
+    fun effectivePaintOpId(xml: String): String? = paintOpId(xml) ?: get(xml, "paintop")
 
     /** 生成统一的 auto_brush 笔尖定义（含 MaskGenerator） */
     fun autoBrushDef(

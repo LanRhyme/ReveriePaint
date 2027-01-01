@@ -4,6 +4,7 @@ package com.reverie.paint.studio
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
 import com.reverie.paint.document.LayerBlend
+import com.reverie.paint.model.BrushSizeLimits
 
 /** Per-dab HSV variation and the maximum contribution of the current secondary color. */
 @Immutable
@@ -63,7 +64,7 @@ data class StampPreset(
 ) {
     val usesComposite get() = eraser || composite != LayerBlend.Normal
 
-    val valid: Boolean get() = diameter in 1f..512f && opacity in 0f..1f && flow in 0f..1f &&
+    val valid: Boolean get() = diameter in BrushSizeLimits.DIAMETERS && opacity in 0f..1f && flow in 0f..1f &&
         sizeMinimum in 0f..1f && opacityMinimum in 0f..1f && flowMinimum in 0f..1f && variation.valid &&
         surface?.valid != false && composite != LayerBlend.Erase
 }

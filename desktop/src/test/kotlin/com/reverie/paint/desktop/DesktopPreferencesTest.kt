@@ -191,6 +191,24 @@ class DesktopPreferencesTest {
         assertEquals(.8f, restored.brushFlow)
     }
 
+    @Test fun smallCanvasesNeverReplaceTheSavedLargeDiameterOfTheBrushEraserOrSmudge() {
+        val prefs = DesktopPreferences(root)
+        val state = StudioState().also(prefs::restore)
+        state.document = state.document.copy(width = 2400, height = 128)
+        val sizes = mapOf(StudioTool.Brush to 750f, StudioTool.Eraser to 880f, StudioTool.Smudge to 1000f)
+        for ((tool, size) in sizes) {
+            state.tool = tool
+            state.diameter = size
+            assertEquals(size, state.diameter)
+        }
+        state.document = state.document.copy(width = 200)
+        for (tool in sizes.keys) assertEquals(100f, state.diameterFor(tool))
+        prefs.save(state)
+        val restored = StudioState().also(DesktopPreferences(root)::restore)
+        restored.document = state.document.copy(width = 2400)
+        for ((tool, size) in sizes) assertEquals(size, restored.diameterFor(tool))
+    }
+
     @Test fun aFullyTransparentBrushRemainsTransparentOnRestart() {
         val prefs = DesktopPreferences(root)
         val state = StudioState().also(prefs::restore)

@@ -6,10 +6,9 @@ import com.reverie.paint.model.BrushSizeLimits
 import com.reverie.paint.model.CanvasBrushLimits
 import kotlin.math.roundToInt
 
-/** Keep Android's higher ceiling in the bundle even when the host renderer caps dabs at 512 px. */
-internal const val MAX_PRESET_DIAMETER = 512.0
-private val defaultLimits = BrushSizeLimits(1.0, MAX_PRESET_DIAMETER)
-internal val BrushSizeLimits.effectiveMaximum get() = maximum.coerceAtMost(MAX_PRESET_DIAMETER)
+internal const val MAX_PRESET_DIAMETER = BrushSizeLimits.MAXIMUM
+// Preserve the existing manual slider range until the user or a preset supplies a different limit.
+private val defaultLimits = BrushSizeLimits(1.0, 512.0)
 internal fun BrushCatalog.baseLimits(id: String) = copies[id]?.input?.limits ?: defaultLimits
 
 internal val StudioState.brushLimits: BrushSizeLimits get() = limitsFor(tool)
@@ -24,9 +23,9 @@ private fun StudioState.limitsFor(input: StudioTool): BrushSizeLimits {
 
 /** Both the cursor and the engine receive document pixels. Viewport zoom is applied by the display only. */
 internal fun StudioState.brushMaximum(limits: BrushSizeLimits = brushLimits): Double {
-    if (!brushSizeScalesWithCanvas) return limits.effectiveMaximum
+    if (!brushSizeScalesWithCanvas) return limits.maximum
     val doc = document
-    if (doc.width <= 0 || doc.height <= 0) return limits.effectiveMaximum
+    if (doc.width <= 0 || doc.height <= 0) return limits.maximum
     return CanvasBrushLimits.maximum(
         doc.width, doc.height, infinite = false, followCanvas = true, limits.minimum, limits.maximum,
     ).coerceAtMost(MAX_PRESET_DIAMETER)

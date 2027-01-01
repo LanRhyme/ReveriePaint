@@ -65,6 +65,50 @@ class DesktopBundledStampsTest {
         assertFalse(root.resolve("tips.dat").exists())
     }
 
+    @Test fun roundMarkersPreserveTheirDabDiameterAndUseTheSameBoundedMaskAtAnySize() {
+        if (bundledKrita) return
+        val expected = mapOf(
+            "Quick_circle_huge" to 750f, "Quick_circle_big" to 250f,
+            "Quick_circle_layout" to 50f, "b)_Basic-1" to 40f,
+        )
+        for ((name, size) in expected) {
+            val source = assertNotNull(DesktopBundledStamps.read("$name.kpp"))
+            val preset = assertNotNull(source.preset)
+            assertEquals(size, preset.diameter)
+            assertEquals(if (name == "Quick_circle_layout") .2f else 1f, preset.opacity)
+            assertEquals(if (name == "b)_Basic-1") 1f else 0f, preset.sizeMinimum)
+            val spacing = if (name == "Quick_circle_layout") 1f / kotlin.math.sqrt(size) else .1f
+            assertEquals(spacing, source.tip.spacing, 1e-6f)
+            assertEquals(512 to 512, source.tip.width to source.tip.height)
+            assertEquals(0, source.tip.mask.first().toInt())
+            assertEquals(-1, source.tip.mask[256 * 512 + 256].toInt())
+        }
+    }
+
+    @Test fun hugeMarkerPaintsAtItsDocumentSizeAndUsesItsPressureCurveOnASmallCanvas() {
+        if (bundledKrita) return
+        val source = assertNotNull(DesktopBundledStamps.read("Quick_circle_huge.kpp"))
+        val preset = assertNotNull(source.preset)
+        val tip = source.tip
+        assertTrue(Core.newDocument(1000, 16, 0))
+        try {
+            for ((pressure, radius) in listOf(1f to 375, .5f to 188)) {
+                assertTrue(Core.beginStampStroke(
+                    500f, 8f, pressure, -1, preset.diameter, tip.width, tip.height, tip.mask, tip.spacing,
+                    0f, false, floatArrayOf(), sizeMinimum = preset.sizeMinimum, opacityMinimum = preset.opacityMinimum,
+                    flowMinimum = preset.flowMinimum, variation = preset.stampPacket(),
+                ))
+                assertTrue(Core.endStroke())
+                assertEquals(-1, Core.pick(500 + radius - 6, 8))
+                assertEquals(0, Core.pick(500 + radius + 6, 8))
+                assertTrue(Core.undo())
+                assertEquals(0, Core.pick(500, 8))
+            }
+        } finally {
+            Core.closeDocument()
+        }
+    }
+
     @Test fun namedCopyCarriesItsOwnDabParametersAttributionAndSliderSlots() {
         if (bundledKrita) return
         assertFalse(Core.hasKritaBrushes())

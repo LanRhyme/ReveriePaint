@@ -30,6 +30,7 @@ internal fun computedMask(
 
 internal fun DesktopKppPreset.computedTip(name: String): ImportedTip {
     val p = params
+    if (p.paintOpId == "roundmarker") return ImportedTip(name, 512, 512, computedMask(512, 512, 1.0))
     valid(p.ratio.isFinite() && p.fade.isFinite() && p.tipDensity.isFinite() && p.tipRandomness.isFinite())
     val width = 512
     val height = (width * p.ratio.coerceIn(.002, 1.0)).roundToInt()

@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.model.BackKeyAction
+import com.reverie.paint.model.BrushSizeLimits
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.gallery_index_unavailable
 import com.reverie.paint.studio.resources.gallery_recent_only
@@ -499,7 +500,7 @@ internal class DesktopPreferences(
         fun number(key: String, range: ClosedFloatingPointRange<Float>, fallback: Float) =
             read(key)?.toFloatOrNull()?.takeIf { it in range } ?: fallback
         state.portableBrushFlow = number(PORTABLE_BRUSH_FLOW, 0f..1f, 1f)
-        state.smudgeDiameter = number("smudge_diameter", 1f..512f, state.smudgeDiameter)
+        state.smudgeDiameter = number("smudge_diameter", BrushSizeLimits.DIAMETERS, state.smudgeDiameter)
         state.smudgeOpacity = number("smudge_opacity", 0f..1f, state.smudgeOpacity)
         state.smudgeFlow = number("smudge_flow", 0f..1f, state.smudgeFlow)
         state.smudgePresetId = read("smudge_preset")
@@ -509,7 +510,7 @@ internal class DesktopPreferences(
             state.presets.raster.pendingId = read(PORTABLE_PRESET)?.takeIf(::isPreset)
         }
         with(state.eraser) {
-            diameter = number("eraser_diameter", 1f..512f, diameter)
+            diameter = number("eraser_diameter", BrushSizeLimits.DIAMETERS, diameter)
             opacity = number("eraser_opacity", 0f..1f, opacity)
             flow = number("eraser_flow", 0f..1f, flow)
             // Missing selects the default preset, while an empty id explicitly selects the built-in eraser.
@@ -544,7 +545,8 @@ internal class DesktopPreferences(
         initialBrushPending = read("tip") == null && read("diameter") == null && state.presets.active == null
         state.tip = BrushTip.entries.find { it.name == read("tip") } ?: state.tip
         state.brushSizeScalesWithCanvas = read("brush_size_scales_with_canvas")?.toBooleanStrictOrNull() ?: true
-        state.restoreBrushDiameter(read("diameter")?.toFloatOrNull()?.takeIf { it in 1f..512f } ?: state.tip.diameter)
+        val savedDiameter = read("diameter")?.toFloatOrNull()?.takeIf { it in BrushSizeLimits.DIAMETERS }
+        state.restoreBrushDiameter(savedDiameter ?: state.tip.diameter)
         state.brushOpacity = number("opacity", 0f..1f, state.brushOpacity)
         read("color")?.toIntOrNull()?.let { state.color = Color(it) }
         val previous = read("previous_color") ?: read("previousColor")

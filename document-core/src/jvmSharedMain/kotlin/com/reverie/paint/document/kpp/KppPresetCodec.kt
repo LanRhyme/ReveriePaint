@@ -161,7 +161,7 @@ data class PresetContext(
         val MYPAINT = PresetContext(paintOpId = "mypaintbrush", hasBrushDef = false, hasMaskGenerator = false, isMyPaint = true)
 
         fun of(xml: String): PresetContext = PresetContext(
-            paintOpId = KppXml.paintOpId(xml).orEmpty(),
+            paintOpId = KppXml.effectivePaintOpId(xml).orEmpty(),
             hasBrushDef = KppXml.mainBrushDef(xml) != null,
             hasMaskGenerator = KppXml.hasMaskGenerator(xml),
             isMyPaint = false,
@@ -189,7 +189,7 @@ class ControlSpec(
  * 声明式的"工作台控件 ↔ Krita kpp 键"映射表（执行文档 W-03）。
  *
  * 读写规则的 Krita 依据见 [KppSensors] 类注释；与执行文档 W-03 的差异（实现时以代码证据为准）：
- * - SPACING 写 brush_definition 的 `spacing`，`useAutoSpacing="1"` 时写 `autoSpacingCoeff`；
+ * - SPACING 写 `spacing` 或 `autoSpacingCoeff`，圆头马克笔使用同名顶层参数
  *   **不写** `Spacing` / `SpacingValue`（268 个内置资产里 `Spacing` param 出现 0 次，SpacingValue 是乘数）。
  * - ANGLE 只存基础角（brush_definition `angle`，弧度）；ROTATION 存 `ReverieRotation`（引擎不读，
  *   由 applier 用 setBrushAngle(angle+rotation) 下发）。
@@ -392,7 +392,7 @@ open class KppPresetCodec(
             applicable = { ctx ->
                 !ctx.isMyPaint && when (opt) {
                     "SmudgeRate", "ColorRate", "SmudgeRadius", "PaintThickness" -> ctx.isColorSmudge
-                    "Spacing" -> ctx.hasBrushDef
+                    "Spacing" -> hasSpacing(ctx)
                     "LightnessStrength" -> ctx.hasBrushDef && !ctx.hasMaskGenerator
                     else -> true
                 }
@@ -648,28 +648,49 @@ open class KppPresetCodec(
         }
     }
 
+    // A round marker has no brush_definition. Its geometry lives directly on the paint operation.
+    private fun marker(xml: String) = KppXml.effectivePaintOpId(xml) == "roundmarker"
+
+    private fun spacingAttribute(xml: String, key: String, marker: Boolean) =
+        if (marker) KppXml.get(xml, key) else KppXml.brushAttr(xml, key)
+
+    private fun automaticStep(xml: String, marker: Boolean): Boolean {
+        val value = spacingAttribute(xml, "useAutoSpacing", marker)?.trim()
+        return value == "1" || value.equals("true", true)
+    }
+
+    private fun spacingKey(auto: Boolean) = if (auto) "autoSpacingCoeff" else "spacing"
+
     fun readSpacing(xml: String): Double? {
-        if (KppXml.mainBrushDef(xml) == null) return null
-        val auto = KppXml.brushAttr(xml, "useAutoSpacing")?.trim()
-        return if (auto == "1" || auto.equals("true", true)) {
-            KppXml.brushAttr(xml, "autoSpacingCoeff")?.toDoubleOrNull()
-        } else {
-            KppXml.brushAttr(xml, "spacing")?.toDoubleOrNull()
-        }
+        val marker = marker(xml)
+        val key = spacingKey(automaticStep(xml, marker))
+        return spacingAttribute(xml, key, marker)?.toDoubleOrNull()
     }
 
     fun writeSpacing(xml: String, v: Double): String {
-        val auto = KppXml.brushAttr(xml, "useAutoSpacing")?.trim()
-        return if (auto == "1" || auto.equals("true", true)) KppXml.setBrushAttr(xml, "autoSpacingCoeff", f(v))
-        else KppXml.setBrushAttr(xml, "spacing", f(v))
+        val marker = marker(xml)
+        val key = spacingKey(automaticStep(xml, marker))
+        return if (marker) KppXml.set(xml, key, f(v)) else KppXml.setBrushAttr(xml, key, f(v))
     }
 
-    /** 引擎对该预设报告的笔刷大小：paintopSize，缺省退回主 MaskGenerator 的 diameter（未乘 scale）。 */
-    fun readPaintOpSize(xml: String): Double? =
-        KppXml.get(xml, "paintopSize")?.toDoubleOrNull() ?: KppXml.maskGenAttr(xml, "diameter")?.toDoubleOrNull()
+    private fun writeAutoSpacing(xml: String, auto: Boolean, spacing: Double): String {
+        val marker = marker(xml)
+        val changed = if (marker) {
+            KppXml.set(xml, "useAutoSpacing", auto.toString())
+        } else KppXml.setBrushAttr(xml, "useAutoSpacing", if (auto) "1" else "0")
+        if (!spacingAttribute(changed, spacingKey(auto), marker).isNullOrBlank()) return changed
+        return writeSpacing(changed, if (auto) spacing.coerceIn(.05, 3.0) else spacing.coerceIn(.02, 2.5))
+    }
+
+    /** 引擎报告的笔径。旧的 MaskGenerator 回退值未乘 scale。 */
+    fun readPaintOpSize(xml: String): Double? {
+        if (marker(xml)) return readSize(xml)
+        return KppXml.getDouble(xml, "paintopSize") ?: KppXml.maskGenAttr(xml, "diameter")?.toDoubleOrNull()
+    }
 
     /** 读取自包含的笔尖尺寸，缺失时回退到旧版 paintopSize。 */
     fun readSize(xml: String): Double? {
+        if (marker(xml)) return KppXml.getDouble(xml, "diameter") ?: KppXml.getDouble(xml, "paintopSize")
         // 笔尖自身尺寸优先: Krita 落盘时不写 paintopSize (804 个内置资产零命中), 真值是
         // 文件笔尖 width×height×scale / auto 笔尖 MaskGenerator diameter×scale;
         // paintopSize 仅作历史兼容的兜底 (引擎运行时属性, 旧文件可能残留)
@@ -859,6 +880,7 @@ open class KppPresetCodec(
     // ---------------------------------------------------------------- 表
 
     private val hasDef: (PresetContext) -> Boolean = { !it.isMyPaint && it.hasBrushDef }
+    private val hasSpacing: (PresetContext) -> Boolean = { hasDef(it) || it.paintOpId == "roundmarker" }
     private val hasGen: (PresetContext) -> Boolean = { !it.isMyPaint && it.hasMaskGenerator }
     private val bitmapTipOnly: (PresetContext) -> Boolean = { !it.isMyPaint && it.hasBrushDef && !it.hasMaskGenerator }
     private val smudgeOnly: (PresetContext) -> Boolean = { !it.isMyPaint && it.isColorSmudge }
@@ -912,7 +934,7 @@ open class KppPresetCodec(
             ControlSpec(
                 ControlId.PAINTOP_ID, { it.paintOpId }, { p, v -> p.copy(paintOpId = PaintOpIds.canonical(s(v))) },
                 // 读侧同样归一: 历史上被写坏成 "spray"/"sketch"/"hairy" 的预设要能显示成真实引擎并自愈
-                read = { KppXml.paintOpId(it)?.let { id -> PaintOpIds.canonical(id) } },
+                read = { KppXml.effectivePaintOpId(it)?.let { id -> PaintOpIds.canonical(id) } },
                 write = { x, v, _ ->
                     val id = PaintOpIds.canonical(s(v))
                     KppXml.set(x.replace(Regex("""(<Preset\b[^>]*\bpaintopid=")[^"]*(")""")) { it.groupValues[1] + id + it.groupValues[2] }, "paintop", id)
@@ -934,28 +956,19 @@ open class KppPresetCodec(
             ControlId.CURVE_SMUDGE_RADIUS, ControlId.CURVE_PAINT_THICKNESS,
             ControlId.CURVE_HUE, ControlId.CURVE_SATURATION, ControlId.CURVE_VALUE,
         ).forEach { add(curveSpec(it)) }
+        // Apply the mode first so a simultaneous spacing edit writes to the newly active field.
         add(
             ControlSpec(
-                ControlId.SPACING, { it.spacing }, { p, v -> p.copy(spacing = d(v)) },
-                read = ::readSpacing, write = { x, v, _ -> writeSpacing(x, d(v)) }, applicable = hasDef,
+                ControlId.USE_AUTO_SPACING, { it.useAutoSpacing }, { p, v -> p.copy(useAutoSpacing = b(v)) },
+                read = { automaticStep(it, marker(it)) },
+                write = { x, v, eff -> writeAutoSpacing(x, b(v), eff.spacing) },
+                applicable = hasSpacing,
             ),
         )
         add(
             ControlSpec(
-                ControlId.USE_AUTO_SPACING, { it.useAutoSpacing }, { p, v -> p.copy(useAutoSpacing = b(v)) },
-                read = { x -> KppXml.brushAttr(x, "useAutoSpacing")?.trim()?.let { it == "1" || it.equals("true", true) } ?: false },
-                write = { x, v, eff ->
-                    val on = b(v)
-                    var out = KppXml.setBrushAttr(x, "useAutoSpacing", if (on) "1" else "0")
-                    if (on && KppXml.brushAttr(out, "autoSpacingCoeff").isNullOrBlank()) {
-                        out = KppXml.setBrushAttr(out, "autoSpacingCoeff", f(eff.spacing.coerceIn(0.05, 3.0)))
-                    }
-                    if (!on && KppXml.brushAttr(out, "spacing").isNullOrBlank()) {
-                        out = KppXml.setBrushAttr(out, "spacing", f(eff.spacing.coerceIn(0.02, 2.5)))
-                    }
-                    out
-                },
-                applicable = hasDef,
+                ControlId.SPACING, { it.spacing }, { p, v -> p.copy(spacing = d(v)) },
+                read = ::readSpacing, write = { x, v, _ -> writeSpacing(x, d(v)) }, applicable = hasSpacing,
             ),
         )
         add(
@@ -963,7 +976,7 @@ open class KppPresetCodec(
                 ControlId.ISOTROPIC_SPACING, { it.isotropicSpacing }, { p, v -> p.copy(isotropicSpacing = b(v)) },
                 read = { KppXml.getBool(it, "Spacing/Isotropic", false) },
                 write = { x, v, _ -> KppXml.set(x, "Spacing/Isotropic", b(v).toString()) },
-                applicable = hasDef,
+                applicable = hasSpacing,
             ),
         )
         add(strengthSpec(ControlId.SCATTER, "Scatter", 0.0, { it.scatter }, { p, v -> p.copy(scatter = v) }, { it > TOL }))

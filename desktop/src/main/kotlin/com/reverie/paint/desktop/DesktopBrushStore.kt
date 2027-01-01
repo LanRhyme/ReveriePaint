@@ -4,6 +4,7 @@ package com.reverie.paint.desktop
 import com.reverie.paint.desktop.files.atomicWrite
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.BrushPressure
+import com.reverie.paint.model.BrushSizeLimits
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.fromProfileJson
 import com.reverie.paint.model.toProfileJson
@@ -56,7 +57,8 @@ private fun brushFileVersion(keys: Set<String>) = when {
     else -> "1"
 }
 
-private fun StudioPresetParameters.inRange() = size in 1f..512f && opacity in 0f..1f && flow in 0f..1f
+private fun StudioPresetParameters.inRange() =
+    size in BrushSizeLimits.DIAMETERS && opacity in 0f..1f && flow in 0f..1f
 
 /** RPT6 stores the editor parameters only. Names and immutable images remain with the catalog. */
 private fun decodeRasterEdit(id: String, record: String): RasterBrushSettings {
@@ -310,7 +312,9 @@ internal object DesktopBrushRecord {
         val taper = if (parts.size == 5) 0f else parts[6].toFloatOrNull() ?: return null
         if (streamline !in 0f..1f || taper !in 0f..1f) return null
         val smoothing = if (parts.size == 8) decodeBrushSmoothing(parts[7]) ?: return null else null
-        if (size !in 1f..512f || opacity !in 0f..1f || flow !in 0f..1f || angle !in -180f..180f) return null
+        if (size !in BrushSizeLimits.DIAMETERS || opacity !in 0f..1f || flow !in 0f..1f ||
+            angle !in -180f..180f
+        ) return null
         if (spacing != 0f && spacing !in .02f..3f) return null
         val encoded = body.substringAfter('\n', "")
         val dynamics = PresetDynamics.restore(encoded)
