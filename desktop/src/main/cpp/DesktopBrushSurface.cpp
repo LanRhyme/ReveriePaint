@@ -119,14 +119,15 @@ unsigned textureGradient(Pixel &ink, Pixel background, int sample, int opacity, 
 
 int64_t DesktopRaster::configureSurface(BrushSurface surface)
 {
-    if ((surface.pattern.empty() && surface.mask.empty()) ||
+    if ((surface.pattern.empty() && surface.mask.empty() && surface.primary.empty()) ||
         !(surface.scale >= .2f && surface.scale <= 4 && surface.ratio >= .1f && surface.ratio <= 3 &&
           surface.spacing >= .02f && surface.spacing <= 1.5f && surface.angle >= 0 && surface.angle <= 360 &&
           surface.blend >= 0 && surface.blend <= 9 && surface.scatter >= 0 && surface.scatter <= 1 &&
           surface.textureMode >= 0 && surface.textureMode <= 15 &&
           surface.textureStrength >= 0 && surface.textureStrength <= 1 &&
           (surface.textureMinimum == -1 || (surface.textureMinimum >= 0 && surface.textureMinimum <= 1)))) return 0;
-    if (surface.maskMode != BrushSurface::Static && !surface.preparePipe()) return 0;
+    if (surface.mask.mode != TipPipe::Static && !surface.mask.prepare()) return 0;
+    if (!surface.primary.empty() && !surface.primary.prepare()) return 0;
     m_loadedSurface = std::make_shared<BrushSurface>(std::move(surface));
     m_surfaceKey = m_surfaceKey == INT64_MAX ? 1 : m_surfaceKey + 1;
     return m_surfaceKey;
@@ -137,6 +138,7 @@ bool DesktopRaster::startSurfaceMask(float size)
     if (!((m_brush >= Round && m_brush <= Eraser) || (m_brush >= Calligraphy && m_brush <= Pigment) ||
           m_brush == StampBrush)) return false;
     const auto &s = *m_surface;
+    if (!s.primary.empty() && m_brush != StampBrush) return false;
     if (!s.mask.empty()) {
         try {
             if (!m_maskTip) m_maskTip.reset(new Stamp);
@@ -146,11 +148,11 @@ bool DesktopRaster::startSurfaceMask(float size)
         }
         const float diameter = size * s.ratio;
         // Keep the same off-canvas step bound as a sampled primary tip.
-        m_maskTip->prepare(s.maskWidth, s.maskHeight, s.mask.data(), diameter,
-                           std::max(s.spacing, .025f / diameter), false, s.pipeMaximum);
+        m_maskTip->prepare(s.mask.width, s.mask.height, s.mask.pixels.data(), diameter,
+                           std::max(s.spacing, .025f / diameter), false, s.mask.maximum);
         m_maskTip->flipX = s.flipX;
         m_maskTip->flipY = s.flipY;
-        if (!m_freehand.image && (s.flipX || s.flipY || s.scatter || s.maskMode == BrushSurface::Random)) {
+        if (!m_freehand.image && (s.flipX || s.flipY || s.scatter || s.mask.mode == TipPipe::Random)) {
             m_maskTip->seed = ++m_maskStrokeSequence * 0x9e3779b97f4a7c15ULL;
         }
         startStamp(*m_maskTip, m_maskCoverage, s.angle, s.scatter, s.scatterBothAxes);

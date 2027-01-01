@@ -695,12 +695,27 @@ public:
     bool undo();
     bool redo();
 
+    // Primary and secondary GIH pipes have independent frame selection and sampling tables.
+    struct TipPipe {
+        enum Mode { Static, Random, Incremental, Pressure };
+        int width = 0, height = 0, mode = Static;
+        std::vector<uint8_t> pixels;
+        struct Frame {
+            bool solid;
+            uint8_t maximum;
+            std::vector<int32_t> integral;
+        };
+        std::vector<Frame> frames;
+        uint8_t maximum = 0;
+        bool empty() const { return pixels.empty(); }
+        bool prepare();
+    };
     // Immutable brush assets are shared by the trial pad and document. A zero key opts out.
     struct BrushSurface {
-        int patternWidth, patternHeight, maskWidth, maskHeight;
+        int patternWidth, patternHeight;
         float scale, ratio, spacing, angle;
         int blend;
-        std::vector<uint8_t> pattern, mask;
+        std::vector<uint8_t> pattern;
         bool flipX = false, flipY = false;
         float scatter = 0;
         bool scatterBothAxes = true;
@@ -710,16 +725,7 @@ public:
         float textureStrength = 1;
         std::vector<uint8_t> patternAlpha;
         Pixel textureBackground = 0xffffffff;
-        enum MaskMode { Static, Random, Incremental, Pressure };
-        int maskMode = Static;
-        struct MaskFrame {
-            bool solid;
-            uint8_t maximum;
-            std::vector<int32_t> integral;
-        };
-        std::vector<MaskFrame> frames;
-        uint8_t pipeMaximum = 0;
-        bool preparePipe();
+        TipPipe mask, primary;
         bool colorTexture() const { return textureMode == 2 || textureMode == 3; }
         bool pressureTexture() const { return textureMinimum >= 0 && !pattern.empty(); }
     };
@@ -940,7 +946,7 @@ private:
             const int32_t *integral;
             float sample(float x, float y, float zoomX, float zoomY, float inverseX, float inverseY) const;
         };
-        Sampler sampler(const BrushSurface *surface, uint64_t index, float pressure) const;
+        Sampler sampler(const TipPipe *pipe, uint64_t index, float pressure) const;
     };
     struct Gradient {
         enum Kind { Linear, Radial, Conical, Symmetric, Diamond };

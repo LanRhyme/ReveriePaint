@@ -50,7 +50,7 @@ internal fun stampKpp(
         valid(name.endsWith(".png") || (folder == "brushes" && name.endsWith(".gih")))
         return resources["$folder/$name"]?.takeIf { it.isNotEmpty() } ?: fail(FileError.DAMAGED)
     }
-    valid(tip.endsWith(".png"))
+    valid(tip.endsWith(if (stamp.pipe == null) ".png" else ".gih"))
     asset("brushes", tip)
     val brush = StampKppXml(stamp.name)
     brush.main(stamp, tip)

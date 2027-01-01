@@ -1843,17 +1843,18 @@ JNIEXPORT jlong BRIDGE(configureRasterSurface)(JNIEnv *env, jobject, jint pw, ji
                                                jfloat scatter, jboolean scatterBothAxes, jfloat textureMinimum,
                                                jint textureMode, jboolean textureSoft, jfloat textureStrength,
                                                jbyteArray patternAlpha, jint textureBackground,
-                                               jint maskFrames, jint maskMode)
+                                               jint maskFrames, jint maskMode,
+                                               jint primaryWidth, jint primaryHeight, jbyteArray primary,
+                                               jint primaryFrames, jint primaryMode)
 {
-    if (maskFrames < 1 || maskFrames > MaxMaskFrames ||
-        maskMode < DesktopRaster::BrushSurface::Static || maskMode > DesktopRaster::BrushSurface::Pressure ||
-        (maskMode == DesktopRaster::BrushSurface::Static ? maskFrames != 1 : !mask)) return 0;
+    using Pipe = DesktopRaster::TipPipe;
+    if (primary && (primaryFrames < 2 || primaryMode == Pipe::Static)) return 0;
     try {
-        DesktopRaster::BrushSurface surface{pw, ph, mw, mh, scale, ratio, spacing, angle, blend, {}, {},
+        DesktopRaster::BrushSurface surface{pw, ph, scale, ratio, spacing, angle, blend, {},
                                             flipX != JNI_FALSE, flipY != JNI_FALSE,
                                             scatter, scatterBothAxes != JNI_FALSE, textureMinimum,
                                             textureMode, textureSoft != JNI_FALSE, textureStrength, {},
-                                            Pixel(textureBackground), maskMode, {}};
+                                            Pixel(textureBackground), {}, {}};
         const auto read = [&](jbyteArray bytes, int w, int h, int edge, std::vector<uint8_t> &out, int count = 1) {
             if (!bytes) return w == 0 && h == 0;
             if (w < 1 || w > edge || h < 1 || h > edge) return false;
@@ -1863,9 +1864,18 @@ JNIEXPORT jlong BRIDGE(configureRasterSurface)(JNIEnv *env, jobject, jint pw, ji
             env->GetByteArrayRegion(bytes, 0, size, reinterpret_cast<jbyte *>(out.data()));
             return !env->ExceptionCheck();
         };
+        const auto readPipe = [&](Pipe &pipe, jbyteArray bytes, int w, int h, int count, int mode) {
+            if (count < 1 || count > MaxMaskFrames || mode < Pipe::Static || mode > Pipe::Pressure ||
+                (mode == Pipe::Static ? count != 1 : !bytes)) return false;
+            pipe.width = w;
+            pipe.height = h;
+            pipe.mode = mode;
+            return read(bytes, w, h, MaxStampSide, pipe.pixels, count);
+        };
         if (!read(pattern, pw, ph, 2048, surface.pattern) ||
             (patternAlpha && !read(patternAlpha, pw, ph, 2048, surface.patternAlpha)) ||
-            !read(mask, mw, mh, MaxStampSide, surface.mask, maskFrames)) return 0;
+            !readPipe(surface.mask, mask, mw, mh, maskFrames, maskMode) ||
+            !readPipe(surface.primary, primary, primaryWidth, primaryHeight, primaryFrames, primaryMode)) return 0;
         return g_core.configureSurface(std::move(surface));
     } catch (...) {
         return 0;

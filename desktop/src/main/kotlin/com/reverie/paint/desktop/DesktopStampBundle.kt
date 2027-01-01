@@ -11,6 +11,7 @@ import com.reverie.paint.model.BrushBundleItem
 import com.reverie.paint.model.BrushCatalog
 import com.reverie.paint.model.PortableStampRecord
 import com.reverie.paint.model.ReverieBrushManifest
+import com.reverie.paint.model.decodeBrushPipe
 import com.reverie.paint.studio.BrushBundleDetails
 import com.reverie.paint.studio.BrushTransfer
 import com.reverie.paint.studio.PortableBrush
@@ -82,27 +83,41 @@ internal class DesktopStampBundle(private val assets: DesktopBrushAssets, privat
         fun add(path: String, bytes: ByteArray) {
             if (resources.putIfAbsent(path, bytes) == null) account(bytes)
         }
+        fun resource(pattern: Boolean, source: String): String {
+            val folder = if (pattern) "patterns" else "brushes"
+            return aliases.getOrPut("$folder/$source") {
+                val library = if (pattern) assets.patterns else assets.tips
+                val bytes = try {
+                    library.bundleResource(source)
+                } catch (failure: FileFailure) {
+                    if (failure.issue != FileError.DAMAGED) throw failure
+                    fail(FileError.FEATURES, failure)
+                }
+                val ext = if (source.endsWith(".gih")) "gih" else "png"
+                resourceKey(pattern, bytes, ext).also { add("$folder/$it", bytes) }
+            }
+        }
+        val planes = mutableMapOf<String, ImportedTip>()
         for (index in 0 until count) {
             val record = load(index)
             val original = record.stamp
             val primary = record.primary
             val pixels = normalizedTip(primary)
-            val key = resourceKey(false, pixels)
-            add("brushes/$key", pixels)
+            val key = original.pipe?.let { pipe ->
+                val id = resource(false, pipe)
+                val plane = planes.getOrPut(id) {
+                    val decoded = decodeBrushPipe(resources.getValue("brushes/$id")) ?: fail(FileError.DAMAGED)
+                    valid(decoded.frames > 1)
+                    decoded.visibleTip(primary.name)
+                }
+                valid(plane.width == primary.width && plane.height == primary.height &&
+                    plane.mask.contentEquals(primary.mask))
+                id
+            } ?: resourceKey(false, pixels).also { add("brushes/$it", pixels) }
             val labels = linkedMapOf<String, String>()
             val stamp = original.bindAssets { pattern, source ->
                 val folder = if (pattern) "patterns" else "brushes"
-                val name = aliases.getOrPut("$folder/$source") {
-                    val library = if (pattern) assets.patterns else assets.tips
-                    val bytes = try {
-                        library.bundleResource(source)
-                    } catch (failure: FileFailure) {
-                        if (failure.issue != FileError.DAMAGED) throw failure
-                        fail(FileError.FEATURES, failure)
-                    }
-                    val ext = if (source.endsWith(".gih")) "gih" else "png"
-                    resourceKey(pattern, bytes, ext).also { add("$folder/$it", bytes) }
-                }
+                val name = resource(pattern, source)
                 val label = (if (pattern) patternLabels else tipLabels)[source] ?: source.substringBeforeLast('.')
                 labels["$folder/$name"] = cleanLabel(label)
                 name

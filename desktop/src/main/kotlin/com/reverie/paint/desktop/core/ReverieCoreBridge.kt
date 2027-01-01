@@ -1398,8 +1398,9 @@ object ReverieCoreBridge {
 
     /**
      * Replaces the immutable surface cache. Invalid inputs return zero without invalidating the previous key.
-     * Mask frames use consecutive row-major alpha planes of equal size (up to 64 planes and 4 MiB total).
-     * Modes are 0 static, 1 random, 2 incremental and 3 pressure. No mask uses the static defaults.
+     * Each pipe uses consecutive row-major alpha planes of equal size (up to 64 planes and 4 MiB per pipe).
+     * Modes are 0 static, 1 random, 2 incremental and 3 pressure. Pass a primary pipe only for animated stamps.
+     * beginStampStroke also receives the first visible plane for the static and animated cases.
      */
     external fun configureRasterSurface(
         patternWidth: Int, patternHeight: Int, pattern: ByteArray?, scale: Float,
@@ -1409,6 +1410,8 @@ object ReverieCoreBridge {
         textureMode: Int = 0, textureSoft: Boolean = false, textureStrength: Float = 1f,
         patternAlpha: ByteArray? = null, textureBackground: Int = -1,
         maskFrames: Int = 1, maskMode: Int = 0,
+        primaryWidth: Int = 0, primaryHeight: Int = 0, primary: ByteArray? = null,
+        primaryFrames: Int = 1, primaryMode: Int = 0,
     ): Long
 
     /**

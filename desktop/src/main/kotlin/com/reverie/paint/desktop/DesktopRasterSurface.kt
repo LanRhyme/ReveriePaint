@@ -23,26 +23,31 @@ internal fun StudioState.strokeSurface(input: StudioTool = tool): RasterSurface?
     return surface?.takeIf { it.texture || it.masking }
 }
 
-/** Only the engine worker touches the cache. Both paint targets share a single pair of decoded assets. */
+/** The engine worker shares the latest decoded texture and tip pair across all three paint targets. */
 internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
+    private val plain = RasterSurface()
     private var applied: RasterSurface? = null
+    private var appliedPipe: String? = null
     private var key = 0L
     private var appliedBackground = -1
     private var texture: Texture? = null
     private var tip: Mask? = null
+    private var primary: Mask? = null
     private var generated: AutomaticMask? = null
 
     // Keep the native surface key valid. Only changed settings need to decode the source again.
     fun releaseDecodedAssets() {
         texture = null
         tip = null
+        primary = null
         generated = null
     }
 
-    fun prepare(surface: RasterSurface?, secondary: Int = -1): Long {
-        if (surface == null || (!surface.texture && !surface.masking)) return 0
+    fun prepare(source: RasterSurface?, secondary: Int = -1, pipe: String? = null): Long {
+        val surface = source ?: plain
+        if (pipe == null && !surface.texture && !surface.masking) return 0
         val background = if (surface.texture && surface.textureMode == 3) secondary else -1
-        if (surface == applied && background == appliedBackground) return key
+        if (surface == applied && background == appliedBackground && pipe == appliedPipe) return key
         val tile = if (surface.texture) {
             texture?.takeIf { it.name == surface.pattern }
                 ?: Texture(surface.pattern, checkNotNull(assets).patterns.image(surface.pattern)).also { texture = it }
@@ -57,6 +62,10 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
                 loadMask(surface.maskTip).also { tip = it }
             }
         }
+        val sequence = pipe?.let { name ->
+            primary?.takeIf { it.name == name } ?: (stamp?.takeIf { it.name == name } ?: loadMask(name))
+                .also { primary = it }
+        }
         val next = Core.configureRasterSurface(
             tile?.width ?: 0, tile?.height ?: 0, tile?.samples(surface), surface.scale,
             stamp?.width ?: 0, stamp?.height ?: 0, stamp?.mask,
@@ -65,9 +74,12 @@ internal class DesktopRasterSurface(private val assets: DesktopBrushAssets?) {
             surface.textureMode, surface.textureSoft, surface.strength,
             if (surface.textureMode in 2..3) tile?.alpha else null, background,
             maskFrames = stamp?.frames ?: 1, maskMode = stamp?.mode ?: 0,
+            primaryWidth = sequence?.width ?: 0, primaryHeight = sequence?.height ?: 0,
+            primary = sequence?.mask, primaryFrames = sequence?.frames ?: 1, primaryMode = sequence?.mode ?: 0,
         )
         if (next == 0L) throw IOException("Brush materials could not be prepared")
         applied = surface
+        appliedPipe = pipe
         appliedBackground = background
         key = next
         return key

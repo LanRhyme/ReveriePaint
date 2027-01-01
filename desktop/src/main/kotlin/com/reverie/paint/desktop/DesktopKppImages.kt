@@ -8,7 +8,6 @@ import com.reverie.paint.document.kpp.PngChunks
 import com.reverie.paint.document.kpp.TipHeaderReader
 import com.reverie.paint.model.IMPORT_PATTERN_EDGE
 import com.reverie.paint.model.decodeBrushPattern
-import com.reverie.paint.model.decodeStaticBrushPipe
 import java.awt.image.BufferedImage
 import kotlin.io.encoding.Base64
 import kotlin.math.roundToInt
@@ -22,12 +21,12 @@ private fun key(folder: String, name: String) = "$folder/${name.basename()}".low
 internal class KppAsset(val path: String?, val bytes: ByteArray)
 
 internal interface KppMaterials {
-    fun mask(file: KppAsset, name: String): String
+    fun tip(file: KppAsset, name: String): String
     fun pattern(file: KppAsset, label: String, image: BufferedImage): String
 }
 
 private class ImportedMaterials(private val images: DesktopBrushAssetStore.PresetImages) : KppMaterials {
-    override fun mask(file: KppAsset, name: String): String {
+    override fun tip(file: KppAsset, name: String): String {
         val label = cleanLabel(name.basename().substringBeforeLast('.'))
         return if (name.endsWith(".gih", true)) images.pipe(label, file.bytes)
         else images.tip(readKppTip(file.bytes, name, label))
@@ -82,7 +81,14 @@ internal class DesktopKppImages(
             ?: preset.inlinePattern?.let(::legacyPattern)?.let { KppAsset(null, it) }
         supported(!p.textureEnabled || texture != null)
 
-        val primary = if (main == null) preset.computedTip(name) else readKppTip(main.bytes, p.tipAsset, name)
+        val sequence = if (main != null && p.tipAsset.endsWith(".gih", true)) {
+            primaryPipe(main, name, p.ratio)
+        } else null
+        val primary = when {
+            main == null -> preset.computedTip(name)
+            sequence != null -> sequence.tip
+            else -> readKppTip(main.bytes, p.tipAsset, name).withRatio(p.ratio)
+        }
         val edge = main?.bytes?.let(::sourceEdge) ?: maxOf(primary.width, primary.height)
         val paper = texture?.bytes?.let(::readKppPattern)
         val reduction = if (paper == null) 1.0 else {
@@ -90,13 +96,13 @@ internal class DesktopKppImages(
             maxOf(1.0, original.toDouble() / maxOf(paper.width, paper.height))
         }
         // Finish decoding dependencies before adding any of them to the import batch.
-        val mask = secondary?.let { materials.mask(it, p.maskingTipAsset) }.orEmpty()
+        val mask = secondary?.let { materials.tip(it, p.maskingTipAsset) }.orEmpty()
+        val pipe = sequence?.asset?.let { materials.tip(it, p.tipAsset) }
         val pattern = if (paper == null) "" else {
             val label = patternName.ifBlank { p.texturePattern }.basename().substringBeforeLast('.')
             materials.pattern(texture, cleanLabel(label), paper)
         }
-        val tip = if (main == null) primary else primary.withRatio(p.ratio)
-        return preset.stamp(tip, edge, pattern, mask, reduction)
+        return preset.stamp(primary, edge, pattern, mask, reduction).copy(pipe = pipe)
     }
 }
 
@@ -113,12 +119,6 @@ private fun readKppTip(bytes: ByteArray, filename: String, name: String): Import
         "png" -> readBrushPng(bytes)
         "gbr" -> readGbrImage(bytes)
         "svg" -> readSvgTip(bytes)
-        "gih" -> {
-            // The primary stamp stores one coverage plane. Keep the first visible frame, including
-            // when the sequence starts with a transparent gap. Secondary tips retain the full pipe.
-            val pipe = decodeStaticBrushPipe(bytes) ?: fail(FileError.FEATURES)
-            return ImportedTip(name, pipe.width, pipe.height, pipe.mask)
-        }
         else -> fail(FileError.FEATURES)
     }
     return readImageTip(image, name)

@@ -76,6 +76,8 @@ data class StudioStamp(
     val scatter: Float = 0f,
     val scatterBothAxes: Boolean = true,
     val preset: StampPreset? = null,
+    /** Optional immutable GIH asset. The preview and cursor keep the first visible coverage plane. */
+    val pipe: String? = null,
 )
 
 @Stable

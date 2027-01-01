@@ -6,8 +6,8 @@ import kotlin.io.encoding.Base64
 import org.json.JSONObject
 
 /**
- * Optional v1 desktop stamp in a .revquill preset. Only the desktop renderer interprets the RPT6
- * settings. Other platforms can carry this record while the preset and its assets are unchanged.
+ * Optional desktop stamp in a .revquill preset. Static primaries use v1, animated GIH primaries use v2.
+ * Other platforms can carry the RPT6 settings while the preset and its assets are unchanged.
  */
 data class PortableStampRecord(
     val name: String,
@@ -18,16 +18,17 @@ data class PortableStampRecord(
 ) {
     val paths: Set<String> get() = labels.keys + "brushes/$tip"
 
-    fun toJson() = JSONObject().put("version", VERSION).put("name", name).put("tip", tip)
+    fun toJson() = JSONObject().put("version", version(tip)).put("name", name).put("tip", tip)
         .put("labels", JSONObject(labels)).put("kpp_sha256", presetDigest).put("settings", settings)
 
     companion object {
         const val VERSION = 1
+        private const val PIPE_VERSION = 2
         const val MAX_NAME_LENGTH = 80
         const val MAX_SETTING_CHARS = 16 * 1024
         const val MAX_PRESET_BYTES = 4 * 1024 * 1024
         private val digest = Regex("[a-f0-9]{64}")
-        private val mainTip = Regex("""rp_b_[a-f0-9]{64}\.png""")
+        private val mainTip = Regex("""rp_b_[a-f0-9]{64}\.(png|gih)""")
         private val mask = Regex("""brushes/rp_b_[a-f0-9]{64}\.(png|gih)""")
         private val pattern = Regex("""patterns/rp_p_[a-f0-9]{64}\.png""")
 
@@ -36,9 +37,13 @@ data class PortableStampRecord(
         fun resourceKey(pattern: Boolean, digest: String, extension: String): String =
             (if (pattern) "rp_p_" else "rp_b_") + digest + "." + extension
 
+        private fun version(tip: String) = if (tip.endsWith(".gih")) PIPE_VERSION else VERSION
+
+        fun supports(json: JSONObject) = json.opt("version") == version(json.opt("tip") as? String ?: "")
+
         /** Rebuild from known fields only. Never forward arbitrary JSON or untrusted file names. */
         fun decode(json: JSONObject?): PortableStampRecord? {
-            if (json == null || json.opt("version") != VERSION) return null
+            if (json == null || !supports(json)) return null
             val name = json.opt("name") as? String ?: return null
             val tip = json.opt("tip") as? String ?: return null
             val hash = json.opt("kpp_sha256") as? String ?: return null

@@ -18,6 +18,25 @@ internal object DesktopStampRecord {
     const val RPT4 = 0x52505404 // Per-dab shape, transfer and scatter variation.
     const val RPT5 = 0x52505405 // Optional per-preset texture and secondary tip settings.
     const val RPT6 = 0x52505406 // Color dynamics. The actual secondary color is captured at stroke start.
+    const val RPT7 = 0x52505407 // Immutable primary pipe identifier after the editable settings.
+
+    fun readPipe(stream: DataInputStream, version: Int): String? {
+        if (version < RPT7) return null
+        return stream.readUTF().ifEmpty { null }?.also(::checkPipe)
+    }
+
+    fun writePipe(stream: DataOutputStream, version: Int, pipe: String?) {
+        if (pipe != null) checkPipe(pipe)
+        if (version >= RPT7) stream.writeUTF(pipe.orEmpty()) else check(pipe == null)
+    }
+
+    private fun checkPipe(name: String) {
+        if (name.length !in 5..255 || !name.endsWith(".gih") ||
+            name.any { it == '/' || it == '\\' || it.isISOControl() }
+        ) {
+            throw IOException("Invalid brush pipe name")
+        }
+    }
 
     fun read(stream: DataInputStream, version: Int, name: String): DesktopTipSettings {
         val spacing = stream.readFloat()

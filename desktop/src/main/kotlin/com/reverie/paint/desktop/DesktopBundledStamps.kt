@@ -49,15 +49,17 @@ internal object DesktopBundledStamps {
 
     internal fun decode(source: InputStream, name: String): StampSource {
         val input = DataInputStream(source.buffered())
-        require(input.readInt() == DesktopStampRecord.RPT6)
+        val version = input.readInt()
+        require(version == DesktopStampRecord.RPT6 || version == DesktopStampRecord.RPT7)
         val width = input.readUnsignedShort()
         val height = input.readUnsignedShort()
         require(width in 1..512 && height in 1..512)
-        val options = DesktopStampRecord.read(input, DesktopStampRecord.RPT6, name)
+        val options = DesktopStampRecord.read(input, version, name)
+        val pipe = DesktopStampRecord.readPipe(input, version)
         val mask = ByteArray(width * height)
         input.readFully(mask)
         require(input.read() == -1)
         val tip = ImportedTip(name, width, height, mask, options.spacing, options.angle)
-        return StampSource(tip, requireNotNull(options.preset), options.scatter, options.scatterBothAxes)
+        return StampSource(tip, requireNotNull(options.preset), options.scatter, options.scatterBothAxes, pipe)
     }
 }

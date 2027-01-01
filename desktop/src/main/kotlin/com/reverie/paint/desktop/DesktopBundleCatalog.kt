@@ -91,7 +91,7 @@ internal class DesktopBundleCatalog private constructor(
     companion object {
         private fun stamp(entry: JSONObject): PortableStampRecord {
             val record = entry.optJSONObject("stamp") ?: fail(FileError.DAMAGED)
-            supported(record.opt("version") == PortableStampRecord.VERSION)
+            supported(PortableStampRecord.supports(record))
             return PortableStampRecord.decode(record) ?: fail(FileError.DAMAGED)
         }
 
@@ -209,8 +209,13 @@ private class BundleDecoder(
     fun decode(record: PortableStampRecord): StampSource {
         val fields = record.tipSettings()
         val key = record.tip
+        val pipe = key.takeIf { it.endsWith(".gih") }
         val tip = tips.getOrPut(key) {
             val bytes = read("brushes/$key")
+            if (pipe != null) {
+                bindings["brushes/$key"] = key
+                return@getOrPut images.primaryPipe(key, fields.name, bytes)
+            }
             valid(key == resourceKey(false, bytes))
             MemoryCacheImageInputStream(bytes.inputStream()).use { input ->
                 input.checkPng()
@@ -229,7 +234,7 @@ private class BundleDecoder(
         }
         return StampSource(
             tip.copy(name = fields.name, spacing = fields.spacing, angle = fields.angle),
-            preset, fields.scatter, fields.scatterBothAxes,
+            preset, fields.scatter, fields.scatterBothAxes, pipe,
         )
     }
 }

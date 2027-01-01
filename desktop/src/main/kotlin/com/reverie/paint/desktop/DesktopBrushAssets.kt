@@ -250,6 +250,13 @@ internal class DesktopBrushAssetStore(
             return add(false, label, bytes, "gih")
         }
 
+        fun primaryPipe(key: String, label: String, bytes: ByteArray): ImportedTip {
+            if (bytes.size > MAX_BRUSH_PIPE_BYTES) fail(FileError.LIMIT)
+            val pipe = decodeBrushPipe(bytes) ?: fail(FileError.DAMAGED)
+            valid(pipe.frames > 1 && key == add(false, cleanLabel(label), bytes, "gih"))
+            return pipe.visibleTip(label)
+        }
+
         fun pattern(label: String, image: BufferedImage) = add(true, label, normalize(image))
 
         /** Validate the source digest before PNG normalization, then bind the local digest. */

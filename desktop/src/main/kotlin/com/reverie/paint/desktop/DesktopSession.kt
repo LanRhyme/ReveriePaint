@@ -3034,7 +3034,7 @@ internal class DesktopSession(
             tip: StudioStamp, mask: ByteArray, copies: FloatArray,
         ) = Core.beginStampStroke(
             x, y, pressure, ink, size, tip.width, tip.height, mask, tip.spacing, tip.angle,
-            tool == StudioTool.Eraser, copies, surfaces.prepare(surface, secondary),
+            tool == StudioTool.Eraser, copies, surfaces.prepare(surface, secondary, tip.pipe),
             tip.scatter, tip.scatterBothAxes,
             tip.preset?.sizeMinimum ?: -1f, tip.preset?.opacityMinimum ?: -1f, tip.preset?.flowMinimum ?: -1f,
             tip.preset?.variation?.stampVariationPacket(secondary),

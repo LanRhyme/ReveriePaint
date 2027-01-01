@@ -60,26 +60,26 @@ void buildIntegral(int w, int h, const uint8_t *mask, int32_t *integral)
 
 // A pipe belongs to the immutable brush asset shared by the document and scratchpad.
 // Prepare its reduction tables once, never while advancing individual dabs or copies.
-bool DesktopRaster::BrushSurface::preparePipe()
+bool DesktopRaster::TipPipe::prepare()
 {
-    if (maskWidth < 1 || maskWidth > MaxStampSide || maskHeight < 1 || maskHeight > MaxStampSide ||
-        mask.empty() || mask.size() > MaxMaskBytes) return false;
-    const int area = maskWidth * maskHeight;
-    if (mask.size() % area || mask.size() / area > MaxMaskFrames) return false;
-    frames.resize(mask.size() / area);
-    const auto *pixels = mask.data();
+    if (width < 1 || width > MaxStampSide || height < 1 || height > MaxStampSide ||
+        mode < Random || mode > Pressure || pixels.empty() || pixels.size() > MaxMaskBytes) return false;
+    const int area = width * height;
+    if (pixels.size() % area || pixels.size() / area > MaxMaskFrames) return false;
+    frames.resize(pixels.size() / area);
+    const auto *plane = pixels.data();
     for (auto &frame : frames) {
-        const auto limits = std::minmax_element(pixels, pixels + area);
+        const auto limits = std::minmax_element(plane, plane + area);
         frame.maximum = *limits.second;
         frame.solid = *limits.first == frame.maximum;
-        pipeMaximum = std::max(pipeMaximum, frame.maximum);
+        maximum = std::max(maximum, frame.maximum);
         if (!frame.solid) {
-            frame.integral.resize((maskWidth + 1) * (maskHeight + 1));
-            buildIntegral(maskWidth, maskHeight, pixels, frame.integral.data());
+            frame.integral.resize((width + 1) * (height + 1));
+            buildIntegral(width, height, plane, frame.integral.data());
         }
-        pixels += area;
+        plane += area;
     }
-    return pipeMaximum != 0;
+    return maximum != 0;
 }
 
 void DesktopRaster::Stamp::prepare(int w, int h, const uint8_t *pixels, float size, float step, bool erasing,
@@ -109,26 +109,26 @@ void DesktopRaster::Stamp::prepare(int w, int h, const uint8_t *pixels, float si
                    response.roundnessMinimum < 1)) buildIntegral(w, h, mask, integral);
 }
 
-DesktopRaster::Stamp::Sampler DesktopRaster::Stamp::sampler(const BrushSurface *surface, uint64_t index,
+DesktopRaster::Stamp::Sampler DesktopRaster::Stamp::sampler(const TipPipe *pipe, uint64_t index,
                                                             float pressure) const
 {
     if (!animated) return {width, height, solid, maximum, mask, integral};
     // Resolve from the dab's arc-length index. Clipping and symmetry never consume extra random values.
-    const auto count = surface->frames.size();
+    const auto count = pipe->frames.size();
     size_t slot;
-    switch (surface->maskMode) {
-    case BrushSurface::Random:
+    switch (pipe->mode) {
+    case TipPipe::Random:
         slot = mixBits((seed ^ 0x94d049bb133111ebULL) + index) % count;
         break;
-    case BrushSurface::Pressure:
+    case TipPipe::Pressure:
         slot = size_t(pressure * float(count - 1) + .5f);
         break;
     default:
         slot = index % count;
         break;
     }
-    const auto &frame = surface->frames[slot];
-    return {width, height, frame.solid, frame.maximum, surface->mask.data() + slot * width * height,
+    const auto &frame = pipe->frames[slot];
+    return {width, height, frame.solid, frame.maximum, pipe->pixels.data() + slot * width * height,
             frame.integral.data()};
 }
 
@@ -311,7 +311,8 @@ DirtyRect DesktopRaster::stampImpression(const Stamp &tip, std::vector<uint8_t> 
     // During buildup, flow approaches the preset's opacity limit. Applying the
     // pressure curve to the tip as well would attenuate the same dab twice.
     const float strength = preset && buildUp ? 1.f : opacity;
-    const auto sampler = tip.sampler(m_surface.get(), index, pressure);
+    const auto *pipe = tip.animated ? (&field == &m_coverage ? &m_surface->primary : &m_surface->mask) : nullptr;
+    const auto sampler = tip.sampler(pipe, index, pressure);
     const auto cap = buildUp ? flow.limit : pressureTexture ? 255 : int(sampler.maximum * opacity + .5f);
     if (!cap) return {};
     const auto axis = tip.axis(branch, index, variation);
@@ -391,6 +392,8 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
                                      StampPressure response)
 {
     if (!response.valid()) return false;
+    const auto *pipe = m_surface && !m_surface->primary.empty() ? &m_surface->primary : nullptr;
+    if (pipe && (pipe->width != width || pipe->height != height)) return false;
     std::shared_ptr<const Raster> blank;
     if (!prepareStrokeTarget(blank, !erase && count == 0) || (erase && alphaLocked()) ||
         !mask || width < 1 || width > MaxStampSide ||
@@ -403,7 +406,8 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
     auto &tip = *m_stamp;
     if (erase) response.color = {};
     // Advance once per randomized stroke. Quick-shape drags reuse the captured pattern.
-    const bool advance = (scatter || response.jittered() || response.color.jitter()) && !m_freehand.image;
+    const bool randomPipe = pipe && pipe->mode == TipPipe::Random;
+    const bool advance = (scatter || response.jittered() || response.color.jitter() || randomPipe) && !m_freehand.image;
     const auto seed = advance ? mixBits(tip.seed + 0x9e3779b97f4a7c15ULL) : tip.seed;
     if (!tip.colors.prepare(response.color, size_t(m_current.width) * m_current.height, color, seed)) return false;
     setStrokeBlank(std::move(blank));
@@ -412,7 +416,7 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
     m_color = color;
     m_last = {x, y, pressure};
     tip.response = response;
-    tip.prepare(width, height, mask, size, spacing, erase);
+    tip.prepare(width, height, mask, size, spacing, erase, pipe ? pipe->maximum : 0);
     tip.seed = seed;
     startStamp(tip, m_coverage, angle, scatter, scatterBothAxes);
     return true;
@@ -430,7 +434,8 @@ void DesktopRaster::startStamp(Stamp &tip, std::vector<uint8_t> &field, float an
     const auto area = editBounds();
     // Identical full-flow marks combine by maximum. Repeating them can cost 16 full scans
     // without changing a pixel. Low flow and any per-impression randomness still need every mark.
-    const bool identical = !scatter && !tip.response.jittered() && m_brushFlow == 1 && tip.response.flowMinimum == 1;
+    const bool identical = !tip.animated && !scatter && !tip.response.jittered() &&
+                           m_brushFlow == 1 && tip.response.flowMinimum == 1;
     tip.impressions = identical ? 1 : tip.response.scatterCount;
     if (tip.response.varied() && m_brushFlow) {
         // Reserve work for each potentially visible impression, never the skipped part of a path.

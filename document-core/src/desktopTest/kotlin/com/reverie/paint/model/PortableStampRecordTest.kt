@@ -30,6 +30,18 @@ class PortableStampRecordTest {
         assertNotNull(PortableStampRecord.decode(record.toJson()))
     }
 
+    @Test fun animatedPrimariesUseADistinctVersionWithoutReinterpretingOldImages() {
+        val source = assertNotNull(PortableStampRecord.decode(entry()))
+        val file = PortableStampRecord.resourceKey(false, "d".repeat(64), "gih")
+        val pipe = source.copy(tip = file)
+        assertEquals(1, source.toJson().getInt("version"))
+        assertEquals(2, pipe.toJson().getInt("version"))
+        assertEquals(pipe, PortableStampRecord.decode(pipe.toJson()))
+        assertEquals(setOf("brushes/$file", mask, texture), pipe.paths)
+        assertNull(PortableStampRecord.decode(pipe.toJson().put("version", 1)))
+        assertNull(PortableStampRecord.decode(pipe.toJson().put("tip", "../$file")))
+    }
+
     @Test fun rejectUnsafeLabelsAndUnknownShapes() {
         for ((key, value) in listOf(
             "version" to 2, "version" to "1", "tip" to "../$main", "name" to "", "name" to "x".repeat(81),

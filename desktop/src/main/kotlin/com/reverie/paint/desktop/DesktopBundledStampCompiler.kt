@@ -70,31 +70,37 @@ internal object DesktopBundledStampCompiler {
         val bytes = ByteArrayOutputStream()
         val settings = DesktopTipSettings(tip.name, tip.spacing, tip.angle, scatter, bothAxes, checkNotNull(preset))
         DataOutputStream(bytes).use { stream ->
-            stream.writeInt(DesktopStampRecord.RPT6)
+            val version = if (pipe == null) DesktopStampRecord.RPT6 else DesktopStampRecord.RPT7
+            stream.writeInt(version)
             stream.writeShort(tip.width)
             stream.writeShort(tip.height)
-            DesktopStampRecord.write(stream, DesktopStampRecord.RPT6, settings)
+            DesktopStampRecord.write(stream, version, settings)
+            DesktopStampRecord.writePipe(stream, version, pipe)
             stream.write(tip.mask)
         }
         return bytes.toByteArray()
     }
 
-    /** Share existing patterns and mask tips without installing anything in the user's library. */
+    /** Share existing patterns and tip sequences without installing anything in the user's library. */
     private class BundledMaterials : KppMaterials {
         val extra = sortedMapOf<String, ByteArray>()
 
-        override fun mask(file: KppAsset, name: String): String {
-            val path = checkNotNull(file.path)
-            if (path.endsWith(".gih")) checkNotNull(decodeBrushPipe(file.bytes))
-            return path.substringAfter('/')
+        override fun tip(file: KppAsset, name: String): String {
+            if (name.endsWith(".gih", true)) checkNotNull(decodeBrushPipe(file.bytes))
+            file.path?.let { return it.substringAfter('/') }
+            check(name.endsWith(".gih", true))
+            return extra("brushes", "Pipe", "gih", file.bytes)
         }
 
         override fun pattern(file: KppAsset, label: String, image: BufferedImage): String {
             file.path?.let { return it.substringAfter('/') }
-            val bytes = normalize(image)
             val base = label.filter { it.isLetterOrDigit() || it in "-_ " }.ifEmpty { "Paper" }
-            val name = "$base-${hash(bytes).take(12)}.png"
-            val previous = extra.put("patterns/$name", bytes)
+            return extra("patterns", base, "png", normalize(image))
+        }
+
+        private fun extra(folder: String, base: String, extension: String, bytes: ByteArray): String {
+            val name = "$base-${hash(bytes).take(12)}.$extension"
+            val previous = extra.put("$folder/$name", bytes)
             check(previous == null || previous.contentEquals(bytes))
             return name
         }

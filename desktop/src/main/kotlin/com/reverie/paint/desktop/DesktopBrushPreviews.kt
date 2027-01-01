@@ -87,7 +87,7 @@ internal fun DesktopRasterSurface.renderStampPreview(name: String, settings: Ras
         preset.diameter, preset.opacity, preset.flow, settings?.angle ?: tip.angle, settings?.spacing ?: tip.spacing,
     )
     return Core.renderStampPreview(
-        config, tip.width, tip.height, tip.mask, prepare(preset.surface),
+        config, tip.width, tip.height, tip.mask, prepare(preset.surface, pipe = source.pipe),
         settings?.scatter ?: source.scatter, settings?.scatterBothAxes ?: source.bothAxes,
         preset.sizeMinimum, preset.opacityMinimum, preset.flowMinimum, preset.variation.stampVariationPacket(),
     )
