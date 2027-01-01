@@ -1254,7 +1254,8 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     prevDistance = distance
                     prevAngle = angle
                     invalidate()
-                } else {
+                } else if (shouldTransformCanvas(centroid, distance, angle, numFingers)) {
+                    // 保留起始基准直到确认手势，首帧补全位移，轻点期间不推进旋转吸附状态。
                     val k = (distance / prevDistance).coerceIn(0.7f, 1.4f)
                     val isLocked = v.isViewTransformLocked
                     val snapThreshold = if (v.canvasRotationEnabled && !isLocked) v.canvasRotationSnapDegrees else 0f
@@ -1283,51 +1284,6 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     val rad = Math.toRadians(dRot.toDouble())
                     val cosR = kotlin.math.cos(rad).toFloat()
                     val sinR = kotlin.math.sin(rad).toFloat()
-
-                    val totalMoved = hypot(centroid.x - initialCentroid.x, centroid.y - initialCentroid.y)
-                    // 捏合判定统一用"手指真实移动了多少像素"衡量, 三个判据同量纲。
-                    // 旧写法用比例(缩放 2%)与绝对角度(2°), 两者的实际灵敏度都随
-                    // 手指间距反比放大: 间距 40px 时 0.8px 的抖动即判成捏合, 于是
-                    // 手指并拢的双指/三指轻点几乎必然被吞掉 (三指重做手指靠近就失效)。
-                    // 间距张开时新旧阈值量级相当, 手感不变。
-                    val spreadMoved = abs(distance - initialDistance) * 0.5f
-                    val angleDiff = abs(normalizeAngle(angle - initialAngle))
-                    // 门控判据 (isPinchMotion) 保持改动前的三项旧判据逐点不变, 其中旋转项仍是旧
-                    // 公式 `角差 × 指距 × 0.5` —— 三指重做 (maxTouchPointers >= 3) 与三指手势
-                    // 消费的正是这个标记, 因此三指路径行为不发生任何漂移。
-                    val legacyArcMoved = Math.toRadians(angleDiff.toDouble()).toFloat() * initialDistance * 0.5f
-                    val isMotion = TwoFingerGesturePolicy.isMotion(
-                        centroidMovedPx = totalMoved,
-                        spreadMovedPx = spreadMoved,
-                        rotationArcPx = legacyArcMoved,
-                        moveTolerancePx = 6f * density,
-                        spreadTolerancePx = 3f * density,
-                        arcTolerancePx = 3f * density,
-                    )
-                    if (isMotion) {
-                        isPinchMotion = true
-                        removeCallbacks(continuousUndoRunnable)
-                        removeCallbacks(continuousRedoRunnable)
-                        removeCallbacks(twoFingerLongPressRunnable)
-                    }
-                    // 双指专用修正: 旧公式在双指并拢时几乎失敏 —— 间距 40px 时可转 20° 以上仍被
-                    // 判成"轻点", 双指轻点撤销会吞掉旋转手势 (既多触发一次撤销, 又让旋转结束后
-                    // 的 90° 吸附收敛不执行)。这里给旋转弧长加参考半径下限, 结果只写入独立的
-                    // isTwoFingerRotation (仅抑制双指撤销, 不动 isPinchMotion); 判据内部对 >= 3 指
-                    // 仍返回旧公式, 双保险保证三指等价。
-                    if (
-                        TwoFingerGesturePolicy.isStrictTwoFingerRotation(
-                            angleDiffDegrees = angleDiff,
-                            spacingPx = initialDistance,
-                            density = density,
-                            arcTolerancePx = 3f * density,
-                            fingerCount = numFingers,
-                        )
-                    ) {
-                        isTwoFingerRotation = true
-                        removeCallbacks(continuousUndoRunnable)
-                        removeCallbacks(twoFingerLongPressRunnable)
-                    }
 
                     // 围绕双指中心 (prevCentroid) 几何旋转与缩放补偿，保证手指标定点完全不动
                     val vx = prevCentroid.x - (viewW / 2f + canvasPanX)
@@ -1398,6 +1354,12 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     }
                     invalidate()
                 }
+                lastTransformTimestamp = nowMs
+            } else if (TwoFingerGesturePolicy.deferViewport(
+                    maxTouchPointers, isPinchMotion, isTwoFingerRotation, density, minOf(dist0, dist1),
+                )
+            ) {
+                // ACTION_POINTER_UP 后的 MOVE 和最后一个 UP 也可能带有轻微抖动。
                 lastTransformTimestamp = nowMs
             } else if (dist0 < dist1 && dist0 < 60f * density) {
                 val dx = cur.x - lastPos0.x

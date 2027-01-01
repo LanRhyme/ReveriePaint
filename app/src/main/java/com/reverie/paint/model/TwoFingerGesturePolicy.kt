@@ -31,6 +31,17 @@ object TwoFingerGesturePolicy {
      * 误判成运动而让重做失效 —— 该失效模式在旧代码注释里已被明确记录过。
      */
     const val MIN_ROTATION_RADIUS_DP = 60f
+    const val PAN_TOLERANCE_DP = 6f
+
+    /** 双指轻点未排除前不写视口。错开抬手的余指仍按累计位移判断，已开始的拖动则继续逐帧跟手。 */
+    fun deferViewport(
+        maxFingers: Int,
+        pinchMotion: Boolean,
+        twoFingerRotation: Boolean,
+        density: Float,
+        remainingTravelPx: Float = 0f,
+    ): Boolean = maxFingers == 2 && !pinchMotion && !twoFingerRotation &&
+        remainingTravelPx <= PAN_TOLERANCE_DP * density
 
     /**
      * 旋转判据使用的等效半径 (px)。
@@ -60,7 +71,7 @@ object TwoFingerGesturePolicy {
     /**
      * 双指场景专用的"旋转已构成运动"判定: 旋转弧长 (带参考半径下限) 超过容差。
      *
-     * 该结果只用于抑制**双指**轻点撤销 (`isTwoFingerRotation`), 不参与三指重做的门控;
+     * 该结果用于确认双指旋转并抑制双指轻点撤销 (`isTwoFingerRotation`), 不参与三指重做的门控;
      * [fingerCount] >= 3 时内部退回旧公式, 返回等价于旧行为的结果 (双保险)。
      */
     fun isStrictTwoFingerRotation(
