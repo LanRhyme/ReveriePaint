@@ -16,14 +16,37 @@ internal class ShortcutInput {
     var action = DragAction.OFF
     var paletteOpened = false
     var down by drag::inContact
-    var usedTool = false
-    var releaseAfterUp = false
+    var toolHold: ShortcutToolHold? = null
     val pluginKeys = mutableMapOf<Int, String>()
     var pickLayer = false
     var consumingPick = false
     var sizeX = 0f
     var sizeBefore = 0.0
     var resizing = false
+
+    fun holdsToolKey(code: Int) = toolHold?.keyCode == code
+
+    /** Record the first key-up immediately. A stroke can finish much later. */
+    fun releaseTool(now: Long, nativeTime: Long?, force: Boolean): ShortcutToolHold? {
+        val hold = toolHold ?: return null
+        hold.press.release(now, nativeTime)
+        if (down && !force) return null
+        toolHold = null
+        return hold.takeIf { it.press.shouldRestore(threshold, force) }
+    }
+}
+
+/** A plugin selection needs both the common tool ID and the specific plugin's key. */
+internal class ShortcutToolHold(
+    val keyCode: Int,
+    val toolId: String,
+    val pluginKey: String?,
+    val baseToolId: String,
+    val basePluginKey: String?,
+    val press: TemporaryToolPress,
+) {
+    fun matches(currentId: String, activePluginKey: String?) =
+        toolId == currentId && (pluginKey == null || pluginKey == activePluginKey)
 }
 
 internal fun PaintViewModel.loadShortcutInput() {

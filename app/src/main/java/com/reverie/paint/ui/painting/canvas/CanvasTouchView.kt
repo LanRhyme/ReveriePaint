@@ -2163,7 +2163,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
                     vm?.let { owner ->
                         val input = owner.shortcutInput
                         input.down = true
-                        if (owner.holdTemporaryKey != null) input.usedTool = true
+                        input.toolHold?.press?.used = true
                         heldContactTool = if (filterSessionActive) null else input.contactTool()
                         owner.documentTasks.shortcutZoom.reset()
                     }

@@ -24,7 +24,8 @@ import com.reverie.paint.model.ShortcutDefinition
 import com.reverie.paint.model.ShortcutPreset
 import com.reverie.paint.model.labelRes
 import com.reverie.paint.model.ShortcutRepeat
-import com.reverie.paint.model.releaseTemporaryTool
+import com.reverie.paint.model.TemporaryToolPress
+import com.reverie.paint.model.Tool
 import com.reverie.paint.model.applyShortcutPresetPreservingPlugins
 import com.reverie.paint.model.decodeShortcutBindings
 import com.reverie.paint.model.encodeShortcutBindings
@@ -508,84 +509,40 @@ fun keyEventToString(event: KeyEvent): String {
  *    被出厂默认重新激活，满足「解绑后彻底不响应」的预期；
  * 2. 出厂默认只对**没有**自定义记录的动作生效。
  */
-// ---- 工具键长按临时切换 (Krita transient tool) ----
-//
-// 语义: 按下立刻切到该工具（不延迟，保证"按到就能用"），松开时再决定去留：
-//   · 按住不足 [TEMPORARY_TOOL_HOLD_MS] -> 视为单击，保持切换（与改动前一致）
-//   · 按住超过阈值 -> 视为长按，回到按住之前的工具
-// 松开时若当前工具已经被别的操作改掉，则不再回切，避免抢用户的显式切换。
+// 按下立即切换工具。短按且未落笔时保留选择，达到阈值或已经落笔时恢复原工具。
+// 若用户已改用其他工具，松键不覆盖这次选择。
 
 private fun PaintViewModel.beginTemporaryToolHoldIfNeeded(
     def: ShortcutDefinition,
     keyCode: Int,
     now: Long,
+    nativeTime: Long,
 ) {
-    if (!def.holdTemporary || !shortcutHoldTemporaryTools || shortcutInput.down) return
-    clearTemporaryToolHoldState()
-    if (def.id.startsWith(PLUGIN_SHORTCUT_ID_PREFIX)) {
+    val input = shortcutInput
+    if (!def.holdTemporary || !shortcutHoldTemporaryTools || input.down) return
+    input.toolHold = null
+    val pluginKey = if (def.id.startsWith(PLUGIN_SHORTCUT_ID_PREFIX)) {
         val ref = parsePluginShortcutId(def.id) ?: return
         if (ref.kind != PLUGIN_SHORTCUT_KIND_TOOL || ref.itemId == null) return
-        val pluginToolKeyStr = pluginToolKey(ref.pluginId, ref.itemId)
-        if (currentToolId == com.reverie.paint.model.Tool.PLUGIN.id && activePluginToolKey == pluginToolKeyStr) return
-        holdTemporaryToolId = pluginToolKeyStr
-        holdTemporaryBaseToolId = currentToolId
-        holdTemporaryBasePluginToolKey =
-            if (currentToolId == com.reverie.paint.model.Tool.PLUGIN.id) activePluginToolKey else null
-        holdTemporaryKey = keyCode
-        holdTemporaryStartMs = now
-        return
-    }
-    val toolId = def.id.removePrefix("tool_")
-    if (isCurrentLayerText && toolId != com.reverie.paint.model.Tool.TEXT.id) return
-    if (currentToolId == toolId) return
-    holdTemporaryToolId = toolId
-    holdTemporaryBaseToolId = currentToolId
-    holdTemporaryBasePluginToolKey = activePluginToolKey.takeIf { currentToolId == com.reverie.paint.model.Tool.PLUGIN.id }
-    holdTemporaryKey = keyCode
-    holdTemporaryStartMs = now
+        pluginToolKey(ref.pluginId, ref.itemId)
+    } else null
+    val toolId = if (pluginKey != null) Tool.PLUGIN.id else def.id.removePrefix("tool_")
+    if (pluginKey == null && isCurrentLayerText && toolId != Tool.TEXT.id) return
+    val basePlugin = activePluginToolKey.takeIf { currentToolId == Tool.PLUGIN.id }
+    val hold = ShortcutToolHold(
+        keyCode, toolId, pluginKey, currentToolId, basePlugin, TemporaryToolPress(now, nativeTime),
+    )
+    if (!hold.matches(currentToolId, basePlugin)) input.toolHold = hold
 }
 
-internal fun PaintViewModel.endTemporaryToolHold(force: Boolean = false): Boolean {
-    if (holdTemporaryKey == null) return false
-    if (shortcutInput.down && !force) {
-        shortcutInput.releaseAfterUp = true
-        return true
-    }
-    val toolId = holdTemporaryToolId
-    val baseToolId = holdTemporaryBaseToolId
-    val basePluginKey = holdTemporaryBasePluginToolKey
-    val heldMs = android.os.SystemClock.uptimeMillis() - holdTemporaryStartMs
-    val restore = releaseTemporaryTool(heldMs, shortcutInput.threshold, shortcutInput.usedTool, force)
-    clearTemporaryToolHoldState()
-    if (!restore || pendingToolIdAfterStroke != null) return true
-    if (toolId != null && toolId.startsWith("tool:")) {
-        if (currentToolId == com.reverie.paint.model.Tool.PLUGIN.id &&
-            activePluginToolKey == toolId
-        ) {
-            if (basePluginKey != null) {
-                selectPluginToolKey(basePluginKey)
-            } else if (baseToolId != null) {
-                applyTool(baseToolId)
-            }
-        }
-        return true
-    }
-    if (baseToolId != null &&
-        currentToolId == toolId
-    ) {
-        if (basePluginKey != null) selectPluginToolKey(basePluginKey) else applyTool(baseToolId)
+internal fun PaintViewModel.endTemporaryToolHold(force: Boolean = false, nativeTime: Long? = null): Boolean {
+    val input = shortcutInput
+    if (input.toolHold == null) return false
+    val hold = input.releaseTool(android.os.SystemClock.uptimeMillis(), nativeTime, force) ?: return true
+    if (pendingToolIdAfterStroke == null && hold.matches(currentToolId, activePluginToolKey)) {
+        if (hold.basePluginKey != null) selectPluginToolKey(hold.basePluginKey) else applyTool(hold.baseToolId)
     }
     return true
-}
-
-private fun PaintViewModel.clearTemporaryToolHoldState() {
-    shortcutInput.usedTool = false
-    shortcutInput.releaseAfterUp = false
-    holdTemporaryToolId = null
-    holdTemporaryBaseToolId = null
-    holdTemporaryBasePluginToolKey = null
-    holdTemporaryKey = null
-    holdTemporaryStartMs = 0L
 }
 
 /** Release keyboard captures when focus is lost or a document closes. */
@@ -689,9 +646,12 @@ internal fun PaintViewModel.handleKeyEvent(event: KeyEvent): Boolean {
     if (event.type == KeyEventType.KeyUp) {
         if (releaseShortcutInput(native)) return true
         shortcutInput.pluginKeys.remove(code)?.let { return endPluginHoldShortcut(it) }
-        return holdTemporaryKey == code && endTemporaryToolHold(force = native.isCanceled)
+        return shortcutInput.holdsToolKey(code) &&
+            endTemporaryToolHold(force = native.isCanceled, nativeTime = native.eventTime)
     }
     if (event.type != KeyEventType.KeyDown) return false
+    // Some external keyboards report another DOWN with repeatCount == 0 while still held.
+    if (shortcutInput.holdsToolKey(code)) return true
     // 0. 画布调整模式下截获 Esc (取消) 与 Enter (应用) 并屏蔽其余画板快捷键 (防止 Backspace 误删图层等)
     if (isCanvasAdjustActive) {
         if (event.key == Key.Escape) {
@@ -757,7 +717,7 @@ internal fun PaintViewModel.handleKeyEvent(event: KeyEvent): Boolean {
             }
             return true
         }
-        beginTemporaryToolHoldIfNeeded(targetDef, code, now)
+        beginTemporaryToolHoldIfNeeded(targetDef, code, now, native.eventTime)
         executeShortcutAction(targetDef.id, repeating = repeatCount > 0)
         return true
     }

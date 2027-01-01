@@ -64,4 +64,44 @@ class SharedShortcutDragStateTest {
         assertEquals(DragAction.OFF, keys.action)
         assertFalse(keys.release(DragButton.ALT_RIGHT, resolve = defaults))
     }
+
+    @Test fun unmarkedRepeatAndPointerCancellationKeepTemporaryDragUntilThePhysicalRelease() {
+        val actions = listOf(
+            DragButton.SPACE to DragAction.PAN,
+            DragButton.R to DragAction.ROTATE,
+            DragButton.ALT_LEFT to DragAction.PICK,
+            DragButton.ALT_RIGHT to DragAction.PICK,
+            DragButton.Q to DragAction.PALETTE,
+        )
+        for ((button, expected) in actions) {
+            assertTrue(keys.press(button, resolve = defaults))
+            repeat(2) {
+                keys.inContact = true
+                assertTrue(keys.press(button, repeat = false) { fail("Duplicate DOWN must retain the capture") })
+                assertEquals(expected, keys.action)
+                keys.inContact = false
+                assertEquals(expected, keys.action)
+            }
+            keys.inContact = true
+            assertTrue(keys.release(button, resolve = defaults))
+            assertEquals(expected, keys.action)
+            keys.inContact = false
+            assertFalse(keys.hasCapture)
+            assertEquals(DragAction.OFF, keys.action)
+        }
+    }
+
+    @Test fun modifierReportedOnlyAsAFlagStillReleasesBackToTheHeldTool() {
+        val controls = listOf(DragButton.CTRL_LEFT, DragButton.CTRL_RIGHT, DragButton.META_LEFT, DragButton.META_RIGHT)
+        for (control in controls) {
+            for (base in listOf(DragButton.SPACE, DragButton.ALT_LEFT, DragButton.ALT_RIGHT)) {
+                assertTrue(keys.press(base, ctrl = true, resolve = defaults))
+                assertEquals(if (base == DragButton.SPACE) DragAction.ZOOM else DragAction.SIZE, keys.action)
+                assertTrue(keys.release(control, resolve = defaults))
+                assertEquals(base.base?.default, keys.action)
+                assertTrue(keys.release(base, resolve = defaults))
+                assertFalse(keys.hasCapture)
+            }
+        }
+    }
 }

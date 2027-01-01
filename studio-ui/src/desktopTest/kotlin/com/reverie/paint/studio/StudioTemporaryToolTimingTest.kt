@@ -42,6 +42,26 @@ class StudioTemporaryToolTimingTest {
         assertEquals(StudioTool.Brush, state.tool)
     }
 
+    @Test fun repeatingTheHeldKeyAfterAnotherCommandPreservesTheOriginalToolAndTime() {
+        press()
+        assertTrue(keyboard.accept(Key.Z, Command.Undo, time = 120))
+        keyboard.release(Key.Z, time = 130)
+        assertFalse(keyboard.accept(Key.G, StudioTool.LinearGradient, time = 350, nativeTime = epoch + 250))
+        assertTrue(keyboard.release(Key.G, time = 380, nativeTime = epoch + 280))
+        assertEquals(StudioTool.Brush, state.tool)
+        assertFalse(keyboard.holding)
+    }
+
+    @Test fun releaseWhileDraggingAnotherControlUsesTheFirstKeyUpNotTheEndOfTheDrag() {
+        press(null)
+        keyboard.beginSizeDrag(10f, 1f)
+        assertTrue(keyboard.release(Key.G, time = 120))
+        assertTrue(keyboard.release(Key.G, time = 500))
+        keyboard.up()
+        assertEquals(StudioTool.LinearGradient, state.tool)
+        assertFalse(keyboard.holding)
+    }
+
     @Test fun usingToolDuringShortTapStillRestoresBrushAfterContactEnds() {
         press()
         keyboard.down(StudioTool.LinearGradient)

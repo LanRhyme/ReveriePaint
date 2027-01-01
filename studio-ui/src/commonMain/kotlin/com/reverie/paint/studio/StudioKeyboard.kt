@@ -3,7 +3,7 @@ package com.reverie.paint.studio
 
 import androidx.compose.ui.input.key.Key
 import com.reverie.paint.model.ShortcutRepeat
-import com.reverie.paint.model.releaseTemporaryTool
+import com.reverie.paint.model.TemporaryToolPress
 import com.reverie.paint.model.shortcutBrushSize
 import kotlin.time.TimeSource
 
@@ -31,18 +31,16 @@ internal class StudioKeyboard(private val state: StudioState) {
 
     private class Hold(
         val key: Key, val base: StudioTool, val tool: StudioTool, val gradientKind: Int,
-        val start: Long, val nativeStart: Long?,
-    ) {
-        var used = false
-        var released = false
-        var nativeElapsed: Long? = null
-    }
+        val press: TemporaryToolPress,
+    )
 
     // The linear shortcut explicitly selects linear, even when another ramp shares its toolbar entry.
     private fun selected(tool: StudioTool) =
         state.tool == tool && (tool != StudioTool.LinearGradient || state.gradient.kind == 0)
 
     fun accept(key: Key, action: StudioAction, time: Long = now, nativeTime: Long? = null): Boolean {
+        // Another shortcut may have changed last while this physical key is still down.
+        if (hold?.key == key) return false
         if (resizing && action != Command.Close) return false
         if (contact && (action == InkAction.ToggleEraser || action == InkAction.EraserMode ||
                 action == InkAction.ToggleLastTool || action == InkAction.PreviousPreset || action == InkAction.NextPreset)
@@ -75,7 +73,7 @@ internal class StudioKeyboard(private val state: StudioState) {
             hold = if (state.shortcutBehavior.holdTemporary && !selected(action) &&
                 action != StudioTool.Move && action != StudioTool.Liquify
             ) {
-                Hold(key, state.tool, action, state.gradient.kind, time, nativeTime)
+                Hold(key, state.tool, action, state.gradient.kind, TemporaryToolPress(time, nativeTime))
             } else null
         }
         repeating = key == last
@@ -106,12 +104,8 @@ internal class StudioKeyboard(private val state: StudioState) {
         if (last == key) last = null
         val current = hold ?: return false
         if (current.key != key) return false
-        // A queued key-up can arrive late. Use a complete native pair or stay on the monotonic clock.
-        val start = current.nativeStart
-        if (start != null && start > 0L && nativeTime != null && nativeTime >= start) {
-            current.nativeElapsed = nativeTime - start
-        }
-        if (contact) current.released = true else finish(time)
+        current.press.release(time, nativeTime)
+        if (!contact) finish()
         return true
     }
 
@@ -135,14 +129,14 @@ internal class StudioKeyboard(private val state: StudioState) {
         state.toolPreview.clear()
         contactTool = tool
         val current = hold ?: return
-        if (current.tool == tool) current.used = true
+        if (current.tool == tool) current.press.used = true
     }
 
     fun up() {
         sizeDrag = null
         pendingPress = null
         contactTool = null
-        if (hold?.released == true) finish(now)
+        if (hold?.press?.released == true) finish()
         drag.contact(false)
     }
 
@@ -160,15 +154,14 @@ internal class StudioKeyboard(private val state: StudioState) {
         pendingPress = null
         contactTool = null
         drag.reset()
-        if (hold != null) finish(now, force = true)
+        if (hold != null) finish(force = true)
     }
 
-    private fun finish(time: Long, force: Boolean = false) {
+    private fun finish(force: Boolean = false) {
         val current = hold ?: return
         hold = null
         if (!selected(current.tool)) return
-        val elapsed = current.nativeElapsed ?: (time - current.start)
-        if (releaseTemporaryTool(elapsed, state.shortcutBehavior.threshold, current.used, force)) {
+        if (current.press.shouldRestore(state.shortcutBehavior.threshold, force)) {
             // Leaving the gradient tool commits its draft using the currently displayed shape.
             state.restoreTool(current.base)
             if (current.tool.gradient) state.gradient = state.gradient.copy(kind = current.gradientKind)

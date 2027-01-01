@@ -920,13 +920,6 @@ class PaintViewModel : ViewModel() {
     // 工具键按住时临时切到该工具 (松开回到原工具), 见 PaintViewModelShortcuts.handleKeyEvent
     var shortcutHoldTemporaryTools by mutableStateOf(true)
 
-    // ---- 一次性运行时状态: 正在按住的临时工具 (不参与持久化) ----
-    internal var holdTemporaryToolId: String? = null
-    internal var holdTemporaryBaseToolId: String? = null
-    internal var holdTemporaryBasePluginToolKey: String? = null
-    internal var holdTemporaryKey: Int? = null
-    internal var holdTemporaryStartMs: Long = 0L
-
     // Stylus Settings (画世界 Pro & Krita style, persisted)
     var penOnlyMode by mutableStateOf(false) // 笔模式 (禁止手指绘制，单指平移，双指缩放旋转)
     var penModeSingleFingerPanEnabled by mutableStateOf(true) // 笔模式下单指平移画布 (可配置开关)

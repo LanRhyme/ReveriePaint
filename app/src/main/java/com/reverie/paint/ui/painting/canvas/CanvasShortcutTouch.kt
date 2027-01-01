@@ -65,5 +65,5 @@ internal fun PaintViewModel.finishShortcutContact(cancel: Boolean) {
     input.resizing = false
     // ACTION_CANCEL ends this pointer stream, not the physical keys held for the next one.
     syncShortcutDrag()
-    if (cancel || input.releaseAfterUp) endTemporaryToolHold(force = cancel)
+    if (cancel || input.toolHold?.press?.released == true) endTemporaryToolHold(force = cancel)
 }

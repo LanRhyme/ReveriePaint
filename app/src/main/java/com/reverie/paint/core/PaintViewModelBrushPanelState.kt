@@ -16,7 +16,7 @@ import com.reverie.paint.core.PaintViewModel.ToolBrushState
 
 internal fun PaintViewModel.pushTextInputActive() {
     if (textInputCounter == 0) pluginInput.cancelInput()
-    if (textInputCounter == 0 && (shortcutInput.drag.hasCapture || holdTemporaryKey != null ||
+    if (textInputCounter == 0 && (shortcutInput.drag.hasCapture || shortcutInput.toolHold != null ||
             shortcutInput.compareCode >= 0 || shortcutInput.pluginKeys.isNotEmpty())
     ) clearTemporaryToolHold()
     textInputCounter++
