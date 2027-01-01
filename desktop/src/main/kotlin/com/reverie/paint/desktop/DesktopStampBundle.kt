@@ -184,19 +184,25 @@ private fun ImportedTip.preview(original: ByteArray): ByteArray {
     return normalizedTip(copy(width = w, height = h, mask = resizeMask(mask, width, height, w, h)))
 }
 
-/** Version 1 embeds the RPT6 parameter block only. Local IDs and stored paths never leave this device. */
+/** The settings block excludes the immutable GIH reference. Ordinary brushes keep their RPT6 encoding. */
 internal fun DesktopTipSettings.encodeSettings(): String {
     val bytes = ByteArrayOutputStream()
-    DataOutputStream(bytes).use { DesktopStampRecord.write(it, DesktopStampRecord.RPT6, this) }
-    return Base64.getEncoder().encodeToString(bytes.toByteArray())
+    val composite = preset?.usesComposite == true
+    val version = if (composite) DesktopStampRecord.RPT8 else DesktopStampRecord.RPT6
+    DataOutputStream(bytes).use { DesktopStampRecord.write(it, version, this) }
+    val header = if (composite) PortableStampRecord.COMPOSITE_PREFIX else ""
+    return header + Base64.getEncoder().encodeToString(bytes.toByteArray())
 }
 
 internal fun decodeStampSettings(name: String, encoded: String): DesktopTipSettings {
     valid(name == name.trim() && name.isNotEmpty() && name.length <= StudioStamps.MAX_NAME_LENGTH)
     valid(name.none { it.isISOControl() })
     valid(encoded.length in 1..PortableStampRecord.MAX_SETTING_CHARS)
-    return DataInputStream(Base64.getDecoder().decode(encoded).inputStream()).use { input ->
-        val fields = DesktopStampRecord.read(input, DesktopStampRecord.RPT6, name)
+    val content = encoded.removePrefix(PortableStampRecord.COMPOSITE_PREFIX)
+    val version = if (content == encoded) DesktopStampRecord.RPT6 else DesktopStampRecord.RPT8
+    return DataInputStream(Base64.getDecoder().decode(content).inputStream()).use { input ->
+        val fields = DesktopStampRecord.read(input, version, name)
+        valid(version < DesktopStampRecord.RPT8 || fields.preset?.usesComposite == true)
         valid(input.read() == -1)
         valid(fields.spacing in StudioStamps.SPACING && fields.angle in StudioStamps.ANGLE)
         valid(fields.scatter in StudioStamps.SCATTER && fields.preset?.valid != false)

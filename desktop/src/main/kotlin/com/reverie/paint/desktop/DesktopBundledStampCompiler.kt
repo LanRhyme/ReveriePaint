@@ -70,7 +70,11 @@ internal object DesktopBundledStampCompiler {
         val bytes = ByteArrayOutputStream()
         val settings = DesktopTipSettings(tip.name, tip.spacing, tip.angle, scatter, bothAxes, checkNotNull(preset))
         DataOutputStream(bytes).use { stream ->
-            val version = if (pipe == null) DesktopStampRecord.RPT6 else DesktopStampRecord.RPT7
+            val version = when {
+                preset.usesComposite -> DesktopStampRecord.RPT8
+                pipe != null -> DesktopStampRecord.RPT7
+                else -> DesktopStampRecord.RPT6
+            }
             stream.writeInt(version)
             stream.writeShort(tip.width)
             stream.writeShort(tip.height)

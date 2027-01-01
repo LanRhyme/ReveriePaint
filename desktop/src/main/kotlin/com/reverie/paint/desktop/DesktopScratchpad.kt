@@ -155,6 +155,7 @@ internal class DesktopScratchpad(
         var op = Core.SCRATCH_CLEAR
         var preset: StudioPreset? = null
         var stamp: StudioStamp? = null
+        var erase = false
         var mask: ByteArray? = null
         var surface: RasterSurface? = null
         var tip = KritaTip()
@@ -230,6 +231,7 @@ internal class DesktopScratchpad(
         start.preset = preset
         start.surface = state.strokeSurface()
         start.stamp = stamp
+        start.erase = state.brushEraseMode
         start.mask = mask
         start.secondary = state.secondaryColor.toArgb()
         start.tip = state.autoTip
@@ -363,7 +365,7 @@ internal class DesktopScratchpad(
             stamp?.scatter ?: 0f, stamp?.scatterBothAxes ?: true,
             stamp?.preset?.sizeMinimum ?: -1f, stamp?.preset?.opacityMinimum ?: -1f,
             stamp?.preset?.flowMinimum ?: -1f,
-            if (b.op == Core.SCRATCH_BEGIN) stamp?.preset?.variation?.stampVariationPacket(b.secondary) else null,
+            if (b.op == Core.SCRATCH_BEGIN) stamp?.preset?.stampPacket(b.secondary, b.erase) else null,
         )
         check(flags >= 0) { "Brush preview failed" }
         if (flags == 0) return null to false

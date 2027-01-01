@@ -17,6 +17,7 @@ fun PaintingBrushBlendSettings(
     changeEraser: (Boolean) -> Unit,
     textMain: Color = RevoTheme.colors.text,
     textSub: Color = RevoTheme.colors.subText,
+    availableIds: Set<String>? = null,
     inputGuard: @Composable () -> Unit = {},
     paintingMode: (@Composable () -> Unit)? = null,
 ) {
@@ -49,7 +50,7 @@ fun PaintingBrushBlendSettings(
         }
     }
     if (choosing) {
-        BrushBlendModePickerDialog(composite, changeComposite, { choosing = false }, inputGuard)
+        BrushBlendModePickerDialog(composite, changeComposite, { choosing = false }, availableIds, inputGuard)
     }
 }
 

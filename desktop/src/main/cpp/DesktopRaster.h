@@ -782,6 +782,7 @@ public:
         int scatterCount = 1;
         bool scatterPressure = false, followDirection = false, flipXJitter = false, flipYJitter = false;
         StampColor color{};
+        BlendMode composite = BlendMode::Normal;
         bool active() const { return sizeMinimum >= 0; }
         bool jittered() const
         {
@@ -795,16 +796,18 @@ public:
         }
         bool valid() const
         {
-            if (!color.valid()) return false;
+            if (!color.valid() || (composite != BlendMode::Normal && !supportsBlendMode(composite))) return false;
             if (!active()) return sizeMinimum == -1 && opacityMinimum == -1 && flowMinimum == -1 &&
-                                  !varied() && !color.active();
+                                  !varied() && !color.active() && composite == BlendMode::Normal;
             const auto unit = [](float v) { return v >= 0 && v <= 1; };
             return unit(sizeMinimum) && unit(opacityMinimum) && unit(flowMinimum) && unit(roundnessMinimum) &&
                    unit(sizeJitter) && unit(angleJitter) && unit(roundnessJitter) && unit(opacityJitter) &&
                    unit(flowJitter) && scatterCount >= 1 && scatterCount <= 16;
         }
     };
-    static constexpr StampPressure DefaultStampPressure{-1, -1, -1, 1, 0, 0, 0, 0, 0, 1, false, false, false, false, {}};
+    static constexpr StampPressure DefaultStampPressure{
+        -1, -1, -1, 1, 0, 0, 0, 0, 0, 1, false, false, false, false, {}, BlendMode::Normal,
+    };
     bool beginStampStroke(float x, float y, float pressure, Pixel color, float size, int width, int height,
                           const uint8_t *mask, float spacing, float angle, bool erase, const float *copies, int count,
                           float scatter = 0, bool scatterBothAxes = true,
@@ -1036,7 +1039,11 @@ private:
                         Draw draw, LayerArea *area = nullptr) const;
     void compositeGhost(const Layer &layer, Pixel tint, int strength, int left, int right, int y);
     static Pixel ghostPixel(Pixel dst, Pixel src, Pixel tint, int strength, unsigned opacity);
-    static Pixel layerPixel(Pixel dst, Pixel src, const Layer &layer);
+    static Pixel compositePixel(Pixel dst, Pixel src, BlendMode mode, int opacity, bool preserve);
+    static Pixel layerPixel(Pixel dst, Pixel src, const Layer &layer)
+    {
+        return compositePixel(dst, src, layer.blendMode, layer.opacity, layer.alpha != LayerAlpha::Normal);
+    }
     static Pixel framePixel(const Layer &layer, const Layer *paper, Pixel src, Pixel under);
     template<int MaxSide = MaxThumbnailSide, class Select, class Adjust>
     bool renderLayerPreviewRow(LayerArea &area, const Document &doc, int width, int height, int y, uint8_t *out,

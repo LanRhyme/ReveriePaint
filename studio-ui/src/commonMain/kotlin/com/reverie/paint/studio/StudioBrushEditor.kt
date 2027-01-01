@@ -183,6 +183,7 @@ private fun StudioBrushEditor(
                             ) { change(it.toDouble()) }
                         }
                         if (preset != null) StudioPresetGeneral(state, preset)
+                        if (stamp != null) StampBlendSettings(state, stamp)
                     }
                     StudioTab.TIP -> if (preset != null && preset.dynamics[PresetField.Tip] != null) {
                         PresetDynamicsEditor(state, preset, tab)

@@ -83,6 +83,10 @@ private class StampKppXml(name: String) {
         val count = if (stamp.scatter > 0f) variation.scatterCount else 1
         val spacing = (stamp.spacing / count).coerceAtLeast(.01f)
         set("paintop", "paintbrush")
+        if (preset?.usesComposite == true) {
+            set("CompositeOp", preset.composite.id)
+            set("EraserMode", preset.eraser)
+        }
         set("paintopSize", diameter)
         set("PaintOpAction", 2)
         set(KppXml.BRUSH_DEF, fileTip(tip, stamp.angle, spacing, diameter.toDouble() / edge, stamp))

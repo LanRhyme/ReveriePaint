@@ -190,6 +190,8 @@ private fun AbrPresetInfo.stampSource(name: String, sample: ImportedTip?, surfac
             } ?: StampColor.None,
         ),
         surface,
+        composite = stampComposite(compositeOp),
+        eraser = compositeOp == "erase",
     )
     return StampSource(tip, preset, scatter.toFloat().coerceIn(StudioStamps.SCATTER), scatterBothAxes)
 }

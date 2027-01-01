@@ -82,6 +82,7 @@ internal fun StudioState.hasBrushDefaults(id: String) =
 private fun StampPreset.parameters() = StudioPresetParameters(diameter, opacity, flow)
 
 internal fun StudioState.applyRasterParameters(stamp: StudioStamp) {
+    brushEraseOverride = null
     val key = StudioPresetKey(StudioTool.Brush, stamp.id)
     val values = presets.parameters[key] ?: checkNotNull(stamp.preset).parameters()
     restoreBrushDiameter(values.size)

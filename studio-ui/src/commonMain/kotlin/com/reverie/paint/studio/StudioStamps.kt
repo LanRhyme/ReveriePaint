@@ -3,6 +3,7 @@ package com.reverie.paint.studio
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
+import com.reverie.paint.document.LayerBlend
 
 /** Per-dab HSV variation and the maximum contribution of the current secondary color. */
 @Immutable
@@ -56,10 +57,15 @@ data class StampPreset(
     val variation: StampVariation = StampVariation.None,
     /** Existing libraries inherit the shared surface until a per-brush surface is imported or edited. */
     val surface: RasterSurface? = null,
+    /** A temporary eraser toggle must leave the preset's original paint operation intact. */
+    val composite: LayerBlend = LayerBlend.Normal,
+    val eraser: Boolean = false,
 ) {
+    val usesComposite get() = eraser || composite != LayerBlend.Normal
+
     val valid: Boolean get() = diameter in 1f..512f && opacity in 0f..1f && flow in 0f..1f &&
         sizeMinimum in 0f..1f && opacityMinimum in 0f..1f && flowMinimum in 0f..1f && variation.valid &&
-        surface?.valid != false
+        surface?.valid != false && composite != LayerBlend.Erase
 }
 
 /** The host owns the full mask. The small preview is an unrotated coverage map in the alpha channel. */

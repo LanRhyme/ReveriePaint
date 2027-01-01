@@ -3,9 +3,11 @@ package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.desktop.files.valid
+import com.reverie.paint.document.LayerBlend
 import com.reverie.paint.document.kpp.BrushParams
 import com.reverie.paint.document.kpp.CurveValue
 import com.reverie.paint.document.kpp.KppSensors
+import com.reverie.paint.model.BrushCompositeIds
 import com.reverie.paint.model.brushTextureModeCode
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StampColor
@@ -44,6 +46,12 @@ private fun Double.value(min: Double, max: Double): Float {
 }
 
 private fun Double.unit() = value(0.0, 1.0)
+
+/** Keep the same safe brush aliases as Android. An unsupported operation must never erase pixels. */
+internal fun stampComposite(op: String): LayerBlend {
+    val id = BrushCompositeIds.forStroke(BrushCompositeIds.canonical(op))
+    return LayerBlend.fromId(id)?.takeUnless { it == LayerBlend.Erase } ?: LayerBlend.Normal
+}
 
 private fun Double.degrees(): Float {
     valid(isFinite())
@@ -87,6 +95,8 @@ internal fun DesktopKppPreset.stamp(
         diameter, p.opacity.unit(), p.flow.unit(),
         size.pressureFloor(), opacity.pressureFloor(), flow.pressureFloor(),
         variation, p.surface(pattern, maskTip, patternReduction),
+        composite = stampComposite(p.compositeOp),
+        eraser = p.eraserMode || p.compositeOp == "erase",
     )
     valid(preset.valid && step.isFinite())
     return StampSource(

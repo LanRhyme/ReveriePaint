@@ -4,6 +4,7 @@ package com.reverie.paint.studio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.studio.resources.*
@@ -12,7 +13,33 @@ import org.jetbrains.compose.resources.stringResource
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 
-/** Edit the local ABR response while keeping the diameter, opacity and flow loaded on selection. */
+internal fun StudioState.changeStampComposite(id: String, operation: String) {
+    val mode = LayerMode.fromId(operation) ?: return
+    if (brushEditorTool != StudioTool.Brush || mode == LayerMode.Erase || mode !in layerBlendModes) return
+    stamps.editPreset(id) { it.copy(composite = mode) }
+}
+
+internal fun StudioState.changeStampEraser(id: String, enabled: Boolean) {
+    if (brushEditorTool != StudioTool.Brush) return
+    if (stamps.editPreset(id) { it.copy(eraser = enabled) }) brushEraseOverride = null
+}
+
+@Composable
+internal fun StampBlendSettings(state: StudioState, stamp: StudioStamp) {
+    val preset = stamp.preset ?: return
+    val modes = state.layerBlendModes
+    val ids = remember(modes) { modes.mapTo(mutableSetOf()) { it.id } - LayerMode.Erase.id }
+    PaintingBrushBlendSettings(
+        composite = preset.composite.id,
+        eraser = preset.eraser,
+        eraserTool = false,
+        changeComposite = { state.changeStampComposite(stamp.id, it) },
+        changeEraser = { state.changeStampEraser(stamp.id, it) },
+        availableIds = ids,
+    )
+}
+
+/** Edit the local brush response while keeping the diameter, opacity and flow loaded on selection. */
 @Composable
 internal fun StampDynamics(state: StudioState, stamp: StudioStamp) {
     val preset = stamp.preset ?: return

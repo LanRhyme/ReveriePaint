@@ -48,6 +48,48 @@ class StudioStampsTest {
         assertEquals(152f, state.diameter)
     }
 
+    @Test fun stampEditorExposesOnlyAvailablePaintOperationsAndKeepsEraseIndependent() {
+        val studio = studio()
+        val all = LayerMode.entries.map { it.id }.toSet()
+        val visible = brushBlendCategories(all).flatMap { it.entries }.map { it.id }
+        assertEquals(all - "erase", visible.toSet())
+        assertTrue(brushBlendCategories(null).flatMap { it.entries }.any { it.id == "behind" })
+        val subset = listOf(LayerMode.Normal, LayerMode.Multiply, LayerMode.Erase)
+        studio.layerBlendModes = subset
+        val ids = subset.map { it.id }.toSet()
+        assertEquals(ids - "erase", brushBlendCategories(ids).flatMap { it.entries }.map { it.id }.toSet())
+        assertTrue(studio.activateRasterPreset(libraryStamp))
+        val id = libraryStamp.id
+        studio.changeStampComposite(id, "multiply")
+        for (bad in listOf("unknown", "screen", "erase", "copy")) studio.changeStampComposite(id, bad)
+        studio.changeStampComposite("Ink.kpp", "normal")
+        studio.changeStampEraser("Ink.kpp", true)
+        assertFalse(studio.brushEraseMode)
+        assertEquals(LayerMode.Multiply, studio.stamps.current?.preset?.composite)
+        studio.changeStampEraser(id, true)
+        assertTrue(studio.brushEraseMode)
+        studio.toggleBrushEraseMode()
+        assertFalse(studio.brushEraseMode)
+        assertTrue(studio.stamps.current?.preset?.eraser == true)
+        val opened = BrushWorkbenchSnapshot(studio)
+        studio.changeStampEraser(id, false)
+        studio.changeStampComposite(id, "normal")
+        assertTrue(opened.changed(studio))
+        assertFalse(studio.presets.raster.edits.containsKey(id))
+        opened.revert(studio)
+        assertFalse(studio.brushEraseMode)
+        assertEquals(LayerMode.Multiply, studio.stamps.current?.preset?.composite)
+        studio.tool = StudioTool.Brush
+        assertTrue(studio.brushEraseMode)
+        studio.tool = StudioTool.Eraser
+        studio.changeStampEraser(id, false)
+        studio.changeStampComposite(id, "normal")
+        assertFalse(studio.brushEraseMode)
+        studio.tool = StudioTool.Brush
+        assertTrue(studio.brushEraseMode)
+        assertEquals(LayerMode.Multiply, studio.stamps.current?.preset?.composite)
+    }
+
     @Test fun fullCustomLibraryAndFactoryShareTheEditorWithoutSharingOwnership() {
         val state = studio()
         val all = List(StudioStamps.MAX_STAMPS) { first.copy(id = "item-$it") }

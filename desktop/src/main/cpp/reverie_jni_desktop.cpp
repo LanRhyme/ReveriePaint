@@ -418,10 +418,10 @@ bool validBuffer(JNIEnv *env, jarray array, int length)
 bool readStampVariation(JNIEnv *env, jfloatArray values, DesktopRaster::StampPressure &out)
 {
     if (!values) return true;
-    constexpr jsize base = 11, withColor = 17;
+    constexpr jsize base = 11, withColor = 17, withComposite = 18;
     const auto size = env->GetArrayLength(values);
-    if (!out.active() || (size != base && size != withColor)) return false;
-    jfloat v[withColor];
+    if (!out.active() || (size != base && size != withColor && size != withComposite)) return false;
+    jfloat v[withComposite];
     env->GetFloatArrayRegion(values, 0, size, v);
     if (env->ExceptionCheck()) return false;
     if (!(v[6] >= 1.f && v[6] <= 16.f) || int(v[6]) != v[6]) return false;
@@ -437,10 +437,14 @@ bool readStampVariation(JNIEnv *env, jfloatArray values, DesktopRaster::StampPre
     out.followDirection = v[8] != 0;
     out.flipXJitter = v[9] != 0;
     out.flipYJitter = v[10] != 0;
-    if (size == withColor) {
+    if (size >= withColor) {
         if ((v[15] != 0 && v[15] != 1) || !(v[16] >= 0 && v[16] <= 0xffffff) ||
             uint32_t(v[16]) != v[16]) return false;
         out.color = {v[11], v[12], v[13], v[14], v[15] != 0, uint32_t(v[16])};
+    }
+    if (size == withComposite) {
+        if (!(v[17] > 0 && v[17] < int(BlendMode::Count)) || int(v[17]) != v[17]) return false;
+        out.composite = BlendMode(int(v[17]));
     }
     return out.valid();
 }

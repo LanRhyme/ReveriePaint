@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.toPixelMap
 import com.reverie.paint.desktop.files.ImportedTip
 import com.reverie.paint.desktop.files.readTips
 import com.reverie.paint.desktop.files.writeTip
+import com.reverie.paint.document.LayerBlend
+import com.reverie.paint.studio.RasterBrushSettings
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.chooseStamp
@@ -280,6 +282,38 @@ class DesktopStampStoreTest {
         assertEquals(3, file.readBytes()[3].toInt())
         val legacy = StudioStamps().also { DesktopStampStore(home).restore(it) }
         assertEquals(listOf(classic, null), legacy.items.map { it.preset })
+    }
+
+    @Test fun compositeSettingsSurviveBothStoresAndCorruptModesCannotSilentlyBecomePaintOrErase() {
+        val preset = StampPreset(16f, 1f, 1f, 0f, 1f, 1f, composite = LayerBlend.Dodge, eraser = true)
+        val settings = RasterBrushSettings(.15f, 7f, 0f, true, preset)
+        val studio = StudioState()
+        val id = "Test.kpp"
+        studio.presets.raster.edits[id] = settings
+        DesktopBrushStore(home).save(studio.presets)
+        val again = StudioState()
+        DesktopBrushStore(home).restore(again.presets)
+        assertEquals(settings, again.presets.raster.edits[id])
+        val store = DesktopStampStore(home)
+        val batch = StampImport.prepareBrushes(listOf(StampSource(tip, preset), StampSource(tip.copy(name = "A"))))
+        assertTrue(store.install(studio.stamps, batch))
+        store.save(studio.stamps)
+        val original = file.readBytes()
+        assertEquals(8, original[3].toInt())
+        DesktopStampStore(home).restore(again.stamps)
+        assertEquals(listOf(preset, null), again.stamps.items.map { it.preset })
+        val offset = original.toString(Charsets.ISO_8859_1).indexOf("dodge")
+        assertTrue(offset > 0)
+        for (name in listOf("bogus", "erase", "dodge")) {
+            val broken = original.copyOf()
+            name.encodeToByteArray().copyInto(broken, offset)
+            if (name == "dodge") broken[offset + 5] = 2
+            val crc = CRC32().apply { update(broken, 0, broken.size - 4) }
+            java.nio.ByteBuffer.wrap(broken).putInt(broken.size - 4, crc.value.toInt())
+            file.writeBytes(broken)
+            val fresh = StudioStamps().also { DesktopStampStore(home).restore(it) }
+            assertTrue(fresh.items.isEmpty())
+        }
     }
 
     @Test fun malformedDabControlsCannotReplaceALibraryEvenWithARecomputedChecksum() {

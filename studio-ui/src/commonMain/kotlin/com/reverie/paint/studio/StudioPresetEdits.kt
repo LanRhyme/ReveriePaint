@@ -135,6 +135,7 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
     private val speedPressureInfluence = state.speedPressureInfluence
     private val tip = state.autoTip
     private val stamp = state.stamps.current.takeIf { painting }
+    private val eraseOverride = state.brushEraseOverride
     private val surface = state.activeRasterSurface.takeIf { state.canEditRasterSurface }
 
     private fun stampChanged(current: StudioStamp?) =
@@ -174,7 +175,7 @@ internal class BrushWorkbenchSnapshot(state: StudioState) {
         state.speedPressureInfluence = speedPressureInfluence
         if (painting) state.autoTip = tip
         if (surface != null && state.canEditRasterSurface) state.activeRasterSurface = surface
-        if (stamp != null) state.stamps.restoreSettings(stamp)
+        if (stamp != null && state.stamps.restoreSettings(stamp)) state.brushEraseOverride = eraseOverride
         state.rememberPresetEdits()
     }
 }

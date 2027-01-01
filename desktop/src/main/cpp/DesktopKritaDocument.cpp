@@ -224,20 +224,19 @@ bool DesktopRaster::renderGraphRows(const Document &doc, const WriteRow &write)
 
 // Preview and animation samplers must use the image's RGB8 composite operations.
 // Krita applies layer opacity and rounds each channel at different stages than the portable renderer.
-Pixel DesktopRaster::layerPixel(Pixel dst, Pixel src, const Layer &layer)
+Pixel DesktopRaster::compositePixel(Pixel dst, Pixel src, BlendMode mode, int opacity, bool preserve)
 {
     const auto &ops = blendOperations();
     const Pixel alpha = dst & 0xff000000u;
-    const bool preserve = layer.alpha != LayerAlpha::Normal;
     if (preserve) {
         if (!alpha) return 0;
         dst |= 0xff000000u;
-    } else if (!alpha && layer.blendMode == BlendMode::LuminositySai) {
+    } else if (!alpha && mode == BlendMode::LuminositySai) {
         dst = 0; // Fully erased pixels still carry RGB. Never let that bleed into a later SAI layer.
     }
-    ops[int(layer.blendMode)]->composite(reinterpret_cast<quint8 *>(&dst), 4,
-                                         reinterpret_cast<const quint8 *>(&src), 4,
-                                         nullptr, 0, 1, 1, layer.opacity / 255.f);
+    ops[int(mode)]->composite(reinterpret_cast<quint8 *>(&dst), 4,
+                              reinterpret_cast<const quint8 *>(&src), 4,
+                              nullptr, 0, 1, 1, opacity / 255.f);
     return preserve ? (dst & 0xffffffu) | alpha : dst;
 }
 

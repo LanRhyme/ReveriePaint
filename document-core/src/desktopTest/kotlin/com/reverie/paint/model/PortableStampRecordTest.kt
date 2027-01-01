@@ -42,6 +42,21 @@ class PortableStampRecordTest {
         assertNull(PortableStampRecord.decode(pipe.toJson().put("tip", "../$file")))
     }
 
+    @Test fun compositeSettingsNeedTheirOwnVersionAndAPresetBodyForBothTipTypes() {
+        val source = assertNotNull(PortableStampRecord.decode(entry()))
+        val prefix = PortableStampRecord.COMPOSITE_PREFIX
+        val body = Base64.encode(ByteArray(96).also { it[13] = 1 })
+        for (tip in listOf(main, main.removeSuffix(".png") + ".gih")) {
+            val record = source.copy(tip = tip, settings = prefix + body)
+            assertEquals(3, record.toJson().getInt("version"))
+            assertEquals(record, PortableStampRecord.decode(record.toJson()))
+            assertNull(PortableStampRecord.decode(record.toJson().put("version", 1)))
+            assertNull(PortableStampRecord.decode(record.toJson().put("version", 2)))
+            assertNull(PortableStampRecord.decode(record.toJson().put("settings", body)))
+            assertNull(PortableStampRecord.decode(record.toJson().put("settings", prefix + settings)))
+        }
+    }
+
     @Test fun rejectUnsafeLabelsAndUnknownShapes() {
         for ((key, value) in listOf(
             "version" to 2, "version" to "1", "tip" to "../$main", "name" to "", "name" to "x".repeat(81),

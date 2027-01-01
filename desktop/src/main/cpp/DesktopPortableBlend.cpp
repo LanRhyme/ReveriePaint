@@ -162,18 +162,17 @@ Pixel rgb8(Pixel dst, Pixel src, int opacity, BlendMode mode)
 }
 } // namespace
 
-Pixel DesktopRaster::layerPixel(Pixel dst, Pixel src, const Layer &layer)
+Pixel DesktopRaster::compositePixel(Pixel dst, Pixel src, BlendMode mode, int opacity, bool preserve)
 {
-    const bool preserve = layer.alpha != LayerAlpha::Normal;
     if (preserve && !(dst >> 24)) return 0;
     const Pixel base = preserve ? dst | 0xff000000u : dst;
     Pixel mixed;
-    if (layer.blendMode >= BlendMode::Erase) {
-        mixed = rgb8(base, src, layer.opacity, layer.blendMode);
+    if (mode >= BlendMode::Erase) {
+        mixed = rgb8(base, src, opacity, mode);
     } else {
-        const auto alpha = PixelAlpha::premultiply(src >> 24, layer.opacity);
-        if (!preserve && layer.blendMode == BlendMode::Normal) return over(dst, src, alpha);
-        mixed = blend(base, src, alpha, layer.blendMode);
+        const auto alpha = PixelAlpha::premultiply(src >> 24, opacity);
+        if (!preserve && mode == BlendMode::Normal) return over(dst, src, alpha);
+        mixed = blend(base, src, alpha, mode);
     }
     return preserve ? (dst & 0xff000000u) | (mixed & 0xffffffu) : mixed;
 }

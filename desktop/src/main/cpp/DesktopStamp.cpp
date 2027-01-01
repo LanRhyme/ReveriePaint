@@ -392,6 +392,7 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
                                      StampPressure response)
 {
     if (!response.valid()) return false;
+    erase |= response.composite == BlendMode::Erase;
     const auto *pipe = m_surface && !m_surface->primary.empty() ? &m_surface->primary : nullptr;
     if (pipe && (pipe->width != width || pipe->height != height)) return false;
     std::shared_ptr<const Raster> blank;

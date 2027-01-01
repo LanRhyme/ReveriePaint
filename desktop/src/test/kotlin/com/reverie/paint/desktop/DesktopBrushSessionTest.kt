@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import com.reverie.paint.desktop.files.RecoveryStore
 import com.reverie.paint.model.InitialBrush
 import com.reverie.paint.studio.Command
@@ -36,7 +39,7 @@ class DesktopBrushSessionTest {
         assertNull(error)
     }
 
-    private fun session(block: DesktopSession.(DesktopPreferences) -> Unit) {
+    private fun session(transparent: Boolean = false, block: DesktopSession.(DesktopPreferences) -> Unit) {
         val prefs = DesktopPreferences(root)
         val studio = StudioState().also(prefs::restore)
         lateinit var session: DesktopSession
@@ -47,7 +50,7 @@ class DesktopBrushSessionTest {
             )
         }
         try {
-            session.runAndWait { create(128, 80) }
+            session.runAndWait { create(128, 80, transparent) }
             session.block(prefs)
         } finally {
             EventQueue.invokeAndWait { session.close() }
@@ -144,6 +147,72 @@ class DesktopBrushSessionTest {
             runAndWait { state.presets.select(initial) }
             runAndWait { state.presets.select(charcoal) }
             assertSelection()
+        }
+    }
+
+    @Test fun selectingFactoryErasersAffectsRealStrokesAndTheTemporaryOverrideDoesNotLeakAcrossRestart() {
+        if (bundledKrita) return
+        val brown = Color(0xff804020)
+        fun DesktopSession.pixel() = frame.single().bitmap.toPixelMap()[64, 40].toArgb()
+        fun DesktopSession.draw(ink: Color) {
+            runAndWait {
+                state.diameter = 45f
+                state.opacity = 1f
+                state.brushFlow = 1f
+                state.color = ink
+                down(64f, 40f, 1f, StudioTool.Brush, isStylus = true)
+                up()
+                settled {}
+            }
+        }
+        session(transparent = true) { prefs ->
+            // This KPP has a soft centre. Measure the real dab separately on transparent paper.
+            runAndWait { state.presets.select("l)_Adjust_Multiply.kpp") }
+            draw(brown)
+            val coverage = pixel() ushr 24
+            assertTrue(coverage in 1..254)
+            runAndWait {
+                command(Command.Undo)
+                settled {}
+            }
+            runAndWait { state.presets.select("Basic_circle.kpp") }
+            draw(brown)
+            assertEquals(brown.toArgb(), pixel())
+            runAndWait { state.presets.select("l)_Adjust_Multiply.kpp") }
+            draw(brown)
+            fun channel(value: Int): Int {
+                val multiply = (value * value + 127) / 255
+                return (value * (255 - coverage) + multiply * coverage + 127) / 255
+            }
+            val mixed = Color(channel(128), channel(64), channel(32)).toArgb()
+            assertEquals(mixed, pixel())
+            runAndWait { state.presets.select("Eraser_hard.kpp") }
+            assertEquals(StudioTool.Brush, state.tool)
+            assertTrue(state.brushEraseMode)
+            draw(Color.Magenta)
+            assertEquals(0, pixel())
+            runAndWait {
+                command(Command.Undo)
+                settled {}
+            }
+            assertEquals(mixed, pixel())
+            runAndWait {
+                command(Command.Redo)
+                settled {}
+            }
+            assertEquals(0, pixel())
+            runAndWait { state.toggleBrushEraseMode() }
+            assertFalse(state.brushEraseMode)
+            draw(Color.Magenta)
+            assertEquals(Color.Magenta.toArgb(), pixel())
+            runAndWait { returnHome() }
+            EventQueue.invokeAndWait { prefs.save(state) }
+        }
+        session(transparent = true) {
+            assertEquals("Eraser_hard.kpp", state.stamps.selectedId)
+            assertTrue(state.brushEraseMode)
+            runAndWait { state.presets.select("Basic_circle.kpp") }
+            assertFalse(state.brushEraseMode)
         }
     }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.document.LayerBlend
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
@@ -19,6 +20,7 @@ internal object DesktopStampRecord {
     const val RPT5 = 0x52505405 // Optional per-preset texture and secondary tip settings.
     const val RPT6 = 0x52505406 // Color dynamics. The actual secondary color is captured at stroke start.
     const val RPT7 = 0x52505407 // Immutable primary pipe identifier after the editable settings.
+    const val RPT8 = 0x52505408 // Brush composite ID and default eraser state in the editable settings.
 
     fun readPipe(stream: DataInputStream, version: Int): String? {
         if (version < RPT7) return null
@@ -48,6 +50,8 @@ internal object DesktopStampRecord {
             stream.readFloat(), stream.readFloat(), stream.readFloat(),
             if (version >= RPT4) stream.variation(version) else StampVariation.None,
             if (version >= RPT5 && stream.flag()) stream.surface() else null,
+            if (version >= RPT8) stream.composite() else LayerBlend.Normal,
+            version >= RPT8 && stream.flag(),
         ) else null
         return DesktopTipSettings(name, spacing, angle, scatter, bothAxes, preset)
     }
@@ -70,8 +74,18 @@ internal object DesktopStampRecord {
                 data.writeFloat(it.flowMinimum)
                 if (version >= RPT4) data.variation(it.variation, version)
                 if (version >= RPT5) data.surface(it.surface)
+                if (version >= RPT8) {
+                    data.writeUTF(it.composite.id)
+                    data.writeBoolean(it.eraser)
+                } else check(!it.usesComposite)
             }
         }
+    }
+
+    private fun DataInputStream.composite(): LayerBlend {
+        val name = readUTF()
+        return LayerBlend.fromId(name)?.takeIf { it.id == name && it != LayerBlend.Erase }
+            ?: throw IOException("Invalid brush composite")
     }
 
     private fun DataInputStream.flag() = when (readUnsignedByte()) {

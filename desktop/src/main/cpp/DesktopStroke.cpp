@@ -340,6 +340,10 @@ Pixel DesktopRaster::strokePixel(Pixel dst, int at) const
         const unsigned remaining = PixelAlpha::premultiply(dst >> 24, 255 - alpha);
         return remaining ? (remaining << 24) | (dst & 0xffffffu) : 0;
     }
+    if (m_brush == StampBrush && m_stamp->response.composite != BlendMode::Normal) {
+        if (alphaLocked() && !(dst >> 24)) return dst;
+        return compositePixel(dst, (ink & 0xffffffu) | (alpha << 24), m_stamp->response.composite, 255, alphaLocked());
+    }
     if ((m_brush == Pigment || m_pigmentMixing) && dst >> 24 && !targetsVector()) {
         const float strength = m_brush == Pigment ? .5f : 1.f;
         if (!alphaLocked()) return coatPigment(dst, ink, alpha, strength);
@@ -491,10 +495,17 @@ bool DesktopRaster::renderStampPreview(const SampledTip &stamp, const PresetSett
     const auto [diameter, opacity, flow, angle, spacing] = settings;
     if (painting() || m_current.layers.empty() || !(diameter >= 1 && diameter <= 512 &&
         opacity >= 0 && opacity <= 1) || !stamp.response.valid()) return false;
-    const BrushPreview path(diameter, opacity);
+    const bool eraser = stamp.response.composite == BlendMode::Erase;
+    const BrushPreview path(diameter, opacity, eraser);
     const auto *p = path.points;
     DesktopRaster strip;
     if (!strip.create(BrushPreview::Width, BrushPreview::Height, 0, {}, {})) return false;
+    if (eraser) {
+        constexpr int w = BrushPreview::Width, h = BrushPreview::Height;
+        auto base = std::make_shared<Raster>(w, h);
+        for (int y = h / 4; y < 3 * h / 4; ++y) base->fillSpan(w / 20, w * 19 / 20, y, 0xaaffffffu);
+        strip.m_current.layers.front().image = std::move(base);
+    }
     auto draw = [&](float strength) {
         auto begin = [&] {
             return strip.beginStampStroke(p[0], p[1], p[2], path.ink, path.size, stamp.width, stamp.height,
@@ -536,6 +547,10 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
         if (!m_scratch) {
             auto pad = std::make_unique<DesktopRaster>();
             if (!pad->create(width, height, 0, {}, {})) return -1;
+            // An erase-only preset would leave an empty scratchpad indistinguishable from a failed stroke.
+            if (brush == ScratchStamp && stamp.response.composite == BlendMode::Erase) {
+                pad->m_current.layers.front().image = std::make_shared<Raster>(width, height, 0x99000000u);
+            }
             m_scratch = std::move(pad);
         }
     }

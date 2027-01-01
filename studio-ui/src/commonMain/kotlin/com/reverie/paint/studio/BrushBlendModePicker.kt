@@ -212,6 +212,7 @@ fun BrushBlendModePickerDialog(
     currentId: String,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
+    availableIds: Set<String>? = null,
     inputGuard: @Composable () -> Unit = {},
 ) {
     val colors = RevoTheme.colors
@@ -221,17 +222,16 @@ fun BrushBlendModePickerDialog(
 
     // issue #260: copy / destination-in / destination-atop 在画笔层按 dab 矩形合成会清空方块像素,
     // 下发引擎时已等价降级 (BrushCompositeIds.forStroke), 这里同步从选择器隐藏, 避免"选了没效果"。
-    val visibleCategories = remember {
-        BRUSH_BLEND_CATEGORIES.map { cat ->
-            cat.copy(entries = cat.entries.filterNot { it.id in BrushCompositeIds.STROKE_UNSUPPORTED })
-        }.filter { it.entries.isNotEmpty() }
+    val visibleCategories = remember(availableIds) { brushBlendCategories(availableIds) }
+    val visibleEntries = remember(visibleCategories) { visibleCategories.flatMap { it.entries } }
+    val quickIds = remember(visibleEntries) {
+        BRUSH_BLEND_QUICK_IDS.filter { id -> visibleEntries.any { it.id == id } }
     }
-    val visibleEntries = remember { visibleCategories.flatMap { it.entries } }
 
     val categoryLabels = visibleCategories.associate { cat ->
         cat.id to stringResource(cat.labelRes)
     }
-    val localizedLabels = BRUSH_BLEND_ALL.associate { entry ->
+    val localizedLabels = visibleEntries.associate { entry ->
         entry.id to stringResource(entry.labelRes)
     }
 
@@ -389,7 +389,7 @@ fun BrushBlendModePickerDialog(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             contentPadding = PaddingValues(end = 4.dp),
                         ) {
-                            items(BRUSH_BLEND_QUICK_IDS) { quickId ->
+                            items(quickIds) { quickId ->
                                 val isSelected = quickId == canonicalCurrent
                                 val qEntry = findBrushBlendEntry(quickId)
                                 val qLabel = qEntry?.labelRes?.let { stringResource(it) } ?: quickId

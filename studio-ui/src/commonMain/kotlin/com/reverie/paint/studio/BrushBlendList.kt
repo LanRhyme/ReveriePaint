@@ -301,6 +301,15 @@ val BRUSH_BLEND_QUICK_IDS: List<String> = listOf(
 
 val BRUSH_BLEND_ALL: List<BrushBlendEntry> = BRUSH_BLEND_CATEGORIES.flatMap { it.entries }
 
+/** Use one catalog for category tabs, quick picks and search. Native Krita exposes the full brush list. */
+internal fun brushBlendCategories(available: Set<String>?): List<BrushBlendCategory> =
+    BRUSH_BLEND_CATEGORIES.mapNotNull { category ->
+        val entries = category.entries.filter {
+            it.id !in BrushCompositeIds.STROKE_UNSUPPORTED && (available == null || it.id in available)
+        }
+        if (entries.isEmpty()) null else category.copy(entries = entries)
+    }
+
 /** 兼容现有 (id, labelRes) 索引视图：BrushStudioTabs / BrushPropertyPage / 单元测试共用。 */
 val BRUSH_BLEND_IDS: List<Pair<String, StringResource>> = BRUSH_BLEND_ALL.map { it.id to it.labelRes }
 

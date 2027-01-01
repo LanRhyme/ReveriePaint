@@ -436,8 +436,10 @@ class StudioState(internal val rasterLimits: RasterLimits? = null) {
         ) pendingVectorRasterization = VectorRasterization(document, animation.timeline)
     }
 
-    var brushEraseMode by mutableStateOf(false)
-        private set
+    // An eraser preset is still the brush tool with its own tip, flow, diameter and pressure response.
+    internal var brushEraseOverride by mutableStateOf<Boolean?>(null)
+    val brushEraseMode: Boolean get() = tool == StudioTool.Brush &&
+        (brushEraseOverride ?: (stamps.current?.preset?.eraser == true))
 
     fun toggleBrushEraseMode() {
         if (typography.locked) {
@@ -448,7 +450,7 @@ class StudioState(internal val rasterLimits: RasterLimits? = null) {
             actions.show(Res.string.toast_eraser_mode_require_brush, Res.drawable.ic_brush)
             return
         }
-        brushEraseMode = !brushEraseMode
+        brushEraseOverride = !brushEraseMode
         actions.show(
             if (brushEraseMode) Res.string.toast_eraser_mode_on else Res.string.toast_eraser_mode_off,
             Res.drawable.ic_eraser_mode,
@@ -651,8 +653,8 @@ class StudioState(internal val rasterLimits: RasterLimits? = null) {
     /** Return from a temporary tool without treating an angular, symmetric or diamond ramp as a linear choice. */
     internal fun restoreTool(value: StudioTool) {
         if (value == selectedTool) {
-            // Explicitly reselecting the brush puts the current tip back in paint mode.
-            if (value == StudioTool.Brush) brushEraseMode = false
+            // Reselecting the brush restores the tip's default operation.
+            if (value == StudioTool.Brush) brushEraseOverride = null
             // Redo can hide a transformed mask while the selection tool remains active.
             if (value.selects) onToolActivated(value)
             return
@@ -671,7 +673,7 @@ class StudioState(internal val rasterLimits: RasterLimits? = null) {
         if (quickShape.active) quickShape.keepFreehand()
         toolPreview.clear()
         lasso.clear()
-        brushEraseMode = false
+        brushEraseOverride = null
         // All shape subtypes share a single tool in the painting toolbar.
         if (tool.shapeType == null || value.shapeType == null) lastTool = tool
         selectedTool = value

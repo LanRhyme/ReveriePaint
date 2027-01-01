@@ -230,6 +230,34 @@ class StudioStampSceneTest {
         }
     }
 
+    @Test fun portableWorkbenchPicksACompositeAndRevertsTheDefaultEraserTogetherWithIt() {
+        val state = StudioState()
+        val preset = StampPreset(16f, 1f, 1f, 0f, 1f, 1f)
+        val stamp = StudioStamp("tip", "Ink", ImageBitmap(2, 2), 2, 2, preset = preset)
+        state.stamps.restore(listOf(stamp), stamp.id)
+        state.layerBlendModes = listOf(LayerMode.Normal, LayerMode.Multiply, LayerMode.Erase)
+        val window = object : WindowInfo { override val isWindowFocused = true }
+        Panel(940, 930) {
+            CompositionLocalProvider(LocalWindowInfo provides window) {
+                RevoTheme(RevoStyle(motion = RevoMotion.Off)) { StudioBrushWorkbench(state, {}) }
+            }
+        }.use { panel ->
+            panel.click(Res.string.brush_studio_composite_op)
+            panel.settleDialog()
+            panel.click(Res.string.blend_multiply)
+            panel.settleDialog()
+            assertEquals(LayerMode.Multiply, state.stamps.current?.preset?.composite)
+            panel.click(Res.string.brush_studio_eraser_mode)
+            assertTrue(state.brushEraseMode)
+            panel.click(Res.string.brush_studio_revert_changes)
+            panel.settleDialog()
+            panel.click(Res.string.common_confirm)
+            panel.settleDialog()
+            assertEquals(stamp, state.stamps.current)
+            assertFalse(state.brushEraseMode)
+        }
+    }
+
     @Test fun strokeTabEditsAndResetsTheMainStampWithoutChangingTheMask() {
         val state = StudioState()
         val stamp = StudioStamp("tip", "Ink", ImageBitmap(2, 2), 2, 2, scatter = .23f)

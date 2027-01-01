@@ -3,6 +3,7 @@ package com.reverie.paint.desktop
 
 import androidx.compose.ui.graphics.ImageBitmap
 import com.reverie.paint.desktop.files.FileFailure
+import com.reverie.paint.document.LayerBlend
 import com.reverie.paint.document.kpp.KppHelper
 import com.reverie.paint.document.kpp.KppSensors
 import com.reverie.paint.document.kpp.KppXml
@@ -60,6 +61,21 @@ class DesktopStampKppTest {
         assertEquals(.75, KppSensors.readStrength(xml, "Flow", 0.0))
         assertFalse(KppSensors.useCurve(xml, "Opacity"))
         assertEquals("0,0.5;1,1;", KppSensors.sensorCurve(KppSensors.sensorXml(xml, "Flow"), "pressure"))
+    }
+
+    @Test fun compositeAndEraserUseTheSameFieldsThatAndroidReadsEvenWhenBothAreSet() {
+        val op = preset.copy(composite = LayerBlend.Multiply)
+        for (settings in listOf(op, op.copy(eraser = true), preset.copy(eraser = true))) {
+            val kpp = stampKpp(plain.copy(preset = settings), "main.png", preview, resources)
+            val params = assertNotNull(DesktopKppPreset.read(kpp, KppReadBudget())).params
+            assertEquals(settings.composite.id, params.compositeOp)
+            assertEquals(settings.eraser, params.eraserMode)
+        }
+        assertEquals(LayerBlend.Difference, stampComposite("difference"))
+        assertEquals(LayerBlend.Normal, stampComposite("copy"))
+        assertEquals(LayerBlend.Normal, stampComposite("unsafe"))
+        assertEquals(LayerBlend.Normal, stampComposite("erase"))
+        assertFalse(preset.copy(composite = LayerBlend.Erase).valid)
     }
 
     @Test fun pressureAndJitterRemainIndependentAndColorMixUsesForegroundWeight() {
