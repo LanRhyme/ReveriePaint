@@ -52,6 +52,13 @@ class BrushAssetPreviewsTest {
             val expected = request()
             repeat(8) {
                 Snapshot.sendApplyNotifications()
+                // A global snapshot observer may already be delivering this change on another
+                // thread. Let it finish before advancing the scene's virtual frame clock.
+                val deadline = System.nanoTime() + 1_000_000_000L
+                while (Snapshot.isApplyObserverNotificationPending) {
+                    if (System.nanoTime() - deadline >= 0L) fail("Snapshot delivery stalled for $expected")
+                    Thread.yield()
+                }
                 time += 16_000_000L
                 scene.render(time).use { image ->
                     if (drawn == expected) return image.toComposeImageBitmap().toPixelMap()[16, 16]
