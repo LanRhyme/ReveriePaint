@@ -5,14 +5,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -42,8 +36,10 @@ import com.reverie.paint.model.WaveRgb
 import com.reverie.paint.model.WaveSize
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.WaveLoadingHint
+import com.reverie.paint.studio.canvasPageTransition
 import com.reverie.paint.studio.drawWaveFrame
 import com.reverie.paint.studio.drawWaveParticles
+import com.reverie.paint.studio.revoMotion
 import com.reverie.paint.studio.home.rememberGalleryGridState
 import com.reverie.paint.studio.resources.Res
 import com.reverie.paint.studio.resources.project_creating_canvas
@@ -249,7 +245,7 @@ internal fun BoxScope.CanvasLoadingHint(
             if (resumesWaveGathering) {
                 if (active) CanvasGathering(request, style, true, onGatheringStart) { slow = true }
             } else {
-                // 0.1.2 starts gathering again on mount. Fade the last frame using the
+                // RevoWaveReveal starts gathering again on mount. Fade the last frame using the
                 // same smoothstep as its incoming glow, without advancing two clocks.
                 val duration = (style.anticipation * 1000).toInt()
                 AnimatedVisibility(
@@ -364,18 +360,7 @@ internal fun DesktopCanvasReveal(
             // The Android window background shows through while both pages are translucent.
             modifier = Modifier.background(Color(0xFF141416)),
             transitionSpec = {
-                // Match MainActivity. Only the home/create page scales, keeping the drawing surface fixed.
-                if (visible) {
-                    (fadeIn(tween(160)) togetherWith (fadeOut(tween(180)) + scaleOut(tween(220), 1.08f))).using(null)
-                } else {
-                    val settle = scaleIn(
-                        initialScale = 1.08f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow,
-                        ),
-                    )
-                    ((fadeIn(tween(260)) + settle) togetherWith fadeOut(tween(180))).using(null)
-                }
+                state.appearance.speed.revoMotion.canvasPageTransition(entering = visible)
             },
         ) { current ->
             val exiting = current != page

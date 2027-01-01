@@ -752,9 +752,9 @@ Windows 下使用 `SKIKO_RENDER_API=SOFTWARE` 启动时，应用也会在 AWT �
 
 ## 构建
 
-日常构建使用 RevoUI 0.1.2。要验证从画廊松手位置展开和加载蓄力衔接，在同级目录放置含 `RevoWaveLaunch.kt` 的 RevoUI 源码，运行 `./gradlew -PrevoUiPath=../RevoUI :desktop:installDist :desktop:test`。可对打包任务使用同一参数。配置时检查 `RevoUI source build: wave launch API = true`。联调时通过组合构建替换依赖，移除参数即恢复发布版。
+日常构建使用 RevoUI 0.1.3。要验证从画廊松手位置展开和加载蓄力衔接，在同级目录放置含 `RevoWaveLaunch.kt` 的 RevoUI 源码，运行 `./gradlew -PrevoUiPath=../RevoUI :desktop:installDist :desktop:test`。可对打包任务使用同一参数。配置时检查 `RevoUI source build: wave launch API = true`。联调时通过组合构建替换依赖，移除参数即恢复发布版。
 
-- 如需复查 Linux 软件渲染的快照闪退，联调源码应包含 RevoUI 提交 `80a5909`。该版本在回放完成后释放临时画布。仅检查 `RevoWaveLaunch.kt` 是否存在无法区分早期版本。联调复测范围见[桌面逐页对照](../plans/DESKTOP-COMPARISON.md#revoui-联调版的波纹快照生命周期)。发布版 0.1.2 仍使用原有快照路径。
+- 如需复查 Linux 软件渲染的快照闪退，联调源码应包含 RevoUI 提交 `80a5909`。该版本在回放完成后释放临时画布。仅检查 `RevoWaveLaunch.kt` 是否存在无法区分早期版本。联调复测范围见[桌面逐页对照](../plans/DESKTOP-COMPARISON.md#revoui-联调版的波纹快照生命周期)。发布版 0.1.3 仍使用原有快照路径。
 - 复查中途关闭动画时的着色器释放，联调源码应包含 RevoUI 提交 `e336c4f`。该版本包含 `80a5909`，阻止已取消的波纹继续访问已释放的着色器。见[中断波纹时释放着色器](../plans/DESKTOP-COMPARISON.md#中断波纹时释放着色器)。此保护尚未进入默认依赖。
 - 发布版使用 `desktop/src/waveLegacy` 适配器。卡片居中展开，画廊或新建页等待快照时，加载光效继续呼吸并拦截点击。接手后组件单独计时，无法接续加载阶段的蓄力时钟。贴边与悬浮工具栏根据共享波前算法估算清屏时机，随后错峰滑入。快照和模糊处理耗时过长时，实际波前可能与估算有偏差。
 - 从画廊打开作品时，读取超过 18 秒会结束蓄力，保留慢读提示和输入保护。读取成功后直接进入画布，返回时仍可播放反向光效。新建画布不受这项超时限制。

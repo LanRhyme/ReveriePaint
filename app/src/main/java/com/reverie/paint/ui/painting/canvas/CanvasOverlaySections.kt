@@ -5,8 +5,6 @@
 package com.reverie.paint.ui.painting.canvas
 
 import com.reverie.paint.studio.drawMeasureSegment
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.runtime.State
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -664,7 +662,7 @@ internal fun DrawScope.drawSelectionAndLassoOverlay(
     liveShapeEnd: State<Offset?>,
     liveSelectionPath: State<Path?>,
     animFraction: Float,
-    selectionFlashProgress: Animatable<Float, AnimationVector1D>,
+    selectionFlashProgress: State<Float>?,
     currentScale: Float,
     rotationDeg: Float,
     center: Offset,
@@ -1014,7 +1012,7 @@ private fun DrawScope.drawSelectionOutlineAndLivePath(
     isSelecting: Boolean,
     livePath: Path?,
     animFraction: Float,
-    selectionFlashProgress: Animatable<Float, AnimationVector1D>,
+    selectionFlashProgress: State<Float>?,
     currentScale: Float,
     visLeft: Float,
     visTop: Float,
@@ -1036,7 +1034,9 @@ private fun DrawScope.drawSelectionOutlineAndLivePath(
             if (isOutlineVisible) {
                 clipRect(visLeft, visTop, visRight, visBottom) {
                     with(CanvasDecorDraw) { drawSelectionAnts(outlinePath, currentScale, animFraction) }
-                    drawSelectionContourFlash(outlinePath, currentScale, selectionFlashProgress.value, Morandi.accent)
+                    drawSelectionContourFlash(
+                        outlinePath, currentScale, selectionFlashProgress?.value ?: 1f, Morandi.accent,
+                    )
                 }
             }
         }

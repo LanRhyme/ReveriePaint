@@ -29,7 +29,7 @@ internal fun CanvasSceneTransition(
     background: @Composable () -> Unit, content: @Composable () -> Unit,
 ) {
     var viewport by remember { mutableStateOf(IntSize.Zero) }
-    // In 0.1.2 cancellation closes the native pipeline while the old draw node can
+    // In 0.1.3 cancellation closes the native pipeline while the old draw node can
     // still see its overlay. Retire the node with the effect, keeping both scenes alive.
     val home = remember { movableContentOf<@Composable () -> Unit> { it() } }
     val canvas = remember { movableContentOf<@Composable () -> Unit> { it() } }
@@ -53,7 +53,7 @@ internal fun CanvasSceneTransition(
     }
 }
 
-// RevoUI 0.1.2 mounts the incoming scene after capturing the outgoing one, but only its
+// RevoUI 0.1.3 mounts the incoming scene after capturing the outgoing one, but only its
 // newer overload signals clearance. Use the shared wave geometry for the rails until then.
 // An initial canvas or a plain fade mounts before the first layout and has no wave to wait for.
 @Composable

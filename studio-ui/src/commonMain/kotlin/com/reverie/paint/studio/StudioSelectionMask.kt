@@ -34,8 +34,8 @@ internal fun rememberSelectionMask(state: StudioState, phase: State<Float>?): Se
 }
 
 @Composable
-internal fun rememberSelectionPhase(speed: UiAnimationSpeed): State<Float>? {
-    return if (speed == UiAnimationSpeed.OFF) null else {
+fun rememberSelectionPhase(speed: UiAnimationSpeed, visible: Boolean = true): State<Float>? {
+    return if (!visible || speed == UiAnimationSpeed.OFF) null else {
         rememberInfiniteTransition(label = "selection").animateFloat(
             0f, 1f,
             infiniteRepeatable(

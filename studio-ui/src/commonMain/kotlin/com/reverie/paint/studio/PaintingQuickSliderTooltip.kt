@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
-import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -17,15 +17,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import top.reverienook.revo.ui.*
+
+/** 纵向气泡从贴近工具栏的一边展开，水平读数从靠近滑块的下沿展开。 */
+internal fun sliderPopupOrigin(alignment: Alignment, direction: LayoutDirection): TransformOrigin {
+    if (alignment == Alignment.TopCenter) return TransformOrigin(.5f, 1f)
+    val right = (alignment == Alignment.CenterEnd) == (direction == LayoutDirection.Ltr)
+    return TransformOrigin(if (right) 1f else 0f, .5f)
+}
 
 /** 滑块拖拽时的悬浮数值与笔刷尺寸预览气泡（支持进入/退出动效及动效速度开关）。 */
 @Composable
@@ -39,8 +49,16 @@ fun PaintingQuickSliderTooltip(
 ) {
     val colors = RevoTheme.colors
     val density = LocalDensity.current
-    val visibleState = remember { MutableTransitionState(false) }
-    LaunchedEffect(visible) {
+    val motion = RevoTheme.motion
+    val instant = motion == RevoMotion.Off
+    val alignment = when {
+        isHorizontal -> Alignment.TopCenter
+        leftHand -> Alignment.CenterEnd
+        else -> Alignment.CenterStart
+    }
+    val origin = sliderPopupOrigin(alignment, LocalLayoutDirection.current)
+    val visibleState = remember(instant) { MutableTransitionState(instant && visible) }
+    LaunchedEffect(visible, visibleState) {
         visibleState.targetState = visible
     }
     if (!visibleState.currentState && !visibleState.targetState) {
@@ -48,11 +66,7 @@ fun PaintingQuickSliderTooltip(
     }
 
     Popup(
-        alignment = when {
-            isHorizontal -> Alignment.TopCenter
-            leftHand -> Alignment.CenterEnd
-            else -> Alignment.CenterStart
-        },
+        alignment = alignment,
         offset = with(density) {
             when {
                 isHorizontal -> IntOffset(0, -54.dp.roundToPx())
@@ -68,17 +82,8 @@ fun PaintingQuickSliderTooltip(
     ) {
         AnimatedVisibility(
             visibleState = visibleState,
-            enter = if (RevoTheme.motion == RevoMotion.Off) {
-                EnterTransition.None
-            } else {
-                fadeIn(RevoTheme.motion.exitTween(110)) + scaleIn(RevoTheme.motion.popupSpring(), initialScale = 0.88f)
-            },
-            exit = if (RevoTheme.motion == RevoMotion.Off) {
-                ExitTransition.None
-            } else {
-                fadeOut(RevoTheme.motion.popupExitSpec()) +
-                    scaleOut(RevoTheme.motion.popupExitSpec(), targetScale = 0.88f)
-            },
+            enter = motion.popupEnterTransition(origin),
+            exit = motion.popupExitTransition(origin),
         ) {
             val tooltipShape = RevoSmoothCornerShape(RevoTheme.corners.sm)
             Column(

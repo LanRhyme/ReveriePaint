@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -27,8 +28,41 @@ import com.reverie.paint.studio.home.StudioTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class PaintingChromeMotionSceneTest {
+    @Test fun reversingTheSliderRailSkipsTheInitialStaggerAndTurningMotionOffFinishesImmediately() {
+        val state = StudioState().apply { appearance.speed = UiAnimationSpeed.NORMAL }
+        var revealed by mutableStateOf(false)
+        lateinit var bars: PaintingChromeEntrance
+        Panel(100, 100) {
+            StudioTheme(state, painting = true) { bars = rememberPaintingChromeEntrance(revealed) }
+        }.use { panel ->
+            fun advance() = panel.hover(Offset.Zero)
+            revealed = true
+            advance()
+            assertEquals(0f, bars.sliderRail.value)
+            repeat(4) { advance() }
+            val entering = bars.sliderRail.value
+            assertTrue(entering > 0f && entering < 1f)
+            revealed = false
+            repeat(2) { advance() }
+            val leaving = bars.sliderRail.value
+            assertTrue(leaving > 0f && leaving < entering)
+            revealed = true
+            // The spring carries its outgoing velocity across the reversal. Within two 48 ms
+            // batches it must be heading back in. A second 85 ms stagger would still be idle.
+            repeat(2) { advance() }
+            assertTrue(bars.sliderRail.value > leaving)
+            state.appearance.speed = UiAnimationSpeed.OFF
+            advance()
+            assertEquals(1f, bars.sliderRail.value)
+            revealed = false
+            advance()
+            assertEquals(0f, bars.sliderRail.value)
+        }
+    }
+
     @Test fun waveLeavesTheCanvasClickableUntilRevealAndClosingTheGateRemovesTheRails() {
         for (mode in listOf(WorkspaceMode.ATTACHED, WorkspaceMode.FLOATING)) {
             val config = FloatingUiConfig(enabled = true, topBarPosition = PanelPosition(PanelEdge.BOTTOM))

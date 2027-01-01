@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
-import androidx.compose.animation.*
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,6 +26,7 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -74,7 +75,12 @@ fun PaintingSliderFineTunePopup(
     }
 
     val fineTuneLabel = stringResource(Res.string.slider_fine_tune)
-    val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
+    val motion = RevoTheme.motion
+    val alignment = if (isLeftHand) Alignment.CenterEnd else Alignment.CenterStart
+    val origin = sliderPopupOrigin(alignment, LocalLayoutDirection.current)
+    val visibleState = remember {
+        MutableTransitionState(motion == RevoMotion.Off).apply { targetState = true }
+    }
     LaunchedEffect(visibleState.currentState, visibleState.targetState) {
         if (!visibleState.currentState && !visibleState.targetState) {
             onDismiss()
@@ -85,27 +91,15 @@ fun PaintingSliderFineTunePopup(
     val addInteraction = remember { MutableInteractionSource() }
 
     Popup(
-        alignment = if (isLeftHand) Alignment.CenterEnd else Alignment.CenterStart,
+        alignment = alignment,
         offset = IntOffset(popupOffsetPx, 0),
         onDismissRequest = { visibleState.targetState = false },
         properties = PopupProperties(focusable = true),
     ) {
         AnimatedVisibility(
             visibleState = visibleState,
-            enter = if (RevoTheme.motion == RevoMotion.Off) {
-                EnterTransition.None
-            } else {
-                fadeIn(RevoTheme.motion.enterSpring()) +
-                    slideInHorizontally(RevoTheme.motion.enterSpring()) { if (isLeftHand) it / 2 else -it / 2 } +
-                    scaleIn(initialScale = 0.92f, animationSpec = RevoTheme.motion.enterSpring())
-            },
-            exit = if (RevoTheme.motion == RevoMotion.Off) {
-                ExitTransition.None
-            } else {
-                fadeOut(RevoTheme.motion.popupExitSpec()) +
-                    slideOutHorizontally(RevoTheme.motion.popupExitSpec()) { if (isLeftHand) it / 2 else -it / 2 } +
-                    scaleOut(targetScale = 0.92f, animationSpec = RevoTheme.motion.popupExitSpec())
-            },
+            enter = motion.popupEnterTransition(origin),
+            exit = motion.popupExitTransition(origin),
         ) {
             val focus = remember { FocusRequester() }
             LaunchedEffect(focus) { focus.requestFocus() }

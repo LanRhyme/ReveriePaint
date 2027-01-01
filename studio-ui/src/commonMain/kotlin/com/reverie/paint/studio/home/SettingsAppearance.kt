@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.HomeShaderPreset
 import com.reverie.paint.model.ThemeStyle
 import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.studio.revoMotion
 import com.reverie.paint.studio.CanvasGestureOptions
 import com.reverie.paint.studio.SelectionStripe
 import com.reverie.paint.studio.StudioState
@@ -44,11 +45,7 @@ fun sharedRevoStyle(
         "HIGH" -> RevoContrast.High
         else -> RevoContrast.Standard
     },
-    motion = when (speed) {
-        UiAnimationSpeed.NORMAL -> RevoMotion.Smooth
-        UiAnimationSpeed.FAST -> RevoMotion.Fast
-        UiAnimationSpeed.OFF -> RevoMotion.Off
-    },
+    motion = speed.revoMotion,
     blurEnabled = blurEnabled,
 )
 

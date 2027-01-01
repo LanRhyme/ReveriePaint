@@ -76,7 +76,7 @@ x64 桌面应用使用 Kotlin Multiplatform、Compose Multiplatform 和 RevoUI�
 
 ### 使用 RevoUI 构建
 
-应用默认从 Maven Central 引入 [RevoUI](https://github.com/ReverieNook/RevoUI) 0.1.2，版本固定在 `app/build.gradle.kts` 和 `studio-ui/build.gradle.kts`，无需另行克隆组件库。两种构建方式共用同一套数字键盘、连续圆角和工具栏提示。
+应用默认从 Maven Central 引入 [RevoUI](https://github.com/ReverieNook/RevoUI) 0.1.3，版本固定在 `app/build.gradle.kts` 和 `studio-ui/build.gradle.kts`，无需另行克隆组件库。两种构建方式共用同一套数字键盘、连续圆角和工具栏提示。
 
 ```bash
 ./gradlew :app:assembleDebug                            # Maven Central 发布版
@@ -84,6 +84,14 @@ x64 桌面应用使用 Kotlin Multiplatform、Compose Multiplatform 和 RevoUI�
 ```
 
 `revoUiPath` 指向 RevoUI 仓库根目录，支持绝对路径和相对本仓库根目录的路径，移除该参数即可切回发布版
+
+桌面端的画布光效默认使用 RevoUI 0.1.3 的 `RevoWaveReveal`，从画廊卡片中心展开。
+若本地 RevoUI 另有 `RevoWaveLaunch`，则可从松手位置继续加载时的蓄力动画，并在波纹扫过时显示绘画控件。
+联调时检查配置日志中的 `RevoUI source build: wave launch API = true`。
+
+```sh
+./gradlew -PrevoUiPath=../RevoUI :desktop:installDist :desktop:test
+```
 
 ---
 

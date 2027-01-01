@@ -156,11 +156,12 @@ class DesktopCanvasWaveTest {
                 assertEquals(Color.Blue, frame())
                 painting = true
                 assertEquals(Color.Blue, frame())
-                repeat(4) { frame() }
-                val middle = frame()
-                assertTrue(middle.blue > 0f && middle.red > 0f, "$entrance: $middle")
-                repeat(7) { frame() }
-                assertEquals(Color.Red, frame())
+                // The first animation tick can land on either side of a recomposition.
+                // Inspect the whole fade. frame() checks that no canvas edge moves on any tick.
+                val frames = List(if (state.appearance.speed == UiAnimationSpeed.FAST) 9 else 15) { frame() }
+                assertTrue(frames.any { it.blue > 0f && it.red > 0f }, "$entrance: $frames")
+                assertTrue(frames.zipWithNext().all { (a, b) -> a.red <= b.red }, "$entrance: $frames")
+                assertEquals(Color.Red, frames.last())
                 repeat(12) { frame() }
                 assertEquals(1, mounted)
             } finally {
@@ -199,7 +200,7 @@ class DesktopCanvasWaveTest {
                 }
             }
             var time = 0L
-            fun frame(x: Int = 78): Color {
+            fun frame(x: Int = 79): Color {
                 Snapshot.sendApplyNotifications()
                 time += 16_000_000L
                 return scene.render(time).use { it.toComposeImageBitmap().toPixelMap()[x, 120] }
@@ -208,12 +209,14 @@ class DesktopCanvasWaveTest {
                 assertEquals(Color.Red, frame())
                 painting = false
                 assertEquals(Color.Red, frame())
-                repeat(3) { frame() }
-                // The green half-width panel starts at x=80 at rest and extends past x=78 during scale-in.
-                val edge = frame()
-                assertTrue(edge.red > 0f && edge.green > edge.blue && edge.alpha == 1f, "$speed: $edge")
+                // The green half-width panel starts at x=80 at rest. At 1.025x it covers x=79.
+                val frames = List(10) { frame() to mounted }
+                val edge = assertNotNull(
+                    frames.firstOrNull { (color, alive) -> alive && color.red > 0f && color.green > color.blue },
+                    "$speed: $frames",
+                ).first
+                assertEquals(1f, edge.alpha)
                 assertTrue(edge.blue < .08f, "Window background should stay dark: $edge")
-                assertTrue(mounted)
                 assertEquals(1, backgrounds)
                 repeat(34) { frame() }
                 assertEquals(Color.Blue, frame())

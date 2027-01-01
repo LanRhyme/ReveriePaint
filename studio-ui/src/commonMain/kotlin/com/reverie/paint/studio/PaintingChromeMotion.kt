@@ -55,24 +55,19 @@ private fun rememberChromeEntranceProgress(
     delayMs: Int,
 ): State<Float> {
     val anim = remember { Animatable(if (revealed && motion == RevoMotion.Off) 1f else 0f) }
-    LaunchedEffect(revealed, motion) {
-        if (!revealed) {
-            if (motion == RevoMotion.Off || anim.value == 0f) {
-                anim.snapTo(0f)
-            } else {
-                anim.animateTo(0f, motion.exitTween(140))
-            }
+    LaunchedEffect(revealed, motion, delayMs) {
+        val target = if (revealed) 1f else 0f
+        if (motion == RevoMotion.Off || anim.value == target) {
+            anim.snapTo(target)
             return@LaunchedEffect
         }
-        if (motion == RevoMotion.Off) {
-            anim.snapTo(1f)
-        } else {
+        // Stagger only the initial entrance. A reversal starts at the current position.
+        if (revealed && anim.value == 0f) {
             val stagger = if (motion == RevoMotion.Fast) delayMs / 2 else delayMs
-            // Keep the hold and the spring on the same frame clock. A wall-clock delay can
-            // resume on a worker while an offscreen Compose scene is dispatching its next frame.
+            // The hold and the spring must follow the same frame clock, including offscreen scenes.
             if (stagger > 0) anim.animateTo(anim.value, snap(delayMillis = stagger))
-            anim.animateTo(1f, motion.enterSpring())
         }
+        anim.animateTo(target, motion.spatial(if (revealed) 285 else 205))
     }
     return anim.asState()
 }

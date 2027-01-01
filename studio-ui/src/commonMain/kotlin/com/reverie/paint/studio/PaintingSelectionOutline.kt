@@ -6,8 +6,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -20,7 +18,7 @@ object SelectionContour {
     const val PERIOD_DP = 10
     const val WIDTH_DP = 1.35f
     const val CYCLE_MS = 1200
-    const val FLASH_MS = 360
+    const val FLASH_MS = 315
 
     fun pixel(x: Int, y: Int): Int =
         if ((x + 2 * y) % TILE < TILE / 2) 0xd9000000.toInt() else 0xffffffff.toInt()
@@ -41,16 +39,17 @@ fun DrawScope.drawSelectionContourFlash(path: Path, scale: Float, progress: Floa
     )
 }
 
+/** Key the pulse to a committed path or area. Changing the speed must not flash an old selection. */
 @Composable
-internal fun rememberSelectionFlash(area: CanvasArea?, speed: UiAnimationSpeed): State<Float>? {
-    if (area == null || speed == UiAnimationSpeed.OFF) return null
-    // A live drag changes the preview every event. Only a new committed outline triggers the flash.
-    val progress = remember(area) { Animatable(0f) }
+fun rememberSelectionFlash(outline: Any?, speed: UiAnimationSpeed): State<Float>? {
+    if (outline == null) return null
+    val enabled = speed != UiAnimationSpeed.OFF
+    val progress = remember(outline) { Animatable(if (enabled) 0f else 1f) }
     LaunchedEffect(progress, speed) {
-        val duration = if (speed == UiAnimationSpeed.FAST) SelectionContour.FLASH_MS / 2 else SelectionContour.FLASH_MS
-        progress.animateTo(1f, tween(duration, easing = FastOutSlowInEasing))
+        if (!enabled) progress.snapTo(1f)
+        else if (progress.value < 1f) progress.animateTo(1f, speed.revoMotion.effects(SelectionContour.FLASH_MS))
     }
-    return progress.asState()
+    return if (enabled) progress.asState() else null
 }
 
 /** Move a small repeating texture instead of subdividing a high zoom path into thousands of dashes. */

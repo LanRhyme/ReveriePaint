@@ -2,7 +2,6 @@
 package com.reverie.paint.studio
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
@@ -16,6 +15,8 @@ import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoTheme
 import kotlin.concurrent.Volatile
 
 @Composable
@@ -47,14 +48,16 @@ fun rememberPaintingLayerFlash(
     clear: () -> Unit,
 ): PaintingLayerFlash {
     val pulse = remember { Animatable(0f) }
-    LaunchedEffect(trigger) {
-        if (!active()) {
+    val motion = RevoTheme.motion
+    LaunchedEffect(trigger, motion == RevoMotion.Off) {
+        if (!active() || motion == RevoMotion.Off) {
             pulse.snapTo(0f)
+            if (motion == RevoMotion.Off && active()) clear()
             return@LaunchedEffect
         }
         pulse.snapTo(.9f)
         delay(80)
-        pulse.animateTo(0f, tween(durationMillis = 120))
+        pulse.animateTo(0f, motion.effects(120))
         clear()
     }
     return remember(accent) { PaintingLayerFlash(pulse.asState(), ColorFilter.tint(accent, BlendMode.SrcIn)) }

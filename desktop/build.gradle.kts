@@ -9,7 +9,7 @@ plugins {
     application
 }
 
-// The published 0.1.2 API can reveal a scene but cannot resume an in-progress gathering.
+// The published 0.1.3 API can reveal a scene but cannot resume an in-progress gathering.
 // Compile against the extended API only when the explicitly included source build provides it.
 val waveSources = providers.gradleProperty("revoUiPath").orNull?.let { path ->
     rootProject.file(path).resolve("revo-ui/src/commonMain/kotlin/top/reverienook/revo/ui")
