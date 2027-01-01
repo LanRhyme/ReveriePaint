@@ -657,7 +657,7 @@ private val CurvePreset.titleRes get() = when (this) {
     CurvePreset.STEPS -> Res.string.brush_curve_preset_steps
 }
 
-private val BrushSensor.titleRes get() = when (this) {
+internal val BrushSensor.titleRes get() = when (this) {
     BrushSensor.PRESSURE -> Res.string.brush_sensor_pressure
     BrushSensor.SPEED -> Res.string.brush_sensor_speed
     BrushSensor.DRAWING_ANGLE -> Res.string.brush_sensor_drawingangle

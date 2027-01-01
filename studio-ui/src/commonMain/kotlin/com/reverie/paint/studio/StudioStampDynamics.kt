@@ -73,6 +73,7 @@ internal fun StampDynamics(state: StudioState, stamp: StudioStamp) {
     )
     if (input.pressureEnabled) StampPressureSettings(state, stamp, preset)
     StampTiltSettings(state, stamp, preset)
+    StampMotionSettings(state, stamp, preset)
     StudioGroupCard(stringResource(Res.string.stamps_dab_variation)) {
         StudioSwitchItem(stringResource(Res.string.brush_studio_geo_auto_rotate), variation.followDirection) { value ->
             vary { it.copy(followDirection = value) }
@@ -99,6 +100,14 @@ internal fun StampDynamics(state: StudioState, stamp: StudioStamp) {
     }
 }
 
+internal val StampAxisChannel.label get() = when (this) {
+    StampAxisChannel.Size -> Res.string.brush_param_size
+    StampAxisChannel.Opacity -> Res.string.brush_param_opacity
+    StampAxisChannel.Flow -> Res.string.brush_param_flow
+    StampAxisChannel.Ratio -> Res.string.stamps_roundness
+    StampAxisChannel.Rotation -> Res.string.brush_param_rotation
+}
+
 @Composable
 private fun StampTiltSettings(state: StudioState, stamp: StudioStamp, preset: StampPreset) {
     var expanded by remember(stamp.id) { mutableStateOf(preset.tilt.values.any { it.enabled }) }
@@ -113,19 +122,12 @@ private fun StampTiltSettings(state: StudioState, stamp: StudioStamp, preset: St
         if (!expanded) return@StudioGroupCard
         Text(stringResource(Res.string.stamps_pen_tilt_hint), color = RevoTheme.colors.subText, fontSize = 12.sp)
         for (channel in StampAxisChannel.entries) {
-            val label = when (channel) {
-                StampAxisChannel.Size -> Res.string.brush_param_size
-                StampAxisChannel.Opacity -> Res.string.brush_param_opacity
-                StampAxisChannel.Flow -> Res.string.brush_param_flow
-                StampAxisChannel.Ratio -> Res.string.stamps_roundness
-                StampAxisChannel.Rotation -> Res.string.brush_param_rotation
-            }
             PaintingDynamicCurveEditor(
                 config = preset.tiltOption(channel),
                 onConfigChange = { option ->
                     state.stamps.editPreset(stamp.id) { it.withTiltCurve(channel, option) }
                 },
-                title = stringResource(label),
+                title = stringResource(channel.label),
                 sensors = channel.tiltSensors,
                 showStrength = channel == StampAxisChannel.Rotation,
             )

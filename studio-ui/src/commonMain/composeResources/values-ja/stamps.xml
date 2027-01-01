@@ -19,6 +19,14 @@
     <string name="stamps_roundness">真円率</string>
     <string name="stamps_pen_tilt">ペンの傾き</string>
     <string name="stamps_pen_tilt_hint">傾き検知に対応したペンで使えます。筆圧をオフにしても傾きのカーブは有効です。</string>
+    <string name="stamps_motion">ストロークの変化</string>
+    <string name="stamps_motion_open">編集</string>
+    <string name="stamps_motion_hint">速度、距離、時間に応じた変化や、ストロークごとのランダムな変化を設定できます</string>
+    <string name="stamps_motion_source">入力</string>
+    <string name="stamps_motion_dabs">描点の数</string>
+    <string name="stamps_motion_distance">移動距離</string>
+    <string name="stamps_motion_duration">継続時間</string>
+    <string name="stamps_motion_repeat">カーブを繰り返す</string>
     <string name="stamps_dab_variation">向きとジッター</string>
     <string name="stamps_roundness_jitter">真円率のジッター</string>
     <string name="stamps_opacity_jitter">不透明度のジッター</string>

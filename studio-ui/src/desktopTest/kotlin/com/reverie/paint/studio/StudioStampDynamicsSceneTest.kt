@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.CurvePreset
+import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
@@ -126,6 +127,81 @@ class StudioStampDynamicsSceneTest {
             state.tool = StudioTool.Eraser
             panel.settleBrushTab()
             assertFalse(panel.hasLabel(Res.string.brush_studio_tab_color))
+        }
+    }
+
+    private fun Panel.inputSource(sensor: BrushSensor) {
+        click(Res.string.stamps_motion_source)
+        settleDialog()
+        click(sensor.titleRes)
+        settleDialog()
+    }
+
+    @Test fun timeAndSpeedShareTheSameTargetAndSwitchingPreservesPeriodAndRepeat() {
+        val original = stamp.copy(preset = preset.copy(input = preset.input.copy(pressureEnabled = false)))
+        state.stamps.restore(listOf(original), original.id)
+        val axis = StampAxisChannel.Size
+        fun active() = assertNotNull(state.stamps.current?.preset)
+        open(860).use { panel ->
+            panel.click(Res.string.brush_studio_tab_dynamics)
+            panel.settleBrushTab()
+            panel.click(Res.string.stamps_motion_open)
+            panel.settleBrushTab()
+            panel.inputSource(BrushSensor.TIME)
+            assertEquals(original, state.stamps.current)
+            panel.click(Res.string.brush_param_size)
+            panel.settleBrushTab()
+            panel.input("30 ms", "720")
+            panel.click(Res.string.stamps_motion_repeat)
+            panel.settleBrushTab()
+            val time = active().motion.single()
+            assertEquals(BrushSensor.TIME.id, time.option.sensorId)
+            assertEquals(720, time.span)
+            assertTrue(time.periodic)
+            panel.inputSource(BrushSensor.SPEED)
+            assertFalse(panel.hasLabel(Res.string.stamps_motion_duration))
+            panel.click(Res.string.brush_param_size)
+            panel.settleBrushTab()
+            assertTrue(active().motionCurve(axis, BrushSensor.SPEED).option.enabled)
+            assertEquals(time, active().motionCurve(axis, BrushSensor.TIME))
+            panel.inputSource(BrushSensor.TIME)
+            panel.text("720 ms")
+            panel.click(Res.string.brush_param_size)
+            panel.settleBrushTab()
+            assertFalse(active().motionCurve(axis, BrushSensor.TIME).option.enabled)
+            assertFalse(panel.hasLabel(Res.string.stamps_motion_repeat))
+            panel.click(Res.string.brush_param_size)
+            panel.settleBrushTab()
+            assertEquals(time, active().motionCurve(axis, BrushSensor.TIME))
+            assertFalse(active().input.pressureEnabled)
+            panel.click(Res.string.brush_studio_revert_changes)
+            panel.settleDialog()
+            panel.click(Res.string.common_confirm)
+            panel.settleBrushTab()
+            assertEquals(original, state.stamps.current)
+        }
+    }
+
+    @Test fun importedDistanceOpensOnNarrowPanelsAndRetainsLargeValuesWhenEditingOtherInputs() {
+        val axis = StampAxisChannel.Size
+        val option = DynamicOptionConfig(axis.name, true, BrushSensor.DISTANCE.id)
+        val curve = StampMotionCurve(axis, option, 2400, true)
+        val off = preset.copy(input = preset.input.copy(pressureEnabled = false)).withMotionCurve(curve)
+        val original = stamp.copy(preset = off)
+        state.stamps.restore(listOf(original), original.id)
+        open(470).use { panel ->
+            panel.click(Res.string.brush_studio_tab_dynamics)
+            panel.settleBrushTab()
+            assertTrue(panel.hasLabel(Res.string.stamps_motion_distance))
+            panel.input("2400 px", "9100")
+            panel.inputSource(BrushSensor.FADE)
+            panel.click(Res.string.brush_param_size)
+            panel.settleBrushTab()
+            panel.input("1000", "57")
+            val edited = assertNotNull(state.stamps.current?.preset)
+            assertEquals(curve.copy(span = 9100), edited.motionCurve(axis, BrushSensor.DISTANCE))
+            assertEquals(57, edited.motionCurve(axis, BrushSensor.FADE).span)
+            assertFalse(edited.needsClock)
         }
     }
 

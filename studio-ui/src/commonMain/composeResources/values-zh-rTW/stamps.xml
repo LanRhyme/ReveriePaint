@@ -19,6 +19,14 @@
     <string name="stamps_roundness">圓度</string>
     <string name="stamps_pen_tilt">筆桿傾斜</string>
     <string name="stamps_pen_tilt_hint">需要支援傾斜感應的數位筆。關閉筆壓後，傾斜曲線仍然有效。</string>
+    <string name="stamps_motion">運筆動態</string>
+    <string name="stamps_motion_open">編輯</string>
+    <string name="stamps_motion_hint">讓筆刷隨速度、距離或時間變化，也可以為每一筆隨機取值</string>
+    <string name="stamps_motion_source">輸入來源</string>
+    <string name="stamps_motion_dabs">印點數</string>
+    <string name="stamps_motion_distance">行程距離</string>
+    <string name="stamps_motion_duration">持續時間</string>
+    <string name="stamps_motion_repeat">循環曲線</string>
     <string name="stamps_dab_variation">方向與抖動</string>
     <string name="stamps_roundness_jitter">圓度抖動</string>
     <string name="stamps_opacity_jitter">不透明度抖動</string>
