@@ -2,6 +2,30 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.17.3] - 2027-01-02
+
+### Features
+- **Free transform** — Drag the reference point, enter exact values or use Ctrl, Alt and Shift while dragging to scale from the center, rotate in 15° steps, skew or distort a corner
+- **Toolbar icons** — Preview a ZIP icon pack and apply matching icons in one go while keeping the rest of your toolbar intact
+
+### Bug Fixes
+- **Canvas gestures** — A two-finger tap to undo now leaves the canvas position, zoom and rotation unchanged
+- **Pen cursor** — Touching the screen clears the hover ring, which returns at the pen’s current position when you hover again
+- **Wacom Pro Pen 3** — Fixed a single press of the third side button triggering two shortcuts on some tablets
+- **Lenovo stylus** — Fixed a disconnected pen still appearing as connected (by @USS-LongIsland in #385)
+- **Stamp Visible** — The new layer appears above all layers and groups even when a nested layer or group is selected
+- **Brush thumbnails** — Restored missing previews for seven built-in MyPaint brushes in the library, brush settings and Quick Brushes
+- **Color swatches** — Swapping foreground and background colors now keeps both swatches aligned
+- **Home screen** — The page stays in place when the news carousel changes slides
+
+### Improvements
+- **Gallery and canvas setup** — Album covers and canvas presets now move into place as you open them and return to their original positions when you go back
+- **Brush library** — Keep your place when switching layouts, return to your search after editing a brush and see nearby brushes move aside as you reorder them
+- **Quick Brushes** — The selected brush follows the handle as the bar folds and unfolds, and browsing another part of the list no longer resets your place
+- **Brush Studio** — The tip takes the shortest path across 0°, pressure previews respond more smoothly and the test pad keeps your strokes in place as it expands
+- **Studio workspace** — Layout previews, tab reordering and docking hints now follow your actions more closely
+- **Motion settings** — Panels, layers and timeline controls follow your animation speed, including the option to turn motion off
+
 ## [v1.17.2] - 2026-12-29
 
 **v1.17.2 Hotfix** — This update fixes a crash on scrollable screens
