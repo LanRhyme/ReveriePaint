@@ -248,10 +248,20 @@ internal fun publishKra(
     target: FileVersion, maxBytes: Long = MAX_FILE_SIZE, write: (ZipOutputStream) -> Unit,
 ): FileVersion = publishCheckedZip(target, minOf(maxBytes, MAX_FILE_SIZE), archiveCodec::openKra, write)
 
+/** Never replace an existing REVP, even if two different save dialogs chose the same new filename. */
+internal fun publishInfiniteCopy(target: FileVersion, write: (ZipOutputStream) -> Unit): FileVersion {
+    if (target.exists) fail(FileError.SAVE_COPY)
+    target.checkCurrent()
+    return publishCheckedZip(
+        target, archiveCodec.limits.projectArchiveBytes(), archiveCodec::openRevp, write, replaceExisting = false,
+    )
+}
+
 /** Check the complete file, including the final directory, before replacing any prior checkpoint. */
 private fun publishCheckedZip(
     target: FileVersion, limit: Long, open: (File) -> ZipFile, write: (ZipOutputStream) -> Unit,
-): FileVersion = publishTemporary(target, replaceExisting = true) { temp ->
+    replaceExisting: Boolean = true,
+): FileVersion = publishTemporary(target, replaceExisting) { temp ->
     Files.newOutputStream(temp).buffered().use { stream -> ZipOutputStream(stream).use(write) }
     val file = temp.toFile()
     checkedSize(file, limit)

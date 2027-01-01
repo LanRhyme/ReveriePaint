@@ -30,6 +30,7 @@ import com.reverie.paint.desktop.files.RevpPatternTransform
 import com.reverie.paint.desktop.files.checkAnimationAssets
 import com.reverie.paint.desktop.files.checkAnimationDuplicate
 import com.reverie.paint.desktop.files.checkAnimationPattern
+import com.reverie.paint.desktop.files.exportInfiniteCopy
 import com.reverie.paint.desktop.files.exportProjectTimeline
 import com.reverie.paint.desktop.files.exportStoryboardPdf
 import com.reverie.paint.desktop.files.readStoryboard
@@ -1453,7 +1454,11 @@ internal class DesktopSession(
                 return@captureDocument
             }
             if (export) {
-                DocumentFiles.export(file, stats.dpi, activeCredit, destination)
+                if (file.extension.equals("revp", true)) {
+                    exportInfiniteCopy(file, projectMetadata(view).copy(author = activeCredit), destination)
+                } else {
+                    DocumentFiles.export(file, stats.dpi, activeCredit, destination)
+                }
                 creationStats?.recordExport()
                 publish {
                     state.busy = false

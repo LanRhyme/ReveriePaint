@@ -83,19 +83,20 @@ class StudioGearSceneTest {
 
     @Test fun exportChoicesReflectCurrentLayerSupport() {
         val flat = listOf("png", "jpg", "webp", "tiff")
-        val all = listOf("png", "jpg", "webp", "psd", "kra", "tiff")
+        val all = listOf("png", "jpg", "webp", "psd", "kra", "tiff", "revp")
         val withKra = all - "psd"
+        val withInfinite = flat + "revp"
         assertEquals(all, doc.gearExportFormats().map { it.extension })
         val global = PaintingSavedSelection("saved", "Edge", null)
         val local = global.copy(id = "mask", hostId = layer.id)
-        assertEquals(flat, doc.gearExportFormats(listOf(global)).map { it.extension })
-        assertEquals(withKra, doc.gearExportFormats(listOf(local)).map { it.extension })
+        assertEquals(withInfinite, doc.gearExportFormats(listOf(global)).map { it.extension })
+        assertEquals(withKra - "revp", doc.gearExportFormats(listOf(local)).map { it.extension })
         assertEquals(flat, doc.gearExportFormats(listOf(local, global)).map { it.extension })
         val group = layer.copy(id = 5L, node = LayerNode(LayerKind.Group))
         val grouped = doc.copy(layers = listOf(layer.copy(node = LayerNode(depth = 1)), group))
         assertEquals(all, grouped.gearExportFormats().map { it.extension })
         val onFolder = local.copy(id = "folder", hostId = group.id)
-        assertEquals(withKra, grouped.gearExportFormats(listOf(local, onFolder)).map { it.extension })
+        assertEquals(withKra - "revp", grouped.gearExportFormats(listOf(local, onFolder)).map { it.extension })
         val clone = group.copy(node = LayerNode(LayerKind.Clone, argument = 0))
         val cloned = doc.copy(layers = listOf(layer, clone))
         assertEquals(flat, cloned.gearExportFormats(listOf(onFolder)).map { it.extension })
@@ -111,9 +112,9 @@ class StudioGearSceneTest {
             val mask = group.node.copy(maskEnabled = enabled)
             assertEquals(all, formats(group.copy(node = mask)))
             assertEquals(all - "kra", formats(group.copy(node = mask.copy(maskDefaultBlack = true))))
-            assertEquals(flat, formats(group.copy(node = mask.copy(maskOpacity = 180))))
-            assertEquals(flat, formats(group.copy(node = mask.copy(passThrough = true))))
-            assertEquals(flat, formats(group.copy(node = mask.copy(alpha = LayerAlpha.Clip))))
+            assertEquals(withInfinite, formats(group.copy(node = mask.copy(maskOpacity = 180))))
+            assertEquals(withInfinite, formats(group.copy(node = mask.copy(passThrough = true))))
+            assertEquals(withInfinite, formats(group.copy(node = mask.copy(alpha = LayerAlpha.Clip))))
         }
         assertEquals(flat, doc.copy(layers = listOf(group)).gearExportFormats().map { it.extension })
         for (extra in listOf(
@@ -123,7 +124,8 @@ class StudioGearSceneTest {
             layer.copy(node = LayerNode(maskEnabled = true, maskName = "Edge")),
         )) {
             val document = doc.copy(layers = listOf(layer, extra.copy(id = 5L)))
-            assertEquals(withKra, document.gearExportFormats().map { it.extension })
+            val formats = if (extra.node.kind == LayerKind.Clone) withKra - "revp" else withKra
+            assertEquals(formats, document.gearExportFormats().map { it.extension })
         }
         for (enabled in listOf(false, true)) {
             val masked = layer.copy(node = LayerNode(maskEnabled = enabled), colorLabel = 3)
@@ -138,7 +140,8 @@ class StudioGearSceneTest {
             layer.copy(node = LayerNode(alpha = LayerAlpha.Clip)),
         )) {
             val unsupported = doc.copy(layers = listOf(layer, extra.copy(id = 5L)))
-            assertEquals(flat, unsupported.gearExportFormats().map { it.extension })
+            val expected = if (extra.isReference) flat else withInfinite
+            assertEquals(expected, unsupported.gearExportFormats().map { it.extension })
         }
     }
 
@@ -391,13 +394,13 @@ class StudioGearSceneTest {
                 click(Res.string.settings_auto_save_history)
                 assertEquals(Command.Recovery, commands.single())
                 commands.clear()
-                for (format in listOf("JPEG", "WEBP", "KRA", "TIFF")) {
+                for (format in listOf("JPEG", "WEBP", "KRA", "TIFF", "REVP")) {
                     click(Res.string.layout_menu)
                     click(Res.string.panel_tab_export)
                     clickText(format)
                     clickText(runBlocking { getString(Res.string.export_to_file_format, format) })
                 }
-                assertEquals(listOf("jpg", "webp", "kra", "tiff"), exports)
+                assertEquals(listOf("jpg", "webp", "kra", "tiff", "revp"), exports)
                 click(Res.string.layout_menu)
                 click(Res.string.panel_tab_settings)
                 val pen = runBlocking { getString(Res.string.settings_pen_mode) }

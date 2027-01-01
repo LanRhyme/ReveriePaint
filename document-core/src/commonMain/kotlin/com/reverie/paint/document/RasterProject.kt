@@ -35,6 +35,9 @@ val LayerNode.revpCompatible: Boolean
         (panelJson == null || group) && (stroke == null || paint && !hasText) &&
         (if (hasMask) supportsTransparencyMask else !maskSelected)
 
+/** Android would silently detach a clone from its source. Never promise it as an editable infinite copy. */
+val LayerNode.canExportInfiniteRevp get() = revpCompatible && kind != LayerKind.Clone
+
 /**
  * Android numbers a group before its children. Desktop keeps it after its children.
  * Walk backwards so the next group always owns the following deeper rows, and assign

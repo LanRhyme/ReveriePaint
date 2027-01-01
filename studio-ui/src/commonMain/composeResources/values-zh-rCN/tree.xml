@@ -21,4 +21,9 @@
     <string name="tree_kra_unsupported">KRA 导出不支持当前图层或全局选区，请另存为 ORA 以继续编辑</string>
     <string name="tree_psd_unsupported">PSD 导出不支持当前图层，请保存工程以保留可编辑图层</string>
     <string name="tree_revp_limit">工程超出 REVP 容量上限，请另存为 OpenRaster (.ora) 以保留原始图案</string>
+    <string name="export_infinite_name">Android 无限画布</string>
+    <string name="export_infinite_desc">导出分层副本，在 Android 上继续画到画框之外。当前工程需要单独保存。</string>
+    <string name="export_infinite_tag">REVP v2</string>
+    <string name="export_infinite_new_file">请为无限画布副本选择新文件名</string>
+    <string name="export_infinite_unsupported">此工程暂时无法导出为无限画布，请使用普通保存保留原工程</string>
 </resources>

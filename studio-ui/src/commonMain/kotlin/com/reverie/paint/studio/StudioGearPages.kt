@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.document.canExportInfiniteRevp
 import com.reverie.paint.document.canWriteKra
 import com.reverie.paint.studio.home.SettingsSubPage
 import com.reverie.paint.studio.resources.*
@@ -50,6 +51,8 @@ internal enum class StudioExportFormat(
         Res.string.export_format_kra_tag, true),
     Tiff("TIFF", "tiff", Res.string.export_format_tiff_name, Res.string.export_format_tiff_desc,
         Res.string.export_format_tiff_tag),
+    Infinite("REVP", "revp", Res.string.export_infinite_name, Res.string.export_infinite_desc,
+        Res.string.export_infinite_tag, true),
 }
 
 fun StudioDocument.canExportPsd(hasSavedSelections: Boolean) =
@@ -60,6 +63,9 @@ fun StudioDocument.canExportPsd(hasSavedSelections: Boolean) =
 /** The gear and the system file picker must agree on which layered copies are safe. */
 fun StudioDocument.canExportLayered(extension: String, selections: List<PaintingSavedSelection>): Boolean = when (extension) {
     StudioExportFormat.Psd.extension -> canExportPsd(selections.isNotEmpty())
+    StudioExportFormat.Infinite.extension -> selections.none { it.hostId != null } &&
+        layers.any { !it.isBackground && (it.node.paint || it.node.fill || it.node.vector) } &&
+        layers.all { !it.isReference && it.node.canExportInfiniteRevp }
     StudioExportFormat.Kra.extension -> selections.all { item ->
         item.hostId != null && layers.any { it.id == item.hostId && it.node.canHostKraSelection && !it.isBackground }
     } && layers.any { it.node.paint } &&

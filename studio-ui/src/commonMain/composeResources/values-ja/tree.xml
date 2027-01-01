@@ -17,4 +17,9 @@
     <string name="tree_kra_unsupported">現在のレイヤーまたは全体の選択範囲は KRA に書き出せません。編集を続けるには ORA で別名保存してください。</string>
     <string name="tree_psd_unsupported">これらのレイヤーは PSD に書き出せません。編集できる状態を保つには、プロジェクトを保存してください。</string>
     <string name="tree_revp_limit">REVP の容量上限を超えています。元のパターンを保持するには、OpenRaster (.ora) 形式で別名保存してください。</string>
+    <string name="export_infinite_name">Android 用無限キャンバス</string>
+    <string name="export_infinite_desc">レイヤーを保ったコピーを書き出し、Android で枠の外にも描き続けられます。現在の作品は別途保存してください。</string>
+    <string name="export_infinite_tag">REVP v2</string>
+    <string name="export_infinite_new_file">無限キャンバスのコピーには新しいファイル名を指定してください</string>
+    <string name="export_infinite_unsupported">この作品は無限キャンバスとして書き出せません。通常の方法で元の作品を保存してください</string>
 </resources>

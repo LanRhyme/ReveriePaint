@@ -38,6 +38,7 @@ import com.reverie.paint.document.revpFramePath
 import com.reverie.paint.document.RasterTimeline
 import com.reverie.paint.document.selectionPath
 import com.reverie.paint.document.writeKra
+import com.reverie.paint.document.writeRevpTiles
 import com.reverie.paint.model.AuthorProfile
 import com.reverie.paint.model.CompLayer
 import com.reverie.paint.model.CompStyle
@@ -495,6 +496,40 @@ private fun DocumentInfo.rasterDocument(): RasterDocument {
     return RasterDocument(width, height, rows, active, Core.storedSelections())
 }
 
+/** The source stays a fixed canvas. A v2 exchange copy is never a Save or recovery destination. */
+internal fun exportInfiniteCopy(
+    file: File, metadata: RasterMetadata, destination: FileVersion?,
+) = fileIO(FileError.WRITE) {
+    if (!file.extension.equals("revp", true)) fail(FileError.EXTENSION)
+    if (Core.timeline() != null) fail(FileError.ANIMATION_REVP)
+    val info = Core.info()
+    val doc = info.rasterDocument()
+    checkCanvas(doc.width, doc.height, doc.planeCount)
+    publishInfiniteCopy(FileVersion.observe(file, destination)) { zip ->
+        val image = BufferedImage(doc.width, doc.height, BufferedImage.TYPE_INT_ARGB)
+        val argb = (image.raster.dataBuffer as DataBufferInt).data
+        archiveCodec.writeRevpTiles(
+            zip, doc, metadata, argb,
+            readLayer = { index, mask ->
+                transfer(Core.readLayer(index, argb, mask))
+                if (mask) needsRevpMaskDefault(argb, info.layers[index].node.maskDefaultBlack)
+            },
+            ink = { Core.readVectorInk(it) ?: fail(FileError.TRANSFER) },
+            selection = { Core.storedSelectionMask(it) ?: fail(FileError.TRANSFER) },
+            patternPng = { encodedPattern(it, info) },
+        )
+        transfer(Core.render(argb))
+        val preview = image.thumbnail(400)
+        zip.setLevel(Deflater.NO_COMPRESSION)
+        zip.png(RasterFormat.REVP.preview, preview)
+        zip.png(RasterFormat.REVP.thumbnail, preview)
+    }
+    Unit
+}
+
+private fun encodedPattern(index: Int, info: DocumentInfo): ByteArray =
+    ByteArrayOutputStream().apply { writePng(this, patternBitmap(index, info)) }.toByteArray()
+
 /** Export on the engine worker. No KRA is ever installed as an in-place save target. */
 internal fun exportKra(
     file: File, dpi: Int?, author: AuthorProfile?, destination: FileVersion?,
@@ -549,10 +584,7 @@ internal fun writeProject(
         argb.all { it == -1 }
     } else false
     try {
-        val pattern: (Int) -> ByteArray = { index ->
-            val bitmap = patternBitmap(index, info)
-            ByteArrayOutputStream().apply { writePng(this, bitmap) }.toByteArray()
-        }
+        val pattern: (Int) -> ByteArray = { encodedPattern(it, info) }
         if (timeline == null) {
             archiveCodec.writeManifest(zip, format, document, metadata, existingPaper, maskDefaults, pattern)
         } else {

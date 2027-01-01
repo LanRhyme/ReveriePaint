@@ -21,4 +21,9 @@
     <string name="tree_kra_unsupported">KRA export does not support these layers or global selections. Save as ORA to keep them editable.</string>
     <string name="tree_psd_unsupported">PSD export does not support these layers. Save the project to keep them editable.</string>
     <string name="tree_revp_limit">This project exceeds the REVP size limit. Save a copy as OpenRaster (.ora) to keep the original pattern.</string>
+    <string name="export_infinite_name">Android infinite canvas</string>
+    <string name="export_infinite_desc">Export a layered copy to keep drawing beyond the frame on Android. Save your current project separately.</string>
+    <string name="export_infinite_tag">REVP v2</string>
+    <string name="export_infinite_new_file">Choose a new filename for the infinite canvas copy.</string>
+    <string name="export_infinite_unsupported">This project can’t be exported as an infinite canvas. Save the original as a regular project.</string>
 </resources>

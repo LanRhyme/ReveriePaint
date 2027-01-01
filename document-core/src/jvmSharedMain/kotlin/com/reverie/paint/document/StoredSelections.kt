@@ -63,6 +63,7 @@ internal fun RasterProject.withoutTransformStashes(limits: RasterLimits): Raster
 
 internal fun JSONObject.putSelections(
     selections: List<RasterSelection>, revpRows: IntArray? = null, oraGroups: Map<Int, String> = emptyMap(),
+    paths: RevpPaths = RevpPaths.Png,
 ) {
     if (selections.isEmpty()) return
     put(STORED_SELECTIONS, JSONArray().apply {
@@ -70,7 +71,7 @@ internal fun JSONObject.putSelections(
             put(JSONObject().apply {
                 put("id", selection.id)
                 put("name", selection.name)
-                put("file", selectionPath(index))
+                put("file", paths.selection(index))
                 selection.hostIndex?.let { host ->
                     // An adjustment layer has no PNG in REVP. Every layer has a physical row.
                     when {

@@ -16,17 +16,17 @@ internal enum class RevpPaths {
 
 // Keep in sync with app/src/main/cpp/RevpSparse.h. Native pixels are straight BGRA8 or raw coverage.
 internal const val REVP_TILE = 64
-private const val PER_PART = 64
-private const val MAX_PARTS = 4096
+internal const val REVP_TILES_PER_PART = 64
+internal const val REVP_TILE_MAX_PARTS = 4096
 private const val COORD_LIMIT = 1 shl 24
-private const val RVT1 = 0x31545652
+internal const val RVT1 = 0x31545652
 
 /** A directory walk must never inflate raster data. Check the actual chain again while streaming it. */
 internal class RevpTileStream(val path: String, val coverage: Boolean) {
     private val bpp = if (coverage) 1 else 4
     private val header = 6 + bpp
     private val stride = 8 + REVP_TILE * REVP_TILE * bpp
-    private val capacity = header + PER_PART * stride
+    private val capacity = header + REVP_TILES_PER_PART * stride
 
     private fun name(part: Int) = if (part == 0) path else "$path.$part"
 
@@ -36,7 +36,7 @@ internal class RevpTileStream(val path: String, val coverage: Boolean) {
         while (true) {
             val name = name(part)
             val entry = zip.getEntry(name) ?: if (part > 0) return else fail(ProjectIssue.DAMAGED)
-            if (part >= MAX_PARTS || entry.size > capacity) fail(ProjectIssue.LIMIT)
+            if (part >= REVP_TILE_MAX_PARTS || entry.size > capacity) fail(ProjectIssue.LIMIT)
             val bytes = entry.size - header
             valid(bytes >= 0 && bytes % stride == 0L)
             if (part > 0) valid(bytes != 0L && parts.add(name))
@@ -54,7 +54,7 @@ internal class RevpTileStream(val path: String, val coverage: Boolean) {
     ) {
         val samples = IntArray(REVP_TILE * REVP_TILE)
         var default = 0
-        for (part in 0 until MAX_PARTS) {
+        for (part in 0 until REVP_TILE_MAX_PARTS) {
             checkActive()
             val bytes = zip.readEntry(name(part), capacity)
             valid(bytes.size >= header && (bytes.size - header) % stride == 0)

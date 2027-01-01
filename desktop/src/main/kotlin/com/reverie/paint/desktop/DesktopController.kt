@@ -124,7 +124,9 @@ internal fun StudioState.pickerExtensions(command: Command, format: String? = nu
     Command.ImportLayer -> DocumentFiles.imageExtensions
     Command.Open -> DocumentFiles.openExtensions
     Command.Export -> {
-        val available = DocumentFiles.exportExtensions.filter {
+        // Only offer v2 from the explicitly labelled command. The regular REVP picker saves a v1 project.
+        val choices = if (format == "revp") listOf(format) else DocumentFiles.exportExtensions
+        val available = choices.filter {
             it in DocumentFiles.flatExportExtensions ||
                 (animation.timeline == null && document.canExportLayered(it, savedSelections.items))
         }
@@ -807,7 +809,10 @@ internal class DesktopController(
         // The native chooser takes window focus and cancels any live slider contact.
         if (state.layerSliders.dragging) return session.settled { save(forceNew, export, format, done) }
         val command = if (export) Command.Export else Command.SaveAs
-        chooseDestination(command, format) { saveTo(it, export, done) }
+        val suggested = if (export && format == "revp") {
+            (session.source?.nameWithoutExtension ?: labels.untitled) + "-infinite.revp"
+        } else null
+        chooseDestination(command, format, suggested) { saveTo(it, export, done) }
     }
 
     // Capture metadata when the picker returns, before a confirmation dialog or queued engine work.
@@ -825,7 +830,14 @@ internal class DesktopController(
         val file = destination.path.toFile()
         val extension = file.extension.lowercase()
         val issue = when (extension) {
-            "revp" -> if (!state.canSaveRevp) Res.string.tree_ora_only else null
+            "revp" -> when {
+                export && destination.exists -> Res.string.export_infinite_new_file
+                export && (state.animation.timeline != null ||
+                    !state.document.canExportLayered("revp", state.savedSelections.items)) ->
+                    Res.string.export_infinite_unsupported
+                !state.canSaveRevp -> Res.string.tree_ora_only
+                else -> null
+            }
             "ora" -> if (state.animation.timeline != null) Res.string.timeline_revp_only else null
             "kra" -> when {
                 state.animation.timeline != null -> Res.string.timeline_revp_only
@@ -1297,7 +1309,11 @@ internal class DesktopController(
         val open = command == Command.Open || layer
         val export = command == Command.Export
         if (extensions.isEmpty()) {
-            val issue = if (format == "kra") Res.string.tree_kra_unsupported else Res.string.tree_psd_unsupported
+            val issue = when (format) {
+                "revp" -> Res.string.export_infinite_unsupported
+                "kra" -> Res.string.tree_kra_unsupported
+                else -> Res.string.tree_psd_unsupported
+            }
             session.error = SessionError(Res.string.file_error, description = issue)
             return null
         }

@@ -574,7 +574,9 @@ private fun Boolean.bit() = if (this) 1 else 0
 internal fun ProjectArchiveCodec.writeRevp(
     zip: ZipOutputStream, info: RasterDocument, metadata: RasterMetadata, useExistingPaper: Boolean,
     revpMaskDefaults: Set<Int>, patternPng: ((Int) -> ByteArray)?, timeline: RasterTimeline?,
+    infinitePaper: Int? = null,
 ) {
+    val paths = if (infinitePaper == null) RevpPaths.Png else RevpPaths.Tiles
     val motion = timeline?.motionAssets(info).orEmpty()
     val rows = RevpRows(info, useExistingPaper, paper)
     val layers = rows.layers
@@ -589,10 +591,23 @@ internal fun ProjectArchiveCodec.writeRevp(
     val background = layers.indexOfFirst { it.isBackground }
     val now = System.currentTimeMillis()
     val meta = JSONObject().apply {
-        put("version", 1)
-        put("appName", DESKTOP_APP)
-        put("width", info.width)
-        put("height", info.height)
+        if (infinitePaper == null) {
+            put("version", 1)
+            put("appName", DESKTOP_APP)
+            put("width", info.width)
+            put("height", info.height)
+        } else {
+            // Android v2 contract. Zero dimensions prevent v1 readers from replacing an active document.
+            put("version", 2)
+            put("appName", "ReveriePaint")
+            put("producer", DESKTOP_APP)
+            put("infiniteCanvas", true)
+            put("canvasWidth", info.width)
+            put("canvasHeight", info.height)
+            put("width", 0)
+            put("height", 0)
+            put("backgroundArgb", infinitePaper.toUInt().toLong())
+        }
         put("colorMode", "RGB 8-bit (sRGB)")
         put("colorDepth", 8)
         put("createdTime", metadata.createdTime ?: now)
@@ -601,12 +616,12 @@ internal fun ProjectArchiveCodec.writeRevp(
             val keys = RevpGroupNames(layers, rows.sources).encode(metadata.view.collapsedGroups)
             put(REVP_COLLAPSED_GROUPS, JSONArray(keys))
         }
-        putSelections(info.selections, rows.indices)
+        putSelections(info.selections, rows.indices, paths = paths)
         putLayerText(layers)
         put("modifiedTime", now)
-        if (useExistingPaper) put(EXISTING_PAPER, true)
+        if (useExistingPaper && infinitePaper == null) put(EXISTING_PAPER, true)
         if (referenceId != null) put(REFERENCE_LAYER, referenceId)
-        if (background >= 0) put(BACKGROUND_INDEX, background)
+        if (background >= 0 && infinitePaper == null) put(BACKGROUND_INDEX, background)
         put("selectedLayerIndex", selected)
         put("activeLayerIndex", selected)
         put("layerCount", layers.size)
@@ -652,6 +667,7 @@ internal fun ProjectArchiveCodec.writeRevp(
     zip.metadata(RevpManifest.ENTRY, meta.toString().encodeToByteArray())
     val patterns = RevpPatternWriter(patternPng)
     val tree = xml.write("layers") {
+        if (infinitePaper != null) setAttribute("raster", "tiles-v1")
         var next = 0
         fun Element.writeRow() {
             val index = next++
@@ -674,7 +690,7 @@ internal fun ProjectArchiveCodec.writeRevp(
                         layer.node.panelJson?.let { setAttribute("panel", it) }
                     }
                     layer.node.adjustment -> writeRevpAdjustment(layer.node)
-                    else -> setAttribute("filename", REVP.layerPath(index))
+                    else -> setAttribute("filename", paths.layer(index))
                 }
                 if (layer.node.vector) {
                     setAttribute("ink_id", index.toString())
