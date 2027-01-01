@@ -3,10 +3,57 @@ package com.reverie.paint.studio
 
 import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.model.BrushCursorGeometry
+import com.reverie.paint.model.BrushSensor
+import com.reverie.paint.model.DynamicOptionConfig
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.studio.home.CursorPreferences
 import kotlin.test.*
 
 class StudioBrushCursorTest {
+    @Test fun inclinationChangesSizeAndRoundnessIndependentlyOfTheBrushPressureSwitch() {
+        val settings = StampPreset(
+            24f, 1f, 1f, 0f, 1f, 1f,
+            variation = StampVariation(roundnessMinimum = .5f),
+            tilt = mapOf(
+                StampTiltChannel.Size to DynamicOptionConfig("Size", true, BrushSensor.TILT_ELEVATION.id),
+                StampTiltChannel.Ratio to DynamicOptionConfig("Ratio", true, BrushSensor.TILT_X.id),
+            ),
+        )
+        val tilt = PenTilt.of(-30f, 0f)
+        assertEquals(1f / 3f, cursorSizeFraction(.5f, null, settings, tilt), .001f)
+        assertEquals(.375f, settings.cursorRatio(.5f, tilt))
+        assertEquals(.75f, settings.cursorRatio(.5f, PenTilt.of(0f, 30f)))
+        val off = settings.copy(input = settings.input.copy(pressureEnabled = false))
+        assertEquals(2f / 3f, cursorSizeFraction(.5f, null, off, tilt), .001f)
+        assertEquals(.5f, off.cursorRatio(.5f, tilt))
+        assertEquals(1f, off.cursorRatio(.5f, PenTilt.Upright))
+        assertEquals(1f, cursorSizeFraction(.5f, null, off))
+    }
+
+    @Test fun directionUsesScreenAxesAndAnUprightPenKeepsTheStaticAngle() {
+        val state = StudioState()
+        val cursor = StudioBrushCursor()
+        fun angle() = cursor.degrees(state, StudioTool.Brush)
+        val dynamics = PresetDynamics.load(
+            "mask=-1\nRotation|1|ascension|1|0,0;1,1;\nSize|1|ytilt|1|0,0;1,1;",
+        )
+        val preset = StudioPreset("test.kpp", 1f, 12f, .1f, dynamics)
+        state.activePreset = preset
+        assertEquals(12f, angle())
+        cursor.tilt = PenTilt.of(-30f, 0f)
+        assertEquals(-78f, angle(), .001f)
+        cursor.tilt = PenTilt.of(30f, 0f)
+        assertEquals(102f, angle(), .001f)
+        cursor.tilt = PenTilt.of(30f, 30f)
+        assertEquals(147f, angle(), .001f)
+        assertEquals(.5f, cursorSizeFraction(1f, preset, tilt = cursor.tilt))
+        state.viewport.rotateQuarter(clockwise = true)
+        assertEquals(237f, angle(), .001f)
+        cursor.clear()
+        assertEquals(PenTilt.Upright, cursor.tilt)
+        assertEquals(102f, angle())
+    }
+
     @Test fun cursorUsesTheActiveTipAndAddsTheCanvasRotationOnce() {
         val cursor = StudioBrushCursor()
         val state = StudioState()

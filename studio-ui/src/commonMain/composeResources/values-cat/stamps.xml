@@ -17,6 +17,8 @@
     <string name="stamps_show_curves">曲线喵</string>
     <string name="stamps_show_sliders">滑块喵</string>
     <string name="stamps_roundness">圆度喵</string>
+    <string name="stamps_pen_tilt">笔杆倾斜喵</string>
+    <string name="stamps_pen_tilt_hint">要用支持倾斜感应的数位笔喵。关掉压感后，倾斜曲线也能用。</string>
     <string name="stamps_dab_variation">方向和抖动喵</string>
     <string name="stamps_roundness_jitter">圆度抖动喵</string>
     <string name="stamps_opacity_jitter">不透明度抖动喵</string>

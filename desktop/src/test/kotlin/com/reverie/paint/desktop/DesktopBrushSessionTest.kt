@@ -85,6 +85,7 @@ class DesktopBrushSessionTest {
                 state.chooseStamp(batch.entries.single().id)
                 state.color = Color.Black
                 down(20f, 40f, .25f, StudioTool.Brush, isStylus = true, tilt = PenTilt.of(30f, 0f))
+                assertEquals(PenTilt.of(30f, 0f), cursorTilt)
                 up()
                 settled {}
             }
@@ -93,6 +94,7 @@ class DesktopBrushSessionTest {
             assertEquals(0f, frame.single().bitmap.toPixelMap()[20, 40].alpha)
             runAndWait {
                 down(40f, 40f, .25f, StudioTool.Brush)
+                assertEquals(PenTilt.Upright, cursorTilt)
                 up()
                 settled {}
             }

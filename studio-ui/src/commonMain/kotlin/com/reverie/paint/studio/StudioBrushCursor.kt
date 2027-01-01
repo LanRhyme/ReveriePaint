@@ -15,6 +15,7 @@ import com.reverie.paint.model.BrushCursorGeometry
 import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.model.GuideMode
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.SYMMETRY_RAY_COUNT_MAX
 import com.reverie.paint.model.StylusCursorRotation
 import com.reverie.paint.studio.home.CursorPreferences
@@ -28,6 +29,14 @@ internal class StudioBrushCursor {
     var touching by mutableStateOf(false)
     var eraser by mutableStateOf(false)
     var pressure by mutableFloatStateOf(1f)
+    private var tiltX by mutableFloatStateOf(0f)
+    private var tiltY by mutableFloatStateOf(0f)
+    var tilt: PenTilt
+        get() = PenTilt.of(tiltX, tiltY)
+        set(value) {
+            tiltX = value.x
+            tiltY = value.y
+        }
     private var anchor = Offset.Unspecified
     private var motionDegrees by mutableFloatStateOf(0f)
     private var lastDynamics: PresetDynamics? = null
@@ -38,21 +47,24 @@ internal class StudioBrushCursor {
     private var strokes = CursorStrokes(1f)
     private var lastOutline: List<FloatArray>? = null
     private var lastRadius = 0f
+    private var lastHeight = 0f
     private val outlinePath by lazy { Path() }
 
-    // A pressure change can change the radius. Translation and rotation alone reuse the path.
-    fun stampPath(stamp: StudioStamp, radius: Float): Path? {
+    // Tilt and pressure can change either dimension. Translation and rotation alone reuse the path.
+    fun stampPath(stamp: StudioStamp, radius: Float, reflect: Boolean = false): Path? {
         val polygons = stamp.outline?.value ?: return null
         if (polygons.isEmpty()) return null
-        if (polygons === lastOutline && radius == lastRadius) return outlinePath
+        val height = if (reflect) radius * (stamp.preset?.cursorRatio(pressure, tilt) ?: 1f) else radius
+        if (polygons === lastOutline && radius == lastRadius && height == lastHeight) return outlinePath
         outlinePath.rewind()
         for (points in polygons) {
             if (points.size < 6 || points.size % 2 != 0) continue
-            outlinePath.moveTo(points[0] * radius, points[1] * radius)
-            for (i in 2 until points.size step 2) outlinePath.lineTo(points[i] * radius, points[i + 1] * radius)
+            outlinePath.moveTo(points[0] * radius, points[1] * height)
+            for (i in 2 until points.size step 2) outlinePath.lineTo(points[i] * radius, points[i + 1] * height)
             outlinePath.close()
         }
         lastRadius = radius
+        lastHeight = height
         lastOutline = polygons
         return outlinePath
     }
@@ -92,12 +104,14 @@ internal class StudioBrushCursor {
             state.tip == BrushTip.Krita -> state.autoTip.angle
             else -> 0f
         }
-        val sensor = dynamics?.options?.get("Rotation")
-        val follows = sensor?.enabled == true && sensor.sensorId == BrushSensor.DRAWING_ANGLE.id
+        val stamp = if (preset == null && tool == StudioTool.Brush) state.stamps.current?.preset else null
+        val sensor = dynamics?.options?.get("Rotation") ?: stamp?.tilt?.get(StampTiltChannel.Rotation)
+        val follows = stamp?.variation?.followDirection == true ||
+            sensor?.enabled == true && sensor.sensorId == BrushSensor.DRAWING_ANGLE.id
         return StylusCursorRotation.degrees(
             brushAngle = angle.toDouble(),
-            brushRotation = rotation,
-            barrelRoll = 0.0, // Desktop tablet events currently supply pressure only.
+            brushRotation = rotation + (sensor?.tiltDegrees(tilt) ?: 0.0),
+            barrelRoll = 0.0,
             motionDegrees = if (follows) motionDegrees else 0f,
             canvasRotation = state.viewport.view.rotation,
         )
@@ -125,6 +139,7 @@ internal class StudioBrushCursor {
     fun clear() {
         leave()
         motionDegrees = 0f
+        tilt = PenTilt.Upright
         touching = false
         eraser = false
     }
@@ -135,15 +150,48 @@ internal class StudioBrushCursor {
     }
 }
 
-/** Android tests Size/pressure only. Do not synthesize tilt or random samples when estimating a cursor. */
-internal fun cursorSizeFraction(pressure: Float, preset: StudioPreset?, stamp: StampPreset? = null): Float {
+/** Reflect measured inputs only. Random per-dab variations do not move the cursor. */
+internal fun cursorSizeFraction(
+    pressure: Float, preset: StudioPreset?, stamp: StampPreset? = null, tilt: PenTilt = PenTilt.Upright,
+): Float {
     if (!pressure.isFinite()) return 1f
     val p = pressure.coerceIn(0f, 1f)
     // Matches the desktop round and stamp rasterizers in DesktopStroke and DesktopStamp.
-    if (preset == null) return stamp?.sizeResponse(p) ?: (.15f + .85f * p)
+    if (preset == null) {
+        if (stamp == null) return .15f + .85f * p
+        return stamp.sizeResponse(p) * (stamp.tilt[StampTiltChannel.Size]?.tiltScale(tilt) ?: 1f)
+    }
     val size = preset.dynamics.options["Size"] ?: return 1f
-    if (!size.enabled || size.sensorId != BrushSensor.PRESSURE.id) return 1f
-    return size.cursorFraction(p)
+    if (!size.enabled) return 1f
+    return if (size.sensorId == BrushSensor.PRESSURE.id) size.cursorFraction(p) else size.tiltScale(tilt)
+}
+
+internal fun StampPreset.cursorRatio(pressure: Float, tilt: PenTilt): Float {
+    val curve = curves[StampChannel.Ratio]
+    val floor = variation.roundnessMinimum
+    val ratio = when {
+        !input.pressureEnabled || !pressure.isFinite() -> 1f
+        curve?.enabled == true -> curve.evaluate(pressure)
+        else -> floor + (1f - floor) * pressure.coerceIn(0f, 1f)
+    }
+    return ratio * (this.tilt[StampTiltChannel.Ratio]?.tiltScale(tilt) ?: 1f)
+}
+
+private fun DynamicOptionConfig.tiltScale(tilt: PenTilt): Float {
+    if (!enabled || tilt == PenTilt.Upright) return 1f
+    val input = when (sensorId) {
+        BrushSensor.TILT_ELEVATION.id -> tilt.elevation()
+        BrushSensor.TILT_X.id -> tilt.horizontal()
+        BrushSensor.TILT_Y.id -> tilt.vertical()
+        else -> return 1f
+    }
+    return evaluate(input)
+}
+
+private fun DynamicOptionConfig.tiltDegrees(tilt: PenTilt): Double {
+    if (!enabled || sensorId != BrushSensor.TILT_DIRECTION.id || tilt == PenTilt.Upright) return 0.0
+    val angle = ((2.0 * evaluate(tilt.direction()) - 1) * strength - 1) * 180
+    return if (angle < -180) angle + 360 else angle
 }
 
 // Use the same Catmull-Rom interpolation as ReverieCore::brushPressureFraction without allocating
@@ -206,11 +254,11 @@ private fun DrawScope.drawCross(at: Offset, length: Float, angle: Float) {
 }
 
 private fun DrawScope.drawTipOutline(
-    state: StudioState, cursor: StudioBrushCursor, tool: StudioTool, radius: Float, stroke: Stroke,
+    state: StudioState, cursor: StudioBrushCursor, tool: StudioTool, radius: Float, stroke: Stroke, reflect: Boolean,
 ) {
     val at = cursor.position
     val stamp = if (tool == StudioTool.Brush) state.stamps.current else null
-    val path = stamp?.let { cursor.stampPath(it, radius) }
+    val path = stamp?.let { cursor.stampPath(it, radius, reflect) }
     val procedural = tool == StudioTool.Brush && stamp == null && state.presetFor(tool) == null
     val nib = procedural && state.tip == BrushTip.Calligraphy
     val auto = if (procedural && state.tip == BrushTip.Krita) state.autoTip else null
@@ -248,8 +296,8 @@ internal fun DrawScope.drawBrushCursor(
     val edit = vector && (erasing || state.vectorInkMode != StudioVectorInkMode.Draw)
     val effective = !edit && options.reflectSize && cursor.touching && tool != StudioTool.Liquify
     val fraction = if (effective) {
-        val stamp = if (!vector && tool == StudioTool.Brush) state.stamps.current?.preset else null
-        cursorSizeFraction(cursor.pressure, state.presetFor(tool), stamp)
+        val stamp = if (tool == StudioTool.Brush) state.stamps.current?.preset else null
+        cursorSizeFraction(cursor.pressure, state.presetFor(tool), stamp, cursor.tilt)
     } else 1f
     val size = when {
         tool == StudioTool.Liquify -> state.liquify.size
@@ -264,7 +312,10 @@ internal fun DrawScope.drawBrushCursor(
     // Edit gestures use a round hit area even with an asymmetric tip or a pressure-sensitive brush.
     if (edit && cursor.touching && options.style in 1..2) drawRing(at, radius, strokes)
     when (options.style) {
-        6 -> if (edit) drawRing(at, radius, strokes) else drawTipOutline(state, cursor, tool, radius, strokes.outline)
+        6 -> {
+            if (edit) drawRing(at, radius, strokes)
+            else drawTipOutline(state, cursor, tool, radius, strokes.outline, effective)
+        }
         0 -> {
             drawRing(at, radius, strokes)
             if (!edit) drawTick(at, radius, cursor.degrees(state, tool), strokes)

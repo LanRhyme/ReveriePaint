@@ -17,6 +17,8 @@
     <string name="stamps_show_curves">曲線</string>
     <string name="stamps_show_sliders">スライダー</string>
     <string name="stamps_roundness">真円率</string>
+    <string name="stamps_pen_tilt">ペンの傾き</string>
+    <string name="stamps_pen_tilt_hint">傾き検知に対応したペンで使えます。筆圧をオフにしても傾きのカーブは有効です。</string>
     <string name="stamps_dab_variation">向きとジッター</string>
     <string name="stamps_roundness_jitter">真円率のジッター</string>
     <string name="stamps_opacity_jitter">不透明度のジッター</string>

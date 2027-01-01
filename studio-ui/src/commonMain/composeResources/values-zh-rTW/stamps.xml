@@ -17,6 +17,8 @@
     <string name="stamps_show_curves">曲線</string>
     <string name="stamps_show_sliders">滑桿</string>
     <string name="stamps_roundness">圓度</string>
+    <string name="stamps_pen_tilt">筆桿傾斜</string>
+    <string name="stamps_pen_tilt_hint">需要支援傾斜感應的數位筆。關閉筆壓後，傾斜曲線仍然有效。</string>
     <string name="stamps_dab_variation">方向與抖動</string>
     <string name="stamps_roundness_jitter">圓度抖動</string>
     <string name="stamps_opacity_jitter">不透明度抖動</string>

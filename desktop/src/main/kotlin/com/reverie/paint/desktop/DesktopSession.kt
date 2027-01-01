@@ -134,6 +134,7 @@ internal class DesktopSession(
         val tilt: PenTilt,
     )
     override val cursorPressure: Float get() = samples.p
+    override val cursorTilt: PenTilt get() = samples.tilt
     private var selection: SelectionDrag? = null
     private class Enclosure(val options: EncloseFillOptions, val ink: Int, val path: FreehandPath)
     private var enclosure by mutableStateOf<Enclosure?>(null)
@@ -2582,7 +2583,9 @@ internal class DesktopSession(
                 mode.radius(size, density, state.viewport.scale),
             )
         }
-        if (freehand) state.panelEvasion.begin(x, y, initialPressure, density, size, preset, guide, stamp?.preset)
+        if (freehand) {
+            state.panelEvasion.begin(x, y, initialPressure, density, size, preset, guide, stamp?.preset, tilt)
+        }
         val settings = state.quickShapeOptions
         if (vector == null && !wet && strokeTool == StudioTool.Brush && settings.enabled &&
             (clock?.intervalMs ?: 0) <= 0 &&
@@ -2664,7 +2667,7 @@ internal class DesktopSession(
             current.sample(x, y, pressure, time, isStylus, tilt)
             if (state.vectorGesture.active) state.vectorGesture.move(samples.x, samples.y)
             tracker.move(x, y)
-            state.panelEvasion.move(x, y, samples.p, samples.x, samples.y)
+            state.panelEvasion.move(x, y, samples.p, samples.x, samples.y, samples.tilt)
         }
     }
 

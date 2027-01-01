@@ -17,6 +17,8 @@
     <string name="stamps_show_curves">Curves</string>
     <string name="stamps_show_sliders">Sliders</string>
     <string name="stamps_roundness">Roundness</string>
+    <string name="stamps_pen_tilt">Pen tilt</string>
+    <string name="stamps_pen_tilt_hint">These curves work with a tilt-sensitive pen, even when pressure is off.</string>
     <string name="stamps_dab_variation">Direction and jitter</string>
     <string name="stamps_roundness_jitter">Roundness jitter</string>
     <string name="stamps_opacity_jitter">Opacity jitter</string>

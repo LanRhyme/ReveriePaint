@@ -4,6 +4,7 @@ package com.reverie.paint.studio
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.CurvePreset
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
 import com.reverie.paint.studio.resources.*
@@ -125,6 +126,47 @@ class StudioStampDynamicsSceneTest {
             state.tool = StudioTool.Eraser
             panel.settleBrushTab()
             assertFalse(panel.hasLabel(Res.string.brush_studio_tab_color))
+        }
+    }
+
+    @Test fun tiltCanBeEditedWhilePressureIsOffAndRevertRestoresBothInputs() {
+        val off = preset.copy(input = preset.input.copy(pressureEnabled = false))
+        val original = stamp.copy(preset = off)
+        state.stamps.restore(listOf(original), stamp.id)
+        open(860).use { panel ->
+            panel.click(Res.string.brush_studio_tab_dynamics)
+            panel.settleBrushTab()
+            assertTrue(panel.hasLabel(Res.string.stamps_pen_tilt))
+            assertFalse(panel.hasLabel(Res.string.stamps_pen_tilt_hint))
+            panel.click(Res.string.layer_expand)
+            panel.settleBrushTab()
+            assertTrue(panel.hasLabel(Res.string.stamps_pen_tilt_hint))
+            panel.click(Res.string.brush_param_size)
+            panel.settleBrushTab()
+            panel.click(Res.string.brush_studio_curve_edit)
+            panel.settleDialog()
+            assertFalse(panel.hasLabel(Res.string.brush_dynamics_strength))
+            panel.click(Res.string.brush_sensor_tilt_elevation)
+            panel.settleDialog()
+            panel.click(Res.string.brush_sensor_tilt_x)
+            panel.settleDialog()
+            panel.click(Res.string.brush_curve_preset_soft)
+            panel.click(Res.string.common_confirm)
+            panel.settleDialog()
+            val edited = assertNotNull(state.stamps.current?.preset)
+            val size = edited.tilt.getValue(StampTiltChannel.Size)
+            assertEquals(BrushSensor.TILT_X.id, size.sensorId)
+            assertEquals(CurvePreset.SOFT.createPoints(), size.points)
+            assertEquals(off, edited.copy(tilt = emptyMap()))
+            panel.click(Res.string.layer_collapse)
+            panel.settleBrushTab()
+            assertFalse(panel.hasLabel(Res.string.stamps_pen_tilt_hint))
+            assertEquals(edited, state.stamps.current?.preset)
+            panel.click(Res.string.brush_studio_revert_changes)
+            panel.settleDialog()
+            panel.click(Res.string.common_confirm)
+            panel.settleBrushTab()
+            assertEquals(original, state.stamps.current)
         }
     }
 

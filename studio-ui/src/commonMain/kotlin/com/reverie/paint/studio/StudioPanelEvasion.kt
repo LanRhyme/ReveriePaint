@@ -14,6 +14,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.reverie.paint.model.DrawingGuideConfig
 import com.reverie.paint.model.GuideMode
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.SYMMETRY_RAY_COUNT_MAX
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -63,6 +64,7 @@ class StudioPanelEvasion internal constructor(private val state: StudioState) {
     fun begin(
         x: Float, y: Float, pressure: Float, density: Float, diameter: Float,
         preset: StudioPreset?, guide: DrawingGuideConfig, stamp: StampPreset? = null,
+        tilt: PenTilt = PenTilt.Upright,
     ) {
         if (panels.isEmpty() || !state.appearance.autoHidePanelsOnStroke) return
         restore?.cancel()
@@ -76,11 +78,11 @@ class StudioPanelEvasion internal constructor(private val state: StudioState) {
         state.viewport.docToScreen(x, y, point)
         lastX = point[0]
         lastY = point[1]
-        move(x, y, pressure, x, y)
+        move(x, y, pressure, x, y, tilt)
     }
 
     /** Include the swept tip, smoothed/assisted sample and any mirror copies without allocating per sample. */
-    fun move(x: Float, y: Float, pressure: Float, inkX: Float, inkY: Float) {
+    fun move(x: Float, y: Float, pressure: Float, inkX: Float, inkY: Float, tilt: PenTilt = PenTilt.Upright) {
         if (!active || panels.isEmpty()) return
         val view = state.viewport
         view.docToScreen(x, y, point)
@@ -105,7 +107,8 @@ class StudioPanelEvasion internal constructor(private val state: StudioState) {
                 bottom = maxOf(bottom, point[1])
             }
         }
-        val radius = (diameter * view.scale * .5f * cursorSizeFraction(pressure, preset, stamp)).coerceAtLeast(.75f)
+        val fraction = cursorSizeFraction(pressure, preset, stamp, tilt)
+        val radius = (diameter * view.scale * .5f * fraction).coerceAtLeast(.75f)
         for (i in panels.indices) {
             panels[i].evaluate(left + origin.x, top + origin.y, right + origin.x, bottom + origin.y, radius, density)
         }

@@ -58,8 +58,9 @@ internal expect fun androidx.compose.ui.graphics.Canvas.clipDisplayTile(bounds: 
 typealias TileRenderer = DrawScope.(FilterQuality) -> Unit
 
 interface CanvasInput {
-    /** Smoothed and mapped pressure for the currently active stroke. */
+    /** Smoothed pressure and tilt for the currently active stroke. */
     val cursorPressure: Float get() = 1f
+    val cursorTilt: PenTilt get() = PenTilt.Upright
     /** The live enclosure belongs to the captured gesture, independently of the selected tool. */
     val enclosePreview: FreehandPath? get() = null
     fun down(
@@ -903,7 +904,10 @@ private fun Modifier.canvasInput(
                         gesture = Gesture.None
                     }
                     cursor.touching = gesture == Gesture.Draw || gesture == Gesture.Pending
-                    if (cursor.touching) cursor.pressure = input.cursorPressure
+                    if (cursor.touching) {
+                        cursor.pressure = input.cursorPressure
+                        cursor.tilt = input.cursorTilt
+                    } else cursor.tilt = PenTilt.Upright
                     if (!cursor.touching && gesture != Gesture.None) {
                         cursor.leave()
                     }

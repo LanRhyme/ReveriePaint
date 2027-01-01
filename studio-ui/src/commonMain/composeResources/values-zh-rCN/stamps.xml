@@ -17,6 +17,8 @@
     <string name="stamps_show_curves">曲线</string>
     <string name="stamps_show_sliders">滑块</string>
     <string name="stamps_roundness">圆度</string>
+    <string name="stamps_pen_tilt">笔杆倾斜</string>
+    <string name="stamps_pen_tilt_hint">需要支持倾斜感应的数位笔。关闭压感后，倾斜曲线仍然有效。</string>
     <string name="stamps_dab_variation">方向与抖动</string>
     <string name="stamps_roundness_jitter">圆度抖动</string>
     <string name="stamps_opacity_jitter">不透明度抖动</string>
