@@ -13,8 +13,16 @@ fun interface TabletPressureSource {
     /** Only read immediately after a successful pressure match for this event. */
     fun matchedTilt(): PenTilt = PenTilt.Upright
     fun matchedEraser(): Boolean = false
+    /** Deliver intermediate positions once, synchronously, immediately after matching a drag. */
+    fun replayMotion(sink: TabletMotionSink) {}
     fun acquire() {}
     fun release() {}
+}
+
+/** Offsets are in physical pixels relative to the matched endpoint, before the canvas transform. */
+fun interface TabletMotionSink {
+    /** Return true only if the canvas accepted the point. */
+    fun sample(dx: Float, dy: Float, beforeMillis: Long, pressure: Float, tilt: PenTilt): Boolean
 }
 
 val LocalTabletPressureSource = staticCompositionLocalOf<TabletPressureSource?> { null }
@@ -34,6 +42,7 @@ fun rememberTabletPressureSource(): TabletPressureSource? {
 class TabletStroke(private val source: TabletPressureSource?) {
     private var last = 0f
     private var eraser = false
+    private var matchedDrag = false
     var tilt = PenTilt.Upright
         private set
     val active get() = last > 0f
@@ -47,6 +56,7 @@ class TabletStroke(private val source: TabletPressureSource?) {
     fun pressure(
         change: PointerInputChange, event: PointerEvent, enabled: Boolean = true, pending: Boolean = false,
     ): Float {
+        matchedDrag = false
         if (!enabled || !change.previousPressed || change.type != PointerType.Mouse) {
             last = 0f
             eraser = false
@@ -57,6 +67,7 @@ class TabletStroke(private val source: TabletPressureSource?) {
         ) {
             val value = source.pressure(event)
             if (value != null && value > 0f && value <= 1f) {
+                matchedDrag = active && change.previousPressed
                 last = value.coerceAtLeast(.01f)
                 tilt = source.matchedTilt()
                 // A delayed first packet may still select the tool until the first dab reaches the engine.
@@ -64,5 +75,10 @@ class TabletStroke(private val source: TabletPressureSource?) {
             }
         }
         return if (active) last else change.canvasPressure()
+    }
+
+    internal fun replayMotion(sink: TabletMotionSink) {
+        if (matchedDrag) source?.replayMotion(sink)
+        matchedDrag = false
     }
 }

@@ -722,6 +722,264 @@ class DesktopTabletTest {
         assertEquals(.7f, recover(1026L))
     }
 
+    private data class Sample(val dx: Float, val dy: Float, val ms: Long, val pressure: Float, val tilt: PenTilt)
+
+    private fun motion(): List<Sample> = buildList {
+        samples.replayMotion { dx, dy, before, pressure, tilt -> add(Sample(dx, dy, before, pressure, tilt)) }
+    }
+
+    @Test fun mergedWinTabMotionRetainsTheOrderedIntermediatePressureTiltAndRotationExactlyOnce() {
+        val pen = reader()
+        packet(193f, .39f, y = 142f, age = 101f)
+        packet(245f, .498f, 1, 142f, 30f)
+        axes(0f, -35f, 1)
+        samples.buffer[TabletSamples.ROTATION_OFFSET + 1] = 97f
+        samples.accept(2, 1101L)
+        assertEquals(.39f, samples.matchAwt(154, 113, 1.25, 1.25, 1002, 1101, pen, primaryPress = true))
+        assertTrue(motion().isEmpty())
+        packet(276f, .25f, y = 169f, age = 16f)
+        packet(332f, .503f, 1, 196f, 1f)
+        axes(0f, 0f, 1)
+        samples.buffer[TabletSamples.ROTATION_OFFSET + 1] = 0f
+        samples.accept(2, 1120L)
+        assertEquals(.503f, samples.matchAwt(266, 157, 1.25, 1.25, 1119, 1120, pen, dragging = true))
+        assertEquals(
+            listOf(
+                Sample(-87f, -54f, 48, .498f, PenTilt.of(0f, -35f, 97f)),
+                Sample(-56f, -27f, 15, .25f, PenTilt.Upright),
+            ),
+            motion(),
+        )
+        assertEquals(PenTilt.Upright, samples.matchedTilt)
+        assertTrue(motion().isEmpty())
+        assertNull(samples.match(245f, 142f, 1072, 1121))
+    }
+
+    @Test fun aConfirmedPressCanAnchorALaterDragWhileTheIntermediateSampleIsStillRecent() {
+        val pen = reader()
+        packet(193f, .390f, y = 142f, age = 97f)
+        packet(245f, .498f, 1, 142f, 26f)
+        samples.accept(2, 1097L)
+        assertEquals(.39f, samples.matchAwt(128, 94, 1.5, 1.5, 1000, 1097, pen, primaryPress = true))
+        packet(276f, .25f, y = 169f, age = 2f)
+        samples.accept(1, 1143L)
+        assertEquals(.25f, samples.matchAwt(183, 113, 1.5, 1.5, 1141, 1143, pen, dragging = true))
+        assertEquals(listOf(Sample(-31f, -27f, 70, .498f, PenTilt.Upright)), motion())
+    }
+
+    @Test fun renderingTheFirstPointCanDelayAnAlreadyBufferedDragPastTheNormalMatchWindow() {
+        val pen = reader()
+        packet(193f, .39f, y = 141f, age = 88f)
+        packet(245f, .498f, 1, 141f, 17f)
+        axes(-35f, 0f, 1)
+        samples.accept(2, 1088L)
+        assertEquals(.39f, samples.matchAwt(96, 70, 2.0, 2.0, 1000, 1088, pen, primaryPress = true))
+        samples.accept(0, 1136L)
+        assertEquals(.498f, samples.matchAwt(122, 70, 2.0, 2.0, 1071, 1136, pen, dragging = true))
+        assertEquals(PenTilt.of(-35f, 0f), samples.matchedTilt)
+        assertTrue(motion().isEmpty())
+        assertNull(samples.matchAwt(122, 70, 2.0, 2.0, 1071, 1137, pen, dragging = true))
+    }
+
+    @Test fun aLateDragRequiresAnUnbrokenWinTabStrokeAndOneMatchingEventInTimeAndSpace() {
+        val pen = reader()
+        for (variant in 0..9) {
+            samples.accept(-1, 1000)
+            packet(10f, .39f, age = 0f)
+            samples.buffer[TabletSamples.ERASER_OFFSET] = 0f
+            samples.accept(1, 1000)
+            assertEquals(.39f, samples.matchAwt(10, 25, 1.0, 1.0, 1000, 1000, pen, primaryPress = variant != 0))
+            if (variant == 1) {
+                packet(10f, 0f, age = 0f)
+                samples.accept(1, 1020)
+            }
+            packet(20f, .498f, age = if (variant == 2) -1f else 0f)
+            samples.buffer[TabletSamples.ERASER_OFFSET] = if (variant == 3) 1f else 0f
+            samples.accept(1, 1040)
+            if (variant == 4) samples.accept(1, 1041)
+            val source = if (variant == 5) null else pen
+            val x = if (variant == 6) 22 else 20
+            val time = if (variant == 7) 1049L else 1040L
+            val now = if (variant == 8) 1169L else 1120L
+            assertNull(samples.matchAwt(x, 25, 1.0, 1.0, time, now, source, dragging = variant != 9), "case $variant")
+            assertTrue(motion().isEmpty())
+        }
+    }
+
+    @Test fun aTimerCannotRefreshIntermediateMotionOrConnectWidelySeparatedPoints() {
+        val pen = reader()
+        for (middle in listOf(1006L, 1150L)) {
+            samples.accept(-1, 1000L)
+            packet(10f, .1f, age = 0f)
+            samples.accept(1, 1000L)
+            assertEquals(.1f, samples.matchAwt(10, 25, 1.0, 1.0, 1000, 1000, pen, primaryPress = true))
+            samples.accept(0, minOf(middle, 1070L))
+            packet(20f, .2f, age = 0f)
+            samples.accept(1, middle)
+            samples.accept(0, maxOf(middle, 1110L))
+            packet(30f, .3f, age = 0f)
+            samples.accept(1, 1170L)
+            assertEquals(.3f, samples.matchAwt(30, 25, 1.0, 1.0, 1170, 1170, pen, dragging = true))
+            assertTrue(motion().isEmpty())
+        }
+    }
+
+    @Test fun aConsumedDownStillStopsMotionAtTheFirstLiftEvenIfANewContactArrivesBeforeTheDrag() {
+        val pen = reader()
+        packet(10f, .1f, age = 0f)
+        samples.accept(1, 1000L)
+        assertEquals(.1f, samples.matchAwt(10, 25, 1.0, 1.0, 1000, 1000, pen, primaryPress = true))
+        packet(10f, 0f, age = 25f)
+        packet(20f, .2f, 1, age = 10f)
+        packet(30f, .3f, 2, age = 1f)
+        samples.accept(3, 1030L)
+        assertEquals(.3f, samples.matchAwt(30, 25, 1.0, 1.0, 1029, 1030, pen, dragging = true))
+        assertTrue(motion().isEmpty())
+    }
+
+    @Test fun theLastTimedDragBeforeALiftCanStillRecoverMotionAcrossTheRingBoundary() {
+        val pen = reader()
+        repeat(63) { packet(0f, .9f, it, age = 0f) }
+        samples.accept(63, 1000L)
+        samples.accept(-1, 1000L)
+        packet(10f, .1f, age = 0f)
+        samples.accept(1, 1002L)
+        assertEquals(.1f, samples.matchAwt(10, 25, 1.0, 1.0, 1002, 1002, pen, primaryPress = true))
+        packet(20f, .2f, age = 20f)
+        packet(30f, .3f, 1, age = 10f)
+        packet(30f, 0f, 2, age = 1f)
+        samples.accept(3, 1030L)
+        assertEquals(.3f, samples.matchAwt(30, 25, 1.0, 1.0, 1020, 1030, pen, dragging = true))
+        assertEquals(listOf(Sample(-10f, 0f, 10, .2f, PenTilt.Upright)), motion())
+    }
+
+    @Test fun motionOnlyCountsAcceptedSamplesInThePressureReportAndCannotBeReadTwice() {
+        val settings = TabletSettings(true).apply { readers = 1 }
+        val queue = TabletSamples(1000L, settings.pressureStats)
+        val pen = reader(settings)
+        val matched = settings.pressureStats.matched
+        for (index in 0..3) {
+            val offset = TabletSamples.STRIDE * index
+            queue.buffer[offset] = 10f * index
+            queue.buffer[offset + 1] = 50f
+            queue.buffer[offset + 2] = .1f * (index + 1)
+            queue.buffer[offset + 3] = 30f - 10f * index
+        }
+        queue.accept(4, 1030)
+        pen.onMatch(assertNotNull(queue.matchAwt(0, 50, 1.0, 1.0, 1000, 1030, pen, primaryPress = true)))
+        pen.onMatch(assertNotNull(queue.matchAwt(30, 50, 1.0, 1.0, 1030, 1030, pen, dragging = true)))
+        assertEquals(2L, matched.count)
+        queue.replayMotion { dx, _, _, _, _ -> dx == -10f }
+        queue.replayMotion { _, _, _, _, _ -> fail("Replayed twice") }
+        assertEquals(3L, matched.count)
+        assertEquals(4L, settings.pressureStats.packets.count)
+    }
+
+    @Test fun aSingleMovementNeverBridgesADiscontinuityOrReportsAnUnconfirmedDevice() {
+        val pen = reader()
+        for (variant in 0..8) {
+            samples.accept(-1, 1000)
+            packet(20f, .35f, age = 1f)
+            samples.buffer[TabletSamples.ERASER_OFFSET] = 0f
+            samples.accept(1, 1001)
+            assertEquals(.35f, samples.matchAwt(20, 25, 1.0, 1.0, 1000, 1001, pen, primaryPress = variant != 0))
+            if (variant == 1) samples.accept(-1, 1004)
+            if (variant == 2) assertNull(samples.matchAwt(30, 25, 1.0, 1.0, 1005, 1006, pen, dragging = true))
+            packet(35f, .4f, age = when (variant) {
+                3 -> -1f
+                4 -> 22f
+                5 -> 0f
+                else -> 11f
+            })
+            if (variant == 6) samples.buffer[TabletSamples.ERASER_OFFSET] = 1f
+            packet(45f, .7f, 1, age = 1f)
+            samples.accept(2, 1020)
+            val source = if (variant == 7) reader(TabletSettings(true).apply { readers = 3 }) else pen
+            assertEquals(.7f, samples.matchAwt(45, 25, 1.0, 1.0, 1019, 1020, source, dragging = variant != 8))
+            assertTrue(motion().isEmpty(), variant.toString())
+        }
+    }
+
+    @Test fun stalledWinTabPressKeepsItsOwnPressureAndAxesBeforeTheFirstFreshDrag() {
+        val status = reader()
+        fun down(time: Long = 1020L, x: Int = 154, primary: Boolean = true, source: TabletReaderStatus? = status) =
+            samples.matchAwt(x, 113, 1.25, 1.25, time, 1098L, source, primary)
+        packet(192f, .390f, y = 142f, age = 78f)
+        axes(15f, 20f)
+        samples.buffer[TabletSamples.ERASER_OFFSET] = 1f
+        samples.buffer[TabletSamples.ERASER_OFFSET + 1] = 1f
+        packet(245f, .498f, 1, 142f, 2f)
+        axes(0f, -35f, 1)
+        samples.accept(2, 1098L)
+        assertNull(down(primary = false))
+        assertNull(down(source = null))
+        assertNull(down(source = reader(TabletSettings(true).apply { readers = 3 })))
+        assertNull(down(x = 156))
+        assertNull(down(time = 1011L))
+        assertNull(down(time = 1029L))
+        assertEquals(.390f, down())
+        assertTrue(samples.matchedEraser)
+        assertEquals(PenTilt.of(15f, 20f), samples.matchedTilt)
+        assertNull(down())
+        assertEquals(.498f, samples.matchAwt(196, 113, 1.25, 1.25, 1096L, 1101L, status))
+        assertEquals(PenTilt.of(0f, -35f), samples.matchedTilt)
+    }
+
+    @Test fun timerAndEventPollsCanSplitTheBeginningOfAWinTabStroke() {
+        packet(192f, .39f, age = 1f)
+        samples.accept(1, 1021L)
+        val status = reader()
+        fun down() = samples.matchAwt(192, 25, 1.0, 1.0, 1021L, 1102L, status, true)
+        assertNull(down())
+        packet(245f, .498f, age = 6f)
+        samples.accept(1, 1102L)
+        assertEquals(.39f, down())
+        assertEquals(.498f, samples.match(245f, 25f, 1096L, 1102L))
+    }
+
+    @Test fun fastPenMayHaveIntermediateMovesInTheQueueWhenThePressIsDispatched() {
+        packet(192f, .39f, age = 100f)
+        packet(202f, .41f, 1, age = 92f)
+        packet(210f, .44f, 2, age = 83f)
+        samples.accept(3, 1100L)
+        packet(245f, .498f, age = 5f)
+        samples.accept(1, 1110L)
+        val status = reader()
+        assertEquals(.39f, samples.matchAwt(192, 25, 1.0, 1.0, 1002L, 1110L, status, true))
+        assertNull(samples.matchAwt(202, 25, 1.0, 1.0, 1008L, 1110L, status))
+        assertEquals(.498f, samples.matchAwt(245, 25, 1.0, 1.0, 1105L, 1110L, status))
+    }
+
+    @Test fun staleWinTabMovesCannotBecomePressesOrBridgeUnknownContacts() {
+        val status = reader()
+        fun down(time: Long = 1020L) = samples.matchAwt(192, 25, 1.0, 1.0, time, 1150L, status, true)
+        for (next in listOf(0f, 1f, 2f, 80f, 130f, -1f)) {
+            packet(192f, .39f, age = 130f)
+            packet(245f, .498f, 1, age = next)
+            samples.accept(2, 1150L)
+            assertNull(down(1025L))
+            samples.accept(-1, 1150L)
+        }
+        for (next in listOf(70f, 100f, 101f, -1f)) {
+            packet(192f, .39f, age = 100f)
+            packet(245f, .498f, 1, age = next)
+            samples.accept(2, 1150L)
+            assertNull(down(1050L))
+            samples.accept(-1, 1150L)
+        }
+        packet(80f, .2f, age = 120f)
+        packet(192f, .39f, 1, age = 100f)
+        packet(245f, .498f, 2, age = 10f)
+        samples.accept(3, 1150L)
+        assertNull(down(1050L))
+        samples.accept(-1, 1150L)
+        packet(192f, .39f, age = 100f)
+        packet(245f, .498f, 1, age = 10f)
+        samples.buffer[TabletSamples.ERASER_OFFSET + 1] = 1f
+        samples.accept(2, 1150L)
+        assertNull(down(1050L))
+    }
+
     @Test fun delayedPressRequiresAnOrderedLiftAndExpiresEvenAfterAPreviousPoll() {
         packet(18f, .4f, age = 4f)
         samples.accept(1, 1004L)

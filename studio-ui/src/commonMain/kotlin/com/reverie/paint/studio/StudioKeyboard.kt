@@ -26,6 +26,7 @@ internal class StudioKeyboard(private val state: StudioState) {
     private var sizeDrag: SizeDrag? = null
     val resizing get() = sizeDrag != null
     val contact get() = contactTool != null || resizing
+    val freehandContact get() = contactTool?.freehand == true
     val zooming get() = contactTool == StudioTool.Zoom
     val holding get() = hold != null
 

@@ -372,6 +372,7 @@ private fun Modifier.canvasInput(
         var last = Offset.Zero
         var pressure = 1f
         val tablet = TabletStroke(source)
+        val motion = if (source != null) TabletMotionCanvas(state, input) else null
         var adjusting = false
         var wandSeed: Offset? = null
         val taps = state.keyboard.taps
@@ -845,6 +846,11 @@ private fun Modifier.canvasInput(
                         // The first OS pressure packet may arrive on the first small mouse move.
                         if (tablet.active && state.canHoldPen()) state.keyboard.pendingPress = pending
                         gesture = Gesture.Draw
+                    }
+                    if (motion != null && gesture == Gesture.Draw && change.pressed && state.keyboard.freehandContact &&
+                        !draft.active && !longPicking
+                    ) {
+                        last = motion.replay(tablet, change, last)
                     }
                     if (gesture == Gesture.Draw && pending != null &&
                         (pending.moved(point) || event.changes.any { it.pressed && it.id != pointer })

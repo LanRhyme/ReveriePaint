@@ -26,6 +26,9 @@ class StudioTabletSceneTest {
     private var reads = 0
     private var eligible = 0
     private val tilts = mutableListOf<PenTilt>()
+    private val positions = mutableListOf<Offset>()
+    private val times = mutableListOf<Long>()
+    private var history: ((TabletMotionSink) -> Unit)? = null
     private val tools = mutableListOf<StudioTool>()
     private var inverted = false
     private var axes = PenTilt.Upright
@@ -37,18 +40,25 @@ class StudioTabletSceneTest {
         }
         override fun matchedTilt() = axes
         override fun matchedEraser() = inverted
+        override fun replayMotion(sink: TabletMotionSink) {
+            history?.invoke(sink)
+        }
     }
     private val input = object : CanvasInput {
         override fun down(
             x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
             density: Float, isStylus: Boolean, tilt: PenTilt,
         ) {
+            positions += Offset(x, y)
+            times += time
             tilts += tilt
             tools += tool
             stylus += isStylus
             pressures += pressure
         }
         override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean, tilt: PenTilt) {
+            positions += Offset(x, y)
+            times += time
             tilts += tilt
             stylus += isStylus
             pressures += pressure
@@ -109,6 +119,50 @@ class StudioTabletSceneTest {
             render(System.nanoTime() - start).close()
         }
         assertFalse(state.awaitingPick)
+    }
+
+    @Test fun mergedPenMovesUseTheViewportAndRetainTheOriginalTimePressureAndTilt() = scene {
+        val view = state.viewport
+        view.mirror()
+        view.rotateQuarter(true)
+        view.pan(37f, -21f)
+        val expected = listOf(Offset(400f, 300f), Offset(410f, 270f), Offset(460f, 300f)).map { point ->
+            val doc = FloatArray(2)
+            view.screenToDoc(point.x, point.y, doc)
+            Offset(doc[0], doc[1])
+        }
+        val tilt = PenTilt.of(7f, -35f, 123f)
+        mouse(PointerEventType.Press, .39f, 100)
+        history = {
+            assertFalse(it.sample(-60f, 0f, 24, .31f, tilt))
+            assertFalse(it.sample(-50f, -30f, 27, .4f, tilt))
+            assertTrue(it.sample(-50f, -30f, 11, .498f, tilt))
+            assertFalse(it.sample(-45f, -30f, 14, .45f, tilt))
+            assertFalse(it.sample(-10f, -30f, 6, Float.NaN, tilt))
+        }
+        mouse(PointerEventType.Move, .25f, 126, 460)
+        mouse(PointerEventType.Release, null, 137, 460)
+        assertEquals(listOf(.39f, .498f, .25f), pressures)
+        assertEquals(expected, positions)
+        assertEquals(listOf(100L, 115L, 126L), times)
+        assertEquals(listOf(PenTilt.Upright, tilt, PenTilt.Upright), tilts)
+        assertTrue(stylus.all { it })
+        assertEquals(1, ended)
+    }
+
+    @Test fun replayCannotCrossAStrokeBoundaryOrTurnAPickerOrMouseIntoABrush() = scene {
+        history = { fail("No pen motion expected") }
+        mouse(PointerEventType.Press, .3f, 100)
+        mouse(PointerEventType.Move, null, 113, 440)
+        mouse(PointerEventType.Release, null, 120, 440)
+        mouse(PointerEventType.Press, null, 250)
+        mouse(PointerEventType.Move, .4f, 264, 455)
+        mouse(PointerEventType.Release, null, 270, 455)
+        state.tool = StudioTool.Picker
+        mouse(PointerEventType.Press, .71f, 500)
+        mouse(PointerEventType.Move, .32f, 530, 440)
+        mouse(PointerEventType.Release, null, 552, 440)
+        assertEquals(3, ended)
     }
 
     @Test fun invertedTipAppliesToOneStrokeWithoutTogglingTheToolbarOrForcingAHold() = scene {

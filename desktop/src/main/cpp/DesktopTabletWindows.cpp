@@ -58,8 +58,8 @@ constexpr DWORD maxPacketAge = 64;
 constexpr DWORD tapHistory = 2 * maxPacketAge;
 
 // A brief EDT stall can delay both the promoted mouse press and the original tablet packets.
-// Extend retention only for an adjacent, timestamped pressure and lift. Never extend an open
-// contact, a cancellation, or a lone lift. TabletSamples also checks the event's original time.
+// A timestamped pressure and lift may be delivered together. Never revive a lone stale packet.
+// TabletSamples also checks the event's original time.
 struct ContactTime {
     bool pressure;
     std::uint64_t age;
@@ -483,6 +483,7 @@ public:
     {
         const std::lock_guard<std::mutex> guard(m_mutex);
         m_size = 0;
+        m_truncated = false;
         m_pressureLag = -1;
         m_press.reset();
         if (m_contact == Contact::Delivered) m_contact = Contact::Cancelled;
@@ -506,7 +507,10 @@ public:
             m_ring[m_head] = {samples[i], now};
             if (++m_head == limit) m_head = 0;
             if (m_size < limit) ++m_size;
-            else m_press.reset();
+            else {
+                m_truncated = true;
+                m_press.reset();
+            }
         }
     }
 
@@ -539,15 +543,40 @@ public:
         if (!m_size) return count;
         if (m_size > unsigned(capacity - count)) {
             m_size = unsigned(capacity - count);
+            m_truncated = true;
             m_press.reset();
         }
+        const bool truncated = std::exchange(m_truncated, false);
         const auto previous = takePress(m_press, now);
         const unsigned available = m_size;
+        const auto at = [&](unsigned i) -> const Entry & {
+            return m_ring[(m_head + limit - available + i) % limit];
+        };
         const auto contact = [&](unsigned i) {
-            const auto &entry = m_ring[(m_head + limit - available + i) % limit];
+            const auto &entry = at(i);
             return ContactTime{entry.sample.pressure > 0,
                                std::uint64_t(now - entry.time) + std::max(0, entry.sample.ageMs),
                                entry.sample.deviceTick.has_value() && entry.sample.ageMs >= 0};
+        };
+        // Only mailbox lag may delay a stroke start. High-rate pens can have several
+        // positions in flight. Require a continuous track to a fresh, separate delivery.
+        // The press keeps its original age and intervening stale moves still expire.
+        const auto delayedStart = [&](unsigned i) {
+            if (m_contact != Contact::Idle || (i ? contact(i - 1).pressure : truncated)) return false;
+            const auto down = contact(i);
+            if (!down.timed || !down.pressure || down.age > tapHistory) return false;
+            const auto &start = at(i);
+            DWORD last = 0;
+            for (unsigned j = i + 1; j < available; ++j) {
+                const auto drag = contact(j);
+                const auto &entry = at(j);
+                if (!drag.timed || !drag.pressure || start.sample.eraser != entry.sample.eraser) return false;
+                const DWORD gap = *entry.sample.deviceTick - *start.sample.deviceTick;
+                if (gap < last || gap > tapHistory) return false;
+                if (gap && drag.age <= maxPacketAge && start.time != entry.time) return true;
+                last = gap;
+            }
+            return false;
         };
         while (m_size) {
             const auto &entry = m_ring[(m_head + limit - m_size) % limit];
@@ -555,8 +584,9 @@ public:
             // Driver queue time and mailbox time share one expiry budget.
             const DWORD elapsed = now - entry.time;
             int lag = std::max(0, entry.sample.ageMs);
+            const unsigned i = available - m_size - 1;
             if (std::uint64_t(elapsed) + lag > maxPacketAge &&
-                !completedTap(available - m_size - 1, available, contact, previous)) {
+                !completedTap(i, available, contact, previous) && !delayedStart(i)) {
                 continue;
             }
             // A coarse GetTickCount step can place a separately delivered lift before
@@ -583,6 +613,7 @@ private:
     mutable std::mutex m_mutex;
     std::array<Entry, limit> m_ring{};
     Contact m_contact = Contact::Idle;
+    bool m_truncated = false;
     unsigned m_head = 0, m_size = 0;
     int m_ready = 0;
     int m_pressureLag = -1;

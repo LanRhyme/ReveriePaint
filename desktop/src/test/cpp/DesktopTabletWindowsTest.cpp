@@ -877,6 +877,61 @@ void checkDelayedTaps(Checks &check)
     check.expect(!ink.read(batch, 4, 1280, 0), "capture loss is not a timed lift");
 }
 
+void checkDelayedWinTabStart(Checks &check)
+{
+    // In a cold Compose window the first AWT press arrived after the next WinTab delivery.
+    Sample start{192, 142, .390f, 2, 1020};
+    start.eraser = true;
+    start.tiltX = 15;
+    Sample drag{245, 142, .498f, 1, 1096};
+    drag.eraser = true;
+    Sample out[4]{};
+    auto poll = [] { return DWORD(1098); };
+    WinTabPackets queue;
+    queue.publish(&start, 1, 1022);
+    queue.publish(&drag, 1, 1097);
+    check.expect(queue.read(nullptr, out, 4, poll) == 2 && out[0].ageMs == 78 && out[1].ageMs == 2 &&
+                 out[0].pressure == .390f && out[0].eraser && out[0].tiltX == 15 && out[1].pressure == .498f,
+                 "a fresh WinTab drag can confirm the original timestamped press after EDT lag");
+    check.expect(!queue.read(nullptr, out, 4, poll), "the press is never replayed");
+    queue.publish(&start, 1, 1022);
+    queue.publish(&drag, 1, 1097);
+    check.expect(queue.read(nullptr, out, 4, poll) == 1 && out[0].x == 245, "never extend a mid-stroke move");
+    // High-rate drivers can send several positions while the application is still processing the press.
+    for (int variant = 0; variant < 5; ++variant) {
+        WinTabPackets q;
+        auto middle = start;
+        middle.deviceTick = 1028;
+        middle.pressure = .425f;
+        if (variant == 1) middle.deviceTick.reset();
+        if (variant == 2) middle.eraser = false;
+        if (variant == 3) middle.deviceTick = 1019;
+        if (variant == 4) middle.deviceTick = 1100;
+        q.publish(&start, 1, 1022);
+        q.publish(&middle, 1, 1030);
+        q.publish(&drag, 1, 1097);
+        const int n = q.read(nullptr, out, 4, poll);
+        check.expect(variant ? n == 1 && out[0].x == 245 :
+                              n == 2 && out[0].pressure == .390f && out[1].pressure == .498f,
+                     "only a continuous timed prefix may connect the fresh drag to the initial pressure");
+    }
+    for (int variant = 0; variant < 8; ++variant) {
+        WinTabPackets q;
+        auto first = start;
+        auto second = drag;
+        if (variant == 0) first.deviceTick.reset();
+        if (variant == 1) second.deviceTick.reset();
+        if (variant == 2) second.deviceTick = 1019;
+        if (variant == 3) second.eraser = false;
+        q.publish(&first, 1, variant == 4 ? 960 : 1022);
+        if (variant == 5) q.cancel(1040);
+        q.publish(&second, 1, variant == 6 ? 1030 : 1097);
+        const int n = q.read(nullptr, out, variant == 7 ? 1 : 4, poll);
+        check.expect(n == (variant == 6 ? 0 : 1) && (!n || out[0].x == 245),
+                     "no start across clock, eraser, expiry, cancellation or queue boundaries");
+    }
+}
+
 void checkSplitTaps(Checks &check)
 {
     // A timer drained the press before the promoted mouse event stalled for 96 ms.
@@ -1217,6 +1272,7 @@ int main(int argc, char **argv)
     checkWinTabStatus(check);
     checkWinTabTime(check);
     checkDelayedTaps(check);
+    checkDelayedWinTabStart(check);
     checkSplitTaps(check);
     checkWinTabClockErrors(check);
     checkWinTabQueue(check);

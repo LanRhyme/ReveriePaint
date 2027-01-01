@@ -9,6 +9,7 @@ import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.input.pointer.PointerEvent
 import com.reverie.paint.desktop.core.ReverieCoreBridge
 import com.reverie.paint.model.PenTilt
+import com.reverie.paint.studio.TabletMotionSink
 import com.reverie.paint.studio.TabletPressureSource
 import com.reverie.paint.studio.home.TabletPressureStats
 import com.reverie.paint.studio.home.TabletProtocol
@@ -142,6 +143,9 @@ internal class DesktopTabletSource(
     }
 
     override fun pressure(event: PointerEvent) = tablet?.pressure(event)
+    override fun replayMotion(sink: TabletMotionSink) {
+        tablet?.replayMotion(sink)
+    }
     override fun matchedTilt() = tablet?.matchedTilt ?: PenTilt.Upright
     override fun matchedEraser() = tablet?.matchedEraser == true
 }
@@ -202,6 +206,7 @@ internal class DesktopTablet(
     private val queue = TabletSamples(System.currentTimeMillis(), status?.stats)
     val matchedTilt get() = queue.matchedTilt
     val matchedEraser get() = queue.matchedEraser
+    fun replayMotion(sink: TabletMotionSink) = queue.replayMotion(sink)
     private var closed = false
     // Bound the age of queued packets even when the pen leaves the drawing area.
     private val drain = Timer(32) {
@@ -236,6 +241,7 @@ internal class DesktopTablet(
         val matched = queue.matchAwt(
             point.x, point.y, transform.scaleX, transform.scaleY, mouse.`when`, now, status,
             primaryPress = mouse.id == MouseEvent.MOUSE_PRESSED && mouse.button == MouseEvent.BUTTON1,
+            dragging = mouse.id == MouseEvent.MOUSE_DRAGGED && SwingUtilities.isLeftMouseButton(mouse),
         )
         val value = if (matched == null && mouse === pressed && queue.timely(mouse.`when`, now)) {
             pressed = null
@@ -296,16 +302,23 @@ internal class TabletSamples(
     private val firstEvent = LongArray(CAPACITY)
     private val lifted = LongArray(CAPACITY)
     private var lastLift = Long.MIN_VALUE
+    private var openStart = -1
+    private var matched = -1
+    private var motionAnchor = -1
+    private var replayFrom = -1
     private var awaitingLift = false
     private var head = 0
     private var size = 0
 
     private fun clear(expectLift: Boolean = false) {
         size = 0
+        openStart = -1
+        motionAnchor = -1
         awaitingLift = expectLift
     }
 
     fun accept(count: Int, now: Long) {
+        replayFrom = -1
         val elapsed = now - lastPoll
         lastPoll = now
         if (elapsed < 0 || count !in 0..CAPACITY) {
@@ -313,10 +326,12 @@ internal class TabletSamples(
             lastLift = Long.MIN_VALUE
             return
         }
-        // Keep enough history to pair a delayed, timestamped press with a later lift.
-        // An open contact and untimed input still expire at AGE_MS in eligible().
+        // A delayed press needs its original timestamp and a later lift or confirmed WinTab drag.
+        // Ordinary motion and untimed input still expire at AGE_MS.
         if (elapsed > TAP_HISTORY_MS) {
             size = 0
+            openStart = -1
+            motionAnchor = -1
             lastLift = Long.MIN_VALUE
         }
         for (i in 0 until count) {
@@ -349,7 +364,11 @@ internal class TabletSamples(
         // without letting subsequent zero-pressure hover packets move this boundary.
         if (!awaitingLift) return
         awaitingLift = false
+        openStart = -1
         lastLift = end
+        // The last matched point was already consumed. It still anchors the next drag,
+        // so it needs the same lift boundary as the unconsumed positions below.
+        if (motionAnchor >= 0 && lifted[motionAnchor] == Long.MAX_VALUE) lifted[motionAnchor] = end
         for (i in 1..size) {
             val index = (head - i + CAPACITY) % CAPACITY
             if (lifted[index] != Long.MAX_VALUE) break
@@ -360,6 +379,8 @@ internal class TabletSamples(
     }
 
     private fun append(at: Int, time: Long, earliest: Long) {
+        if (head == motionAnchor) motionAnchor = -1
+        if (!awaitingLift) openStart = head else if (openStart == head) openStart = -1
         awaitingLift = true
         buffer.copyInto(points, head * 3, at, at + 3)
         val axes = TILT_OFFSET + at / STRIDE * 2
@@ -376,16 +397,34 @@ internal class TabletSamples(
 
     fun matchAwt(
         x: Int, y: Int, scaleX: Double, scaleY: Double, eventTime: Long, now: Long, status: TabletReaderStatus?,
-        primaryPress: Boolean = false,
+        primaryPress: Boolean = false, dragging: Boolean = false,
+    ): Float? {
+        val previous = motionAnchor
+        val pressure = findAwt(x, y, scaleX, scaleY, eventTime, now, status, primaryPress, dragging)
+        motionAnchor = if (pressure != null && (primaryPress || dragging) && status?.winTabOnly == true &&
+            firstEvent[matched] != UNTIMED && abs(eventTime - received[matched]) <= WIN_TAB_PROMOTION_MS
+        ) matched else -1
+        if (dragging && previous >= 0 && motionAnchor >= 0) {
+            replayFrom = confirmedMotion(previous, motionAnchor, now)
+        }
+        return pressure
+    }
+
+    private fun findAwt(
+        x: Int, y: Int, scaleX: Double, scaleY: Double, eventTime: Long, now: Long, status: TabletReaderStatus?,
+        primaryPress: Boolean, dragging: Boolean,
     ): Float? {
         val primary = match((x * scaleX).toFloat(), (y * scaleY).toFloat(), eventTime, now)
         // At 400% a rounded AWT point and a WinTab point can differ by (+3, +3) pixels.
         // A stalled primary press can also be promoted one system tick after PK_TIME.
         // Only recover a unique sample. Never combine spatial and temporal tolerances.
-        val delayedPress = primaryPress && now - eventTime > AGE_MS
+        val lag = now - eventTime
+        val delayedPress = primaryPress && lag > AGE_MS
+        val checkStart = primaryPress && lag > AGE_MS - DRIVER_DELAY_MS && openStart >= 0
+        val checkDrag = dragging && lag > AGE_MS - DRIVER_DELAY_MS && motionAnchor >= 0
         if (primary != null || size == 0 || scaleX != scaleY || scaleX !in 1.0..5.0 ||
-            (!delayedPress && scaleX < 4.0) ||
-            x < 0 || y < 0 || now - eventTime !in 0..TAP_HISTORY_MS || status?.winTabOnly != true
+            (!delayedPress && !checkStart && !checkDrag && scaleX < 4.0) ||
+            x < 0 || y < 0 || lag !in 0..TAP_HISTORY_MS || status?.winTabOnly != true
         ) return primary
         val scale = scaleX.toFloat()
         val delay = if (delayedPress) WIN_TAB_PROMOTION_MS else DRIVER_DELAY_MS
@@ -393,10 +432,17 @@ internal class TabletSamples(
         for (i in 1..size) {
             val index = (head - i + CAPACITY) % CAPACITY
             val late = delayedPress && eventTime - received[index] > DRIVER_DELAY_MS
-            val margin = if (scaleX >= 4.0 && !late) 1f else 0f
-            if (!eligible(index, eventTime, now, delay) ||
-                !inWinTabCell(points[index * 3], x, scale, margin) ||
+            val start = checkStart && i > 1 && index == openStart && confirmedStart(index, eventTime, now)
+            // The initial draw can itself stall the EDT. Match a buffered drag only to
+            // the original event and verify continuity with the last confirmed point.
+            val drag = checkDrag && eventTime >= firstEvent[index] && eventTime < lifted[index] &&
+                received[index] < lifted[index] && abs(eventTime - received[index]) <= DRIVER_DELAY_MS
+            val margin = if (start || drag || scaleX >= 4.0 && !late) 1f else 0f
+            if (!inWinTabCell(points[index * 3], x, scale, margin) ||
                 !inWinTabCell(points[index * 3 + 1], y, scale, margin)
+            ) continue
+            if (!start && !eligible(index, eventTime, now, delay) &&
+                !(drag && confirmedMotion(motionAnchor, index, now) >= 0)
             ) continue
             if (candidate >= 0 || firstEvent[index] == UNTIMED ||
                 abs(received[index] - eventTime) > delay
@@ -404,6 +450,24 @@ internal class TabletSamples(
             candidate = i
         }
         return consume(candidate)
+    }
+
+    // A stalled press can be followed by a fresh drag before Compose sees the down.
+    // Never substitute the drag's axes, borrow a different contact or extend the clock tolerance.
+    private fun confirmedStart(index: Int, eventTime: Long, now: Long): Boolean {
+        val down = received[index]
+        if (firstEvent[index] == UNTIMED || eventTime < firstEvent[index] ||
+            abs(down - eventTime) > DRIVER_DELAY_MS || now - down !in 0..TAP_HISTORY_MS
+        ) return false
+        var last = down
+        var next = (index + 1) % CAPACITY
+        while (next != head) {
+            if (firstEvent[next] == UNTIMED || received[next] < last || eraser[next] != eraser[index]) return false
+            last = received[next]
+            if (last - down > DRIVER_DELAY_MS && timely(last, now)) return true
+            next = (next + 1) % CAPACITY
+        }
+        return false
     }
 
     private fun inWinTabCell(pixel: Float, logical: Int, scale: Float, margin: Float): Boolean {
@@ -429,6 +493,7 @@ internal class TabletSamples(
     fun match(x: Float, y: Float, eventTime: Long, now: Long): Float? {
         matchedTilt = PenTilt.Upright
         matchedEraser = false
+        replayFrom = -1
         if (now - eventTime !in 0..TAP_HISTORY_MS || !x.isFinite() || !y.isFinite()) return null
         var best = -1
         var distance = RADIUS_PX * RADIUS_PX
@@ -461,12 +526,52 @@ internal class TabletSamples(
         return if (valid) pressure else null
     }
 
+    // AWT may merge several mouse drags into one. Only replay positions between two
+    // confirmed events in a single timed contact. Never guess across a reset, lift or tool flip.
+    private fun confirmedMotion(start: Int, end: Int, now: Long): Int {
+        val first = (start + 1) % CAPACITY
+        // The anchor was delivered earlier. Bound the age of the samples that will be
+        // replayed and each gap, including the first one, instead of expiring the entire span.
+        if (now - received[first] !in 0..TAP_HISTORY_MS || received[end] - received[start] < 2) {
+            return -1
+        }
+        var index = start
+        while (index != end) {
+            val next = (index + 1) % CAPACITY
+            if (firstEvent[next] == UNTIMED || received[next] - received[index] !in 0..TAP_HISTORY_MS ||
+                lifted[next] != lifted[start] || eraser[next] != eraser[start] ||
+                !points[next * 3].isFinite() || !points[next * 3 + 1].isFinite()
+            ) return -1
+            index = next
+        }
+        return first
+    }
+
+    fun replayMotion(sink: TabletMotionSink) {
+        var index = replayFrom
+        if (index < 0) return
+        replayFrom = -1
+        val end = motionAnchor
+        while (index != end) {
+            val offset = index * 3
+            val accepted = sink.sample(
+                points[offset] - points[end * 3], points[offset + 1] - points[end * 3 + 1],
+                received[end] - received[index], points[offset + 2], tiltAt(index),
+            )
+            if (accepted) stats?.matched?.record(points[offset + 2])
+            index = (index + 1) % CAPACITY
+        }
+    }
+
+    private fun tiltAt(index: Int) = PenTilt.of(tilt[index * 3], tilt[index * 3 + 1], tilt[index * 3 + 2])
+
     private fun consume(best: Int): Float? {
         if (best < 0) return null
         // A coalesced AWT move also retires every older point.
         size = best - 1
         val index = (head - best + CAPACITY) % CAPACITY
-        matchedTilt = PenTilt.of(tilt[index * 3], tilt[index * 3 + 1], tilt[index * 3 + 2])
+        matched = index
+        matchedTilt = tiltAt(index)
         matchedEraser = eraser[index]
         return points[index * 3 + 2]
     }
