@@ -5,10 +5,6 @@
 package com.reverie.paint.ui.painting.animation
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,8 +36,10 @@ import com.reverie.paint.core.ShiftTraceGestureMode
 import com.reverie.paint.core.ShiftTraceTarget
 import com.reverie.paint.core.animationResetShiftTrace
 import com.reverie.paint.core.animationToggleShiftTrace
+import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
+import com.reverie.paint.ui.components.transition.rememberPanelMotion
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 
@@ -62,10 +60,11 @@ internal fun ShiftTraceCapsule(
     val haptics = LocalHapticFeedback.current
     val shape = Theme.cornerShape(20.dp)
 
+    val barMotion = rememberPanelMotion(PanelEdge.TOP)
     AnimatedVisibility(
         visible = vm.anim.shiftTraceActive,
-        enter = slideInVertically { -it } + fadeIn(),
-        exit = slideOutVertically { -it } + fadeOut(),
+        enter = barMotion.enter,
+        exit = barMotion.exit,
         modifier = modifier,
     ) {
         Row(

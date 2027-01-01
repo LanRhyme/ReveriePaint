@@ -5,11 +5,6 @@
 package com.reverie.paint.ui.painting.quickbrush
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,6 +53,8 @@ import com.reverie.paint.core.applyTool
 import com.reverie.paint.core.UI_CMD_OPEN_BRUSH_PANEL
 import com.reverie.paint.core.requestUiCommand
 import com.reverie.paint.core.showActionToast
+import com.reverie.paint.ui.painting.FloatingPillCollapseTransition
+import com.reverie.paint.ui.painting.OnFloatingPanelSettled
 import com.reverie.paint.ui.painting.workspace.StudioBrushStrip
 import com.reverie.paint.ui.painting.workspace.StudioQuickGrid
 import com.reverie.paint.core.selectBrushPreset
@@ -85,14 +83,7 @@ import com.reverie.paint.core.persistQuickBrushState
 import com.reverie.paint.core.reapplyQuickBrushAnchor
 import com.reverie.paint.ui.painting.brush.brushCategoryDisplayName
 import top.reverienook.revo.ui.pressScale
-
-private data class QuickBrushCollapseTransition(
-    val originX: Float,
-    val originY: Float,
-    val oldW: Float,
-    val oldH: Float,
-    val mode: FloatingCollapseAnchorMode,
-)
+import top.reverienook.revo.ui.revoResize
 
 /**
  * 悬浮快捷笔刷胶囊小窗 (QuickBrushWindow)
@@ -132,7 +123,7 @@ fun QuickBrushWindow(
     var windowSize by remember { mutableStateOf(IntSize.Zero) }
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var isDragging by remember { mutableStateOf(false) }
-    var collapseTransition by remember { mutableStateOf<QuickBrushCollapseTransition?>(null) }
+    var collapseTransition by remember { mutableStateOf<FloatingPillCollapseTransition?>(null) }
     val transitionScratch = remember { WindowOrigin() }
 
     LaunchedEffect(vm.floatingHostWidthPx, vm.floatingHostHeightPx) {
@@ -227,12 +218,9 @@ fun QuickBrushWindow(
         else (48f * uiScale).dp.toPx()
     }
 
-    LaunchedEffect(isCollapsed, windowSize) {
-        if (collapseTransition != null && windowSize != IntSize.Zero) {
-            kotlinx.coroutines.delay(220)
-            collapseTransition = null
-            vm.persistQuickBrushState(updateAnchor = true)
-        }
+    OnFloatingPanelSettled(collapseTransition, windowSize) {
+        collapseTransition = null
+        vm.persistQuickBrushState(updateAnchor = true)
     }
 
     fun toggleCollapsed(nextCollapsed: Boolean) {
@@ -243,7 +231,7 @@ fun QuickBrushWindow(
             vm.quickBrushWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
         }
         val mode = if (isVertical) FloatingCollapseAnchorMode.TOP_GRIP else FloatingCollapseAnchorMode.LEFT_GRIP
-        collapseTransition = QuickBrushCollapseTransition(
+        collapseTransition = FloatingPillCollapseTransition(
             originX = vm.quickBrushWindowX,
             originY = vm.quickBrushWindowY,
             oldW = curW,
@@ -363,7 +351,7 @@ fun QuickBrushWindow(
                     hazeState = hazeState,
                 )
                 .evadablePanelContent(vm, UiPanelSlot.QUICK_BRUSH)
-                .animateContentSize(Motion.enterSpring())
+                .revoResize(durationMillis = 255)
                 .onGloballyPositioned { windowCoords = it }
         ) {
             if (isCollapsed) {
@@ -641,8 +629,8 @@ fun QuickBrushWindow(
         ) {
             AnimatedVisibility(
                 visible = currentToast != null,
-                enter = fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.84f),
-                exit = fadeOut(Motion.exitTween(150)) + scaleOut(Motion.exitTween(150), targetScale = 0.84f),
+                enter = Motion.popupEnterTransition(TransformOrigin.Center),
+                exit = Motion.popupExitTransition(TransformOrigin.Center),
             ) {
                 if (currentToast != null) {
                     Box(

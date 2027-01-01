@@ -8,10 +8,6 @@ import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -76,6 +72,7 @@ import com.reverie.paint.core.updateBrushColor
 import com.reverie.paint.model.DragGripSpec
 import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.FloatingCollapseAnchorMode
+import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.computeEyedropperOffsetXDp
@@ -86,6 +83,7 @@ import com.reverie.paint.model.shouldUseDarkEyedropperCrosshair
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
+import com.reverie.paint.ui.components.transition.rememberPanelMotion
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.parseColor
@@ -771,10 +769,11 @@ fun ReferenceWindow(
         }
 
         // 2. Top Navigation Bar (Overlaid on top)
+        val topBarMotion = rememberPanelMotion(PanelEdge.TOP)
         androidx.compose.animation.AnimatedVisibility(
             visible = !vm.referenceBarsCollapsed,
-            enter = fadeIn(Motion.enterSpring()) + slideInVertically(Motion.enterSpring()) { -it },
-            exit = fadeOut(Motion.exitTween(150)) + slideOutVertically(Motion.exitTween(150)) { -it },
+            enter = topBarMotion.enter,
+            exit = topBarMotion.exit,
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
             ReferenceTopBar(
@@ -816,10 +815,11 @@ fun ReferenceWindow(
         }
 
         // 4. Bottom Navigation Bar (Overlaid at bottom)
+        val bottomBarMotion = rememberPanelMotion(PanelEdge.BOTTOM)
         androidx.compose.animation.AnimatedVisibility(
             visible = !vm.referenceBarsCollapsed,
-            enter = fadeIn(Motion.enterSpring()) + slideInVertically(Motion.enterSpring()) { it },
-            exit = fadeOut(Motion.exitTween(150)) + slideOutVertically(Motion.exitTween(150)) { it },
+            enter = bottomBarMotion.enter,
+            exit = bottomBarMotion.exit,
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             ReferenceBottomBar(
@@ -868,8 +868,8 @@ fun ReferenceWindow(
         // 7. In-App Album Picker (Directly select & deselect reference photos)
         androidx.compose.animation.AnimatedVisibility(
             visible = showAlbumPicker,
-            enter = fadeIn(Motion.enterSpring()),
-            exit = fadeOut(Motion.exitTween(150)),
+            enter = Motion.fadeEnter(),
+            exit = Motion.fadeExit(),
         ) {
             ReferenceAlbumPickerSheet(
                 vm = vm,

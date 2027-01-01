@@ -35,10 +35,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.spring
 import top.reverienook.revo.ui.liquidHighlight
 import top.reverienook.revo.ui.pressScale
 
@@ -57,7 +57,7 @@ internal fun GlyphButton(
     val animBg by animateColorAsState(
         targetValue = if (active) Morandi.accent.copy(alpha = 0.28f)
         else Morandi.panelHi.copy(alpha = BUTTON_ALPHA),
-        animationSpec = spring(stiffness = 500f),
+        animationSpec = Motion.colorSpec(),
         label = "glyphBtnBg",
     )
     Box(
@@ -97,12 +97,12 @@ internal fun GlyphTextButton(
     val animBg by animateColorAsState(
         targetValue = if (active) Morandi.accent.copy(alpha = 0.28f)
         else Morandi.panelHi.copy(alpha = BUTTON_ALPHA),
-        animationSpec = spring(stiffness = 500f),
+        animationSpec = Motion.colorSpec(),
         label = "glyphTextBtnBg",
     )
     val animText by animateColorAsState(
         targetValue = if (active) Morandi.accent else Morandi.text,
-        animationSpec = spring(stiffness = 500f),
+        animationSpec = Motion.colorSpec(),
         label = "glyphTextBtnText",
     )
     Row(
@@ -151,7 +151,7 @@ internal fun IconButtonBox(
     val animBg by animateColorAsState(
         targetValue = if (active) Morandi.accent.copy(alpha = 0.28f)
         else Morandi.panelHi.copy(alpha = BUTTON_ALPHA),
-        animationSpec = spring(stiffness = 500f),
+        animationSpec = Motion.colorSpec(),
         label = "iconBtnBg",
     )
     Box(

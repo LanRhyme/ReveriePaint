@@ -10,8 +10,6 @@ package com.reverie.paint.ui.painting.plugin
 
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -61,6 +59,7 @@ import com.reverie.paint.core.requestInstallMarketPlugin
 import com.reverie.paint.core.setPluginEnabled
 import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginType
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoSwitch
@@ -386,8 +385,8 @@ internal fun PluginIconTile(
         if (showDisabledBadge) {
             AnimatedVisibility(
                 visible = isDisabled,
-                enter = fadeIn(),
-                exit = fadeOut(),
+                enter = Motion.fadeEnter(),
+                exit = Motion.fadeExit(),
             ) {
                 Box(
                     modifier = Modifier

@@ -5,7 +5,6 @@
 package com.reverie.paint.ui.painting.quickaction
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -23,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -67,6 +67,8 @@ import com.reverie.paint.model.resolveCollapseTransitionOrigin
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.reportUiSlot
+import com.reverie.paint.ui.painting.FloatingPillCollapseTransition
+import com.reverie.paint.ui.painting.OnFloatingPanelSettled
 import com.reverie.paint.ui.painting.panels.CustomIconGlyph
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
@@ -75,14 +77,7 @@ import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.pressScale
-
-private data class QuickActionCollapseTransition(
-    val originX: Float,
-    val originY: Float,
-    val oldW: Float,
-    val oldH: Float,
-    val mode: FloatingCollapseAnchorMode,
-)
+import top.reverienook.revo.ui.revoResize
 
 /**
  * 悬浮快捷操作小窗 (QuickActionWindow)
@@ -145,7 +140,7 @@ fun QuickActionWindow(
     var windowSize by remember { mutableStateOf(IntSize.Zero) }
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var isDragging by remember { mutableStateOf(false) }
-    var collapseTransition by remember { mutableStateOf<QuickActionCollapseTransition?>(null) }
+    var collapseTransition by remember { mutableStateOf<FloatingPillCollapseTransition?>(null) }
     val transitionScratch = remember { WindowOrigin() }
 
     LaunchedEffect(vm.floatingHostWidthPx, vm.floatingHostHeightPx) {
@@ -219,12 +214,9 @@ fun QuickActionWindow(
         }
     }
 
-    LaunchedEffect(isCollapsed, windowSize) {
-        if (collapseTransition != null && windowSize != IntSize.Zero) {
-            kotlinx.coroutines.delay(220)
-            collapseTransition = null
-            vm.persistQuickActionsState(updateAnchor = true)
-        }
+    OnFloatingPanelSettled(collapseTransition, windowSize) {
+        collapseTransition = null
+        vm.persistQuickActionsState(updateAnchor = true)
     }
 
     fun toggleCollapsed(nextCollapsed: Boolean) {
@@ -239,7 +231,7 @@ fun QuickActionWindow(
             QuickActionLayoutMode.COLUMN -> FloatingCollapseAnchorMode.TOP_GRIP
             QuickActionLayoutMode.GRID_2, QuickActionLayoutMode.GRID_3 -> FloatingCollapseAnchorMode.TOP_LEFT
         }
-        collapseTransition = QuickActionCollapseTransition(
+        collapseTransition = FloatingPillCollapseTransition(
             originX = vm.quickActionWindowX,
             originY = vm.quickActionWindowY,
             oldW = curW,
@@ -358,7 +350,7 @@ fun QuickActionWindow(
                     hazeState = hazeState,
                 )
                 .evadablePanelContent(vm, UiPanelSlot.QUICK_ACTION)
-                .animateContentSize(Motion.enterSpring())
+                .revoResize(durationMillis = 255)
                 .onGloballyPositioned { windowCoords = it },
         ) {
             if (isCollapsed) {
@@ -652,10 +644,8 @@ fun QuickActionWindow(
         ) {
             AnimatedVisibility(
                 visible = toastText != null,
-                enter = androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                    androidx.compose.animation.scaleIn(Motion.enterSpring(), initialScale = 0.82f),
-                exit = androidx.compose.animation.fadeOut(Motion.exitTween(150)) +
-                    androidx.compose.animation.scaleOut(Motion.exitTween(150), targetScale = 0.82f),
+                enter = Motion.popupEnterTransition(TransformOrigin.Center),
+                exit = Motion.popupExitTransition(TransformOrigin.Center),
             ) {
                 if (toastText != null) {
                     Box(

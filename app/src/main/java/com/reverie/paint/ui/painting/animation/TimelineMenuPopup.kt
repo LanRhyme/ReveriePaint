@@ -116,7 +116,7 @@ internal fun FrameMenuItem(
             if (isDestructive) Morandi.error.copy(alpha = 0.16f)
             else Morandi.accent.copy(alpha = 0.16f)
         } else Color.Transparent,
-        animationSpec = Motion.springSpec(stiffness = 600f),
+        animationSpec = Motion.colorSpec(),
         label = "menuItemBg",
     )
 

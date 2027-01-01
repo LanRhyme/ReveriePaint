@@ -5,10 +5,10 @@
 package com.reverie.paint.ui.painting
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -68,6 +68,7 @@ import com.reverie.paint.core.*
 import com.reverie.paint.model.Tool
 import com.reverie.paint.ui.theme.systemHoverIcon
 import com.reverie.paint.ui.components.noRippleClickable
+import com.reverie.paint.ui.components.transition.reorderableRowMotion
 import com.reverie.paint.ui.theme.Morandi
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.style.TextOverflow
@@ -302,7 +303,7 @@ fun ToolbarCustomizeDialog(
                                         isEnabled -> Morandi.panel.copy(alpha = 0.35f)
                                         else -> Color.Transparent
                                     },
-                                    animationSpec = tween(150),
+                                    animationSpec = Motion.colorSpec(),
                                     label = "row_bg"
                                 )
 
@@ -363,12 +364,11 @@ fun ToolbarCustomizeDialog(
                                             }
                                         )
                                     },
-                                    modifier = Modifier
-                                        .animateItem(
-                                            fadeInSpec = null,
-                                            fadeOutSpec = null,
-                                            placementSpec = tween(180)
-                                        )
+                                    modifier = Modifier.reorderableRowMotion(
+                                        scope = this,
+                                        dragging = isBeingDragged,
+                                        fade = false,
+                                    )
                                         .fillMaxWidth()
                                         .height(rowHeight)
                                         .background(rowBg)
@@ -589,7 +589,7 @@ private fun PluginEntryRow(
     val badgeShape = Theme.cornerShape(9.dp)
     val rowBg by animateColorAsState(
         targetValue = if (isEnabled) Morandi.panel.copy(alpha = 0.35f) else Color.Transparent,
-        animationSpec = tween(150),
+        animationSpec = Motion.colorSpec(),
         label = "plugin_row_bg",
     )
     Row(

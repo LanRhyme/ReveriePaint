@@ -4,12 +4,6 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -50,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.noRippleClickable
+import com.reverie.paint.ui.components.transition.PanelContent
 import com.reverie.paint.ui.painting.ExportTabPage
 import com.reverie.paint.ui.painting.InfiniteExportOverlay
 import com.reverie.paint.ui.painting.InfiniteExportSettings
@@ -61,7 +56,6 @@ import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
-import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.glassBorder
@@ -197,7 +191,6 @@ fun SettingsPanel(
             val panelTextStyle = LocalTextStyle.current
             PaintRevoTheme(vm) {
                 val colors = RevoTheme.colors
-                val motion = RevoTheme.motion
                 RevoSegmentedBar(
                     count = tabs.size,
                     selectedIndex = selectedTabIdx,
@@ -236,15 +229,9 @@ fun SettingsPanel(
                 Spacer(Modifier.height(10.dp))
 
                 CompositionLocalProvider(LocalTextStyle provides panelTextStyle) {
-                    AnimatedContent(
+                    PanelContent(
                         targetState = currentTab,
-                        transitionSpec = {
-                            if (motion == RevoMotion.Off) {
-                                (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                            } else {
-                                fadeIn(motion.exitTween(180)) togetherWith fadeOut(motion.exitTween(120))
-                            }
-                        },
+                        depth = { it.ordinal },
                         modifier = Modifier.weight(1f, fill = false),
                         label = "SettingsTabTransition",
                     ) { tab ->

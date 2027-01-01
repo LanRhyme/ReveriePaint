@@ -6,11 +6,7 @@ package com.reverie.paint.ui.painting.panels
 
 import com.reverie.paint.ui.components.SliderReadout
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -63,7 +59,9 @@ import com.reverie.paint.model.descRes
 import com.reverie.paint.model.iconRes
 import com.reverie.paint.model.labelRes
 import com.reverie.paint.ui.components.QuickSliderStyleSelector
+import com.reverie.paint.ui.components.transition.PanelContent
 import com.reverie.paint.ui.painting.CanvasEditMenuCustomizeDialog
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.paintShape
 import kotlin.math.roundToInt
@@ -84,15 +82,14 @@ internal fun SettingsTabPage(
     onClose: () -> Unit,
 ) {
     val colors = RevoTheme.colors
-    val motion = RevoTheme.motion
     var currentSubPage by remember { mutableStateOf<String?>(null) }
     var canvasEditMenuCustomizeOpen by remember { mutableStateOf(false) }
     var selectingTriggerForAction by remember { mutableStateOf<GestureTrigger?>(null) }
 
     AnimatedVisibility(
         visible = canvasEditMenuCustomizeOpen,
-        enter = fadeIn(motion.enterSpring()),
-        exit = fadeOut(motion.exitTween(150)),
+        enter = Motion.fadeEnter(),
+        exit = Motion.fadeExit(),
     ) {
         CanvasEditMenuCustomizeDialog(vm, onDismiss = { canvasEditMenuCustomizeOpen = false })
     }
@@ -106,12 +103,9 @@ internal fun SettingsTabPage(
         )
     }
 
-    AnimatedContent(
+    PanelContent(
         targetState = currentSubPage,
-        transitionSpec = {
-            fadeIn(motion.enterSpring())
-                .togetherWith(fadeOut(motion.exitTween(100)))
-        },
+        depth = { if (it == null) 0 else 1 },
         label = "SettingsSubPageTransition",
     ) { subPage ->
         when (subPage) {

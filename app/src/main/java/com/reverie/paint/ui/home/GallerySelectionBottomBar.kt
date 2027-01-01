@@ -5,15 +5,8 @@
 package com.reverie.paint.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -41,11 +35,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
-import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
+import top.reverienook.revo.ui.RevoCheckIcon
 import top.reverienook.revo.ui.liquidHighlight
 import top.reverienook.revo.ui.pressScale
 
@@ -134,7 +128,7 @@ private fun SelectionActionButton(
     val interactionSource = remember { MutableInteractionSource() }
     val contentColor by animateColorAsState(
         targetValue = if (enabled) tint else colors.subText.copy(alpha = 0.38f),
-        animationSpec = Motion.exitTween(180),
+        animationSpec = Motion.colorSpec(),
         label = "ActionBtnColor",
     )
     val haptic = LocalHapticFeedback.current
@@ -196,29 +190,18 @@ internal fun CardSelectionBadge(
 ) {
     AnimatedVisibility(
         visible = isSelectMode,
-        enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-            EnterTransition.None
-        } else {
-            scaleIn(Motion.springSpec(dampingRatio = 0.7f, stiffness = 400f)) + fadeIn(Motion.exitTween(160))
-        },
-        exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-            ExitTransition.None
-        } else {
-            scaleOut(Motion.exitTween(120)) + fadeOut(Motion.exitTween(120))
-        },
+        enter = Motion.popupEnterTransition(TransformOrigin.Center),
+        exit = Motion.popupExitTransition(TransformOrigin.Center),
         modifier = modifier,
     ) {
         val bgColor by animateColorAsState(
             targetValue = if (isSelected) colors.accent else Color(0xFF141418).copy(alpha = 0.48f),
-            animationSpec = Motion.exitTween(180),
+            animationSpec = Motion.colorSpec(),
             label = "BadgeBgColor",
         )
         val badgeScale by animateFloatAsState(
             targetValue = if (isSelected) 1.08f else 1.0f,
-            animationSpec = Motion.springSpec(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            ),
+            animationSpec = Motion.spatial(215, bounce = 0.20f, visibilityThreshold = 0.001f),
             label = "BadgeScale",
         )
 
@@ -232,26 +215,7 @@ internal fun CardSelectionBadge(
                 .border(1.5.dp, Color.White.copy(alpha = 0.92f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            AnimatedVisibility(
-                visible = isSelected,
-                enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                    EnterTransition.None
-                } else {
-                    scaleIn(Motion.springSpec(dampingRatio = 0.65f, stiffness = 500f)) + fadeIn(Motion.exitTween(120))
-                },
-                exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                    ExitTransition.None
-                } else {
-                    scaleOut(Motion.exitTween(100)) + fadeOut(Motion.exitTween(100))
-                },
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_check),
-                    contentDescription = null,
-                    tint = colors.onAccent,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
+            RevoCheckIcon(checked = isSelected, tint = colors.onAccent, size = 15.dp)
         }
     }
 }

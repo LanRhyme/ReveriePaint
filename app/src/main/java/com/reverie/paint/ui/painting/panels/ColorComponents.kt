@@ -8,7 +8,6 @@ import com.reverie.paint.model.QuickSliderInput
 import com.reverie.paint.ui.components.NumberInputSpec
 import com.reverie.paint.ui.components.PaintNumberDialog
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 
 import android.content.ClipboardManager
 import android.content.Context
@@ -32,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.components.noRippleClickable
 import androidx.compose.material3.OutlinedTextField
@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.reverie.paint.model.ColorCompareBubbleGeometry
@@ -243,7 +244,7 @@ fun CompactHsvSlider(
     var isInteracting by remember { mutableStateOf(false) }
     val thumbScale by animateFloatAsState(
         targetValue = if (isInteracting) 1.24f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 540f),
+        animationSpec = Motion.spatial(235, bounce = 0.16f),
         label = "compactHsvThumbScale",
     )
 
@@ -977,19 +978,8 @@ fun CompactColorPickerPopup(
                 androidx.compose.animation.AnimatedVisibility(
                     visible = isVisible,
                     modifier = Modifier.offset(x = offset.x, y = offset.y),
-                    enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(150)) +
-                            androidx.compose.animation.scaleIn(
-                                initialScale = 0.88f,
-                                animationSpec = androidx.compose.animation.core.spring(
-                                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
-                                    stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
-                                )
-                            ),
-                    exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)) +
-                            androidx.compose.animation.scaleOut(
-                                targetScale = 0.88f,
-                                animationSpec = androidx.compose.animation.core.tween(120)
-                            )
+                    enter = Motion.popupEnterTransition(TransformOrigin.Center),
+                    exit = Motion.popupExitTransition(TransformOrigin.Center),
                 ) {
                     Box(
                         modifier = Modifier

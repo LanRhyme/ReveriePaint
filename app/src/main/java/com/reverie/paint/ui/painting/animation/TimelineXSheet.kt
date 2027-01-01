@@ -5,7 +5,6 @@
 package com.reverie.paint.ui.painting.animation
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -69,6 +68,7 @@ import com.reverie.paint.core.refreshFrameThumbs
 import com.reverie.paint.core.setCurrentLayer
 import com.reverie.paint.model.AnimationLayerOps
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
 
@@ -140,13 +140,14 @@ internal fun TimelineXSheet(
     }
 
     // 当前帧变化时自动滚到可见区 (播放中用瞬时滚动, 避免动画追不上帧率)
-    LaunchedEffect(currentTime, rowPx, viewportHPx, rowCount) {
+    LaunchedEffect(currentTime, rowPx, viewportHPx, rowCount, Motion.currentSpeed) {
         if (viewportHPx <= 0f || rowPx <= 0f) return@LaunchedEffect
         val top = currentTime * rowPx
         val viewTop = vScroll.value.toFloat()
         if (top >= viewTop && top + rowPx <= viewTop + viewportHPx) return@LaunchedEffect
         val target = (top - (viewportHPx - rowPx) / 2f).roundToInt().coerceIn(0, vScroll.maxValue)
-        if (vm.anim.isPlaying) vScroll.scrollTo(target) else vScroll.animateScrollTo(target)
+        if (vm.anim.isPlaying || !Motion.enabled) vScroll.scrollTo(target)
+        else vScroll.animateScrollTo(target, Motion.spatial(265))
     }
 
     val liveTracks = rememberUpdatedState(tracks)
@@ -532,7 +533,7 @@ private fun XSheetTrackHeader(
         } else {
             Morandi.panelHi.copy(alpha = 0.45f)
         },
-        animationSpec = spring(stiffness = 500f),
+        animationSpec = Motion.colorSpec(),
         label = "xsheetTrackHeaderBg",
     )
     Box(

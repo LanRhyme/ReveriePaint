@@ -4,7 +4,6 @@
 
 package com.reverie.paint.ui.home.stylus
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +49,7 @@ import top.reverienook.revo.ui.RevoSettingSlider
 import top.reverienook.revo.ui.RevoSettingSwitch
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.revoResize
 
 /** 固定标题与操作区，仅滚动设备配置。 */
 @Composable
@@ -70,7 +70,7 @@ internal fun StylusConfigDialog(
         Column(
             modifier = Modifier.weight(1f, fill = false)
                 .fillMaxWidth()
-                .animateContentSize(RevoTheme.motion.springSpec(dampingRatio = 1f))
+                .revoResize()
                 .verticalScroll(rememberScrollState()),
             content = content,
         )

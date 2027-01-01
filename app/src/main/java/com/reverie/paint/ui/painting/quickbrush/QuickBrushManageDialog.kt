@@ -5,6 +5,7 @@
 package com.reverie.paint.ui.painting.quickbrush
 
 import com.reverie.paint.ui.components.SliderReadout
+import com.reverie.paint.ui.components.transition.reorderableRowMotion
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -619,13 +620,12 @@ private fun QuickBrushFavoritesSection(
                     val isFirst = index == 0
                     val isLast = index == favoritePresets.size - 1
                     Row(
-                        modifier = Modifier
+                        modifier = Modifier.reorderableRowMotion(this)
                             .fillMaxWidth()
                             .clip(Theme.cornerShape(10.dp))
                             .background(colors.panelHi)
                             .border(1.dp, colors.hairline, Theme.cornerShape(10.dp))
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                            .animateItem(),
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {

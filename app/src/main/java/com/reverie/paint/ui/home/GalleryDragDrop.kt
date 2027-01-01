@@ -6,8 +6,6 @@ package com.reverie.paint.ui.home
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateOffsetAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,7 +73,7 @@ internal fun FloatingDragProxy(
     val dragLift = remember(project.filePath) {
         Animatable(if (Motion.currentSpeed == UiAnimationSpeed.OFF) 1f else 0.82f)
     }
-    LaunchedEffect(project.filePath) {
+    LaunchedEffect(project.filePath, Motion.currentSpeed) {
         if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
             dragLift.snapTo(1f)
         } else {
@@ -83,21 +81,11 @@ internal fun FloatingDragProxy(
         }
     }
 
-    // 阻尼弹簧惯性跟随: 赋予代理卡片真实物理质量感 (动效关闭时瞬时跟随)
-    val smoothTouchPos by animateOffsetAsState(
-        targetValue = dragTouchRootPos,
-        animationSpec = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-            snap()
-        } else {
-            Motion.springSpec(dampingRatio = 0.88f, stiffness = 1400f)
-        },
-        label = "DragProxyFollowPos",
-    )
-
+    // 代理卡片中心和命中测试始终跟手，质量感由托起和转角提供。
     // 拖拽速度响应惯性倾角: 水平移动时向运动反方向微倾, 停手后回正到静息微倾角 (-2.5°)
     var prevPos by remember(project.filePath) { mutableStateOf(dragTouchRootPos) }
     var targetTilt by remember(project.filePath) { mutableFloatStateOf(-2.5f) }
-    LaunchedEffect(dragTouchRootPos) {
+    LaunchedEffect(dragTouchRootPos, Motion.currentSpeed) {
         if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
             prevPos = dragTouchRootPos
             targetTilt = -2.5f
@@ -111,11 +99,7 @@ internal fun FloatingDragProxy(
     }
     val tiltAngle by animateFloatAsState(
         targetValue = if (Motion.currentSpeed == UiAnimationSpeed.OFF) -2.5f else targetTilt,
-        animationSpec = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-            snap()
-        } else {
-            Motion.springSpec(dampingRatio = 0.62f, stiffness = 280f)
-        },
+        animationSpec = Motion.spatial(255, bounce = 0.18f),
         label = "DragProxyTilt",
     )
 
@@ -132,8 +116,8 @@ internal fun FloatingDragProxy(
             modifier = Modifier
                 .offset {
                     IntOffset(
-                        (smoothTouchPos.x - halfSizePx).roundToInt(),
-                        (smoothTouchPos.y - halfSizePx).roundToInt(),
+                        (dragTouchRootPos.x - halfSizePx).roundToInt(),
+                        (dragTouchRootPos.y - halfSizePx).roundToInt(),
                     )
                 }
                 .size(dragCardSize),

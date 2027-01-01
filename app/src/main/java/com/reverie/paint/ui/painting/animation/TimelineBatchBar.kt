@@ -4,12 +4,6 @@
 
 package com.reverie.paint.ui.painting.animation
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -48,6 +42,7 @@ import com.reverie.paint.core.selectedTrackIndex
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import androidx.compose.ui.res.pluralStringResource
+import top.reverienook.revo.ui.RevoSwap
 
 /**
  * 时间轴多选模式下的底部批量操作栏。
@@ -109,14 +104,7 @@ internal fun TimelineBatchBar(
                 .padding(horizontal = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
-            AnimatedContent(
-                targetState = selectedCount,
-                transitionSpec = {
-                    (slideInVertically { it / 2 } + fadeIn())
-                        .togetherWith(slideOutVertically { -it / 2 } + fadeOut())
-                },
-                label = "batchCountAnim",
-            ) { count ->
+            RevoSwap(targetState = selectedCount, contentAlignment = Alignment.Center) { count ->
                 Text(
                     text = pluralStringResource(R.plurals.anim_batch_selected_count, count, count),
                     color = Morandi.accent,

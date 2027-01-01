@@ -5,13 +5,6 @@
 package com.reverie.paint.ui.painting.panels
 
 import android.graphics.Color as AColor
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,6 +55,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.components.noRippleClickable
+import com.reverie.paint.ui.components.transition.PanelContent
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.systemHoverIcon
@@ -255,12 +249,9 @@ internal fun FullColorPickerDialog(
 
                 // Body: 5 ColorPanel tabs with isolated local state
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    AnimatedContent(
+                    PanelContent(
                         targetState = activeTab,
-                        transitionSpec = {
-                            (fadeIn(tween(110, easing = FastOutSlowInEasing)) togetherWith
-                                fadeOut(tween(70))) using SizeTransform(clip = false)
-                        },
+                        depth = { it },
                         label = "FullColorPickerTabAnimation",
                     ) { tab ->
                         when (tab) {

@@ -4,18 +4,14 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
@@ -45,7 +40,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -64,10 +58,10 @@ import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.R
 import com.reverie.paint.ui.painting.rememberAnchorPopupState
 import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.abs
 import top.reverienook.revo.ui.glassBorder
+import top.reverienook.revo.ui.pressScale
 
 enum class ArrowDirection {
     DOWN,
@@ -200,38 +194,20 @@ fun ToolDropdownTriggerButton(
     showLabel: Boolean = true,
     onClick: () -> Unit,
 ) {
-    var pressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.90f else 1f,
-        animationSpec = Motion.springSpec(dampingRatio = 0.6f, stiffness = 500f),
-        label = "btn_scale",
-    )
+    val press = remember { MutableInteractionSource() }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
         modifier = modifier
-            .scale(scale)
+            .pressScale(press)
             .then(if (compact) Modifier.heightIn(min = 48.dp) else Modifier)
             .clip(Theme.cornerShape(10.dp))
             .background(
                 if (expanded || active) Morandi.accent.copy(alpha = 0.15f)
                 else Morandi.panelHi
             )
-            .semantics { onClick { onClick(); true } }
-            .pointerInput(onClick) {
-                detectTapGestures(
-                    onPress = {
-                        pressed = true
-                        try {
-                            tryAwaitRelease()
-                        } finally {
-                            pressed = false
-                        }
-                    },
-                    onTap = { onClick() }
-                )
-            }
+            .clickable(press, indication = null, onClick = onClick)
             .padding(horizontal = if (compact) 3.dp else 9.dp, vertical = 5.dp),
     ) {
         Box(
@@ -289,18 +265,13 @@ fun ToolActionButton(
     description: String = label,
     onClick: () -> Unit,
 ) {
-    var pressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.90f else 1f,
-        animationSpec = Motion.springSpec(dampingRatio = 0.6f, stiffness = 500f),
-        label = "btn_scale",
-    )
+    val press = remember { MutableInteractionSource() }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
         modifier = modifier
-            .scale(scale)
+            .pressScale(press)
             .alpha(if (enabled) 1f else 0.36f)
             .then(if (compact) Modifier.heightIn(min = 48.dp) else Modifier)
             .clip(Theme.cornerShape(10.dp))
@@ -312,23 +283,7 @@ fun ToolActionButton(
                     else -> Morandi.panelHi
                 }
             )
-            .semantics {
-                if (enabled) onClick { onClick(); true } else disabled()
-            }
-            .pointerInput(enabled, onClick) {
-                if (!enabled) return@pointerInput
-                detectTapGestures(
-                    onPress = {
-                        pressed = true
-                        try {
-                            tryAwaitRelease()
-                        } finally {
-                            pressed = false
-                        }
-                    },
-                    onTap = { onClick() }
-                )
-            }
+            .clickable(press, indication = null, enabled = enabled, onClick = onClick)
             .padding(horizontal = if (compact) 3.dp else 9.dp, vertical = 5.dp),
     ) {
         Box(
@@ -418,7 +373,7 @@ fun <T> ToolBubbleMenu(
     ) {
         val targetCorner = Theme.corners.md
         val startCorner = Theme.corner(6.dp).coerceAtMost(targetCorner)
-        val morphedCorner = lerp(startCorner, targetCorner, popupState.progress.value.coerceIn(0f, 1f))
+        val morphedCorner = lerp(startCorner, targetCorner, popupState.expansion)
         val bubbleShape = remember(arrowOffsetPx, arrowDirection, morphedCorner) {
             BubbleShape(
                 cornerRadius = morphedCorner,

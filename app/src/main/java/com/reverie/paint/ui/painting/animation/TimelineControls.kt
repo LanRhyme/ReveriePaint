@@ -5,7 +5,6 @@
 package com.reverie.paint.ui.painting.animation
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -59,6 +58,7 @@ import com.reverie.paint.core.previousFrameReference
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.TimelineViewMode
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.withTimeoutOrNull
 import top.reverienook.revo.ui.RevoSegmentedBar
@@ -151,7 +151,7 @@ private fun TransportGroup(vm: PaintViewModel) {
         val prevBg by animateColorAsState(
             targetValue = if (flipActive) Morandi.accent.copy(alpha = 0.28f)
             else Morandi.panelHi.copy(alpha = BUTTON_ALPHA),
-            animationSpec = spring(stiffness = 500f),
+            animationSpec = Motion.colorSpec(),
             label = "prevBtnBg",
         )
         val prevShape = Theme.cornerShape(8.dp)
@@ -265,7 +265,7 @@ private fun OverlayGroup(vm: PaintViewModel) {
     val onionBg by animateColorAsState(
         targetValue = if (onionActive) Morandi.accent.copy(alpha = 0.28f)
         else Morandi.panelHi.copy(alpha = BUTTON_ALPHA),
-        animationSpec = spring(stiffness = 500f),
+        animationSpec = Motion.colorSpec(),
         label = "onionBtnBg",
     )
     val onionShape = Theme.cornerShape(8.dp)

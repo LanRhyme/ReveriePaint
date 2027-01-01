@@ -15,19 +15,13 @@ import com.reverie.paint.model.workspace.needsBrushPopup
 import com.reverie.paint.ui.painting.workspace.*
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
@@ -86,6 +80,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -110,6 +105,7 @@ import com.reverie.paint.core.*
 import kotlinx.coroutines.isActive
 import com.reverie.paint.model.CanvasOrientation
 import com.reverie.paint.model.InfiniteTileWindow
+import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.ToolGroup
 import com.reverie.paint.model.TopBarActions
@@ -162,6 +158,7 @@ import com.reverie.paint.ui.painting.panels.TransformPanel
 import com.reverie.paint.ui.painting.panels.*
 import com.reverie.paint.ui.components.transition.paintingChromeEntrance
 import com.reverie.paint.ui.components.transition.rememberChromeEntranceProgress
+import com.reverie.paint.ui.components.transition.rememberPanelMotion
 import com.reverie.paint.ui.painting.canvas.animateFitCanvas
 import com.reverie.paint.ui.painting.canvas.cancelCanvasTransformAnimators
 import top.reverienook.revo.ui.RevoTextButton
@@ -803,19 +800,14 @@ fun PaintingPage(
     val coroutineScope = rememberCoroutineScope()
 
     val triggerFillDiffusion: (Offset, Color) -> Unit = { screenOrigin, waveColor ->
-        val waveId = System.currentTimeMillis()
-        val anim = Animatable(0f)
-        val wave = FillDiffusionWave(waveId, screenOrigin, waveColor, anim)
-        diffusionWaves.add(wave)
-        coroutineScope.launch {
-            anim.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(
-                    durationMillis = 480,
-                    easing = FastOutSlowInEasing,
-                ),
-            )
-            diffusionWaves.remove(wave)
+        if (Motion.enabled) {
+            val anim = Animatable(0f)
+            val wave = FillDiffusionWave(System.currentTimeMillis(), screenOrigin, waveColor, anim)
+            diffusionWaves.add(wave)
+            coroutineScope.launch {
+                anim.animateTo(1f, Motion.effects(420))
+                diffusionWaves.remove(wave)
+            }
         }
     }
 
@@ -1987,6 +1979,13 @@ fun PaintingPage(
             )
         }
 
+        val bottomPanel = rememberPanelMotion(PanelEdge.BOTTOM)
+        val topPanel = rememberPanelMotion(PanelEdge.TOP)
+        val leftPanel = rememberPanelMotion(PanelEdge.LEFT)
+        val rightPanel = rememberPanelMotion(PanelEdge.RIGHT)
+        val brushSide = if (vm.leftHandMode) rightPanel else leftPanel
+        val layerSide = if (vm.leftHandMode) leftPanel else rightPanel
+
         // ---- Plugin shader filter session panel (Phase 2) ----
         androidx.compose.animation.AnimatedVisibility(
             visible = vm.pluginFilterSession != null && chromeEntered,
@@ -1995,18 +1994,8 @@ fun PaintingPage(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = bottomDockPadding)
                     .zIndex(31f),
-            enter =
-                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                    androidx.compose.animation.slideInVertically(
-                        Motion.enterSpring(),
-                        initialOffsetY = { it / 2 },
-                    ),
-            exit =
-                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
-                    androidx.compose.animation.slideOutVertically(
-                        Motion.exitTween(180),
-                        targetOffsetY = { it / 2 },
-                    ),
+            enter = bottomPanel.enter,
+            exit = bottomPanel.exit,
         ) {
             com.reverie.paint.ui.painting.plugin.PluginFilterPanel(vm = vm, hazeState = hazeState)
         }
@@ -2019,18 +2008,8 @@ fun PaintingPage(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = bottomDockPadding)
                     .zIndex(31f),
-            enter =
-                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                    androidx.compose.animation.slideInVertically(
-                        Motion.enterSpring(),
-                        initialOffsetY = { it / 2 },
-                    ),
-            exit =
-                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
-                    androidx.compose.animation.slideOutVertically(
-                        Motion.exitTween(180),
-                        targetOffsetY = { it / 2 },
-                    ),
+            enter = bottomPanel.enter,
+            exit = bottomPanel.exit,
         ) {
             com.reverie.paint.ui.painting.plugin.PluginToolPanel(vm = vm, hazeState = hazeState)
         }
@@ -2042,18 +2021,8 @@ fun PaintingPage(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = bottomDockPadding),
-            enter =
-                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                    androidx.compose.animation.slideInVertically(
-                        Motion.enterSpring(),
-                        initialOffsetY = { it / 2 },
-                    ),
-            exit =
-                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
-                    androidx.compose.animation.slideOutVertically(
-                        Motion.exitTween(180),
-                        targetOffsetY = { it / 2 },
-                    ),
+            enter = bottomPanel.enter,
+            exit = bottomPanel.exit,
         ) {
             TransformPanel(
                 vm = vm,
@@ -2096,18 +2065,8 @@ fun PaintingPage(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = bottomDockPadding),
-            enter =
-                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                    androidx.compose.animation.slideInVertically(
-                        Motion.enterSpring(),
-                        initialOffsetY = { it / 2 },
-                    ),
-            exit =
-                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
-                    androidx.compose.animation.slideOutVertically(
-                        Motion.exitTween(180),
-                        targetOffsetY = { it / 2 },
-                    ),
+            enter = bottomPanel.enter,
+            exit = bottomPanel.exit,
         ) {
             ShapeToolPanel(
                 vm = vm,
@@ -2124,18 +2083,8 @@ fun PaintingPage(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = max(bottomDockPadding, imeBottomDp + 8.dp)),
-            enter =
-                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                    androidx.compose.animation.slideInVertically(
-                        Motion.enterSpring(),
-                        initialOffsetY = { it / 2 },
-                    ),
-            exit =
-                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
-                    androidx.compose.animation.slideOutVertically(
-                        Motion.exitTween(180),
-                        targetOffsetY = { it / 2 },
-                    ),
+            enter = bottomPanel.enter,
+            exit = bottomPanel.exit,
         ) {
             com.reverie.paint.ui.painting.panels.TypographyPanel(
                 vm = vm,
@@ -2150,18 +2099,8 @@ fun PaintingPage(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = bottomDockPadding),
-            enter =
-                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                    androidx.compose.animation.slideInVertically(
-                        Motion.enterSpring(),
-                        initialOffsetY = { it / 2 },
-                    ),
-            exit =
-                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
-                    androidx.compose.animation.slideOutVertically(
-                        Motion.exitTween(180),
-                        targetOffsetY = { it / 2 },
-                    ),
+            enter = bottomPanel.enter,
+            exit = bottomPanel.exit,
         ) {
             CanvasAdjustPanel(
                 vm = vm,
@@ -2173,18 +2112,8 @@ fun PaintingPage(
         androidx.compose.animation.AnimatedVisibility(
             visible = filterController == null && tool == Tool.GRADIENT && chromeEntered,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomDockPadding),
-            enter =
-                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                    androidx.compose.animation.slideInVertically(
-                        Motion.enterSpring(),
-                        initialOffsetY = { it / 2 },
-                    ),
-            exit =
-                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
-                    androidx.compose.animation.slideOutVertically(
-                        Motion.exitTween(180),
-                        targetOffsetY = { it / 2 },
-                    ),
+            enter = bottomPanel.enter,
+            exit = bottomPanel.exit,
         ) {
             GradientPanel(
                 vm = vm,
@@ -2204,26 +2133,8 @@ fun PaintingPage(
         androidx.compose.animation.AnimatedVisibility(
             visible = filterController == null && vm.soloActive && chromeEntered,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomDockPadding),
-            enter =
-                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                    androidx.compose.animation.scaleIn(
-                        Motion.enterSpring(),
-                        initialScale = 0.95f,
-                    ) +
-                    androidx.compose.animation.slideInVertically(
-                        Motion.enterSpring(),
-                        initialOffsetY = { it / 2 },
-                    ),
-            exit =
-                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
-                    androidx.compose.animation.scaleOut(
-                        Motion.exitTween(180),
-                        targetScale = 0.95f,
-                    ) +
-                    androidx.compose.animation.slideOutVertically(
-                        Motion.exitTween(180),
-                        targetOffsetY = { it / 2 },
-                    ),
+            enter = bottomPanel.enter,
+            exit = bottomPanel.exit,
         ) {
             ToolFloatPanel(modifier = Modifier, vm = vm, hazeState = hazeState, slot = UiPanelSlot.SOLO_MODE_BAR) {
                 androidx.compose.foundation.layout.Row(
@@ -2252,18 +2163,8 @@ fun PaintingPage(
         androidx.compose.animation.AnimatedVisibility(
             visible = filterController == null && tool == Tool.FILL && chromeEntered,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomDockPadding),
-            enter =
-                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                    androidx.compose.animation.slideInVertically(
-                        Motion.enterSpring(),
-                        initialOffsetY = { it / 2 },
-                    ),
-            exit =
-                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
-                    androidx.compose.animation.slideOutVertically(
-                        Motion.exitTween(180),
-                        targetOffsetY = { it / 2 },
-                    ),
+            enter = bottomPanel.enter,
+            exit = bottomPanel.exit,
         ) {
             FillPanel(
                 vm = vm,
@@ -2277,18 +2178,8 @@ fun PaintingPage(
         androidx.compose.animation.AnimatedVisibility(
             visible = filterController == null && tool == Tool.ENCLOSE_FILL && chromeEntered,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomDockPadding),
-            enter =
-                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                    androidx.compose.animation.slideInVertically(
-                        Motion.enterSpring(),
-                        initialOffsetY = { it / 2 },
-                    ),
-            exit =
-                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
-                    androidx.compose.animation.slideOutVertically(
-                        Motion.exitTween(180),
-                        targetOffsetY = { it / 2 },
-                    ),
+            enter = bottomPanel.enter,
+            exit = bottomPanel.exit,
         ) {
             EncloseFillPanel(
                 vm = vm,
@@ -2300,18 +2191,8 @@ fun PaintingPage(
         androidx.compose.animation.AnimatedVisibility(
             visible = filterController == null && tool == Tool.LIQUIFY && chromeEntered,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomDockPadding),
-            enter =
-                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                    androidx.compose.animation.slideInVertically(
-                        Motion.enterSpring(),
-                        initialOffsetY = { it / 2 },
-                    ),
-            exit =
-                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
-                    androidx.compose.animation.slideOutVertically(
-                        Motion.exitTween(180),
-                        targetOffsetY = { it / 2 },
-                    ),
+            enter = bottomPanel.enter,
+            exit = bottomPanel.exit,
         ) {
             LiquifyPanel(
                 vm = vm,
@@ -2332,18 +2213,8 @@ fun PaintingPage(
         androidx.compose.animation.AnimatedVisibility(
             visible = filterController == null && tool == Tool.MEASURE && chromeEntered,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomDockPadding),
-            enter =
-                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                    androidx.compose.animation.slideInVertically(
-                        Motion.enterSpring(),
-                        initialOffsetY = { it / 2 },
-                    ),
-            exit =
-                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
-                    androidx.compose.animation.slideOutVertically(
-                        Motion.exitTween(180),
-                        targetOffsetY = { it / 2 },
-                    ),
+            enter = bottomPanel.enter,
+            exit = bottomPanel.exit,
         ) {
             MeasurePanel(
                 vm = vm,
@@ -2360,18 +2231,8 @@ fun PaintingPage(
         androidx.compose.animation.AnimatedVisibility(
             visible = filterController == null && tool == Tool.PANEL && chromeEntered,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottomDockPadding),
-            enter =
-                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                    androidx.compose.animation.slideInVertically(
-                        Motion.enterSpring(),
-                        initialOffsetY = { it / 2 },
-                    ),
-            exit =
-                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
-                    androidx.compose.animation.slideOutVertically(
-                        Motion.exitTween(180),
-                        targetOffsetY = { it / 2 },
-                    ),
+            enter = bottomPanel.enter,
+            exit = bottomPanel.exit,
         ) {
             PanelToolPanel(
                 vm = vm,
@@ -2390,8 +2251,8 @@ fun PaintingPage(
         )
         androidx.compose.animation.AnimatedVisibility(
             visible = canvasEditMenuCustomizeOpen,
-            enter = fadeIn(Motion.enterSpring()),
-            exit = fadeOut(Motion.exitTween(150)),
+            enter = fadeIn(Motion.effects()),
+            exit = fadeOut(Motion.effects(120)),
         ) {
             CanvasEditMenuCustomizeDialog(vm, onDismiss = { canvasEditMenuCustomizeOpen = false })
         }
@@ -2418,18 +2279,8 @@ fun PaintingPage(
                     .align(Alignment.BottomCenter)
                     .offset { IntOffset(selectionPanelOffsetX.roundToInt(), selectionPanelOffsetY.roundToInt()) }
                     .padding(bottom = bottomDockPadding),
-            enter =
-                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                    androidx.compose.animation.slideInVertically(
-                        Motion.enterSpring(),
-                        initialOffsetY = { it },
-                    ),
-            exit =
-                androidx.compose.animation.fadeOut(Motion.exitTween(200)) +
-                    androidx.compose.animation.slideOutVertically(
-                        Motion.exitTween(200),
-                        targetOffsetY = { it },
-                    ),
+            enter = bottomPanel.enter,
+            exit = bottomPanel.exit,
         ) {
             SelectionFloatPanel(
                 vm = vm,
@@ -2480,10 +2331,8 @@ fun PaintingPage(
                 .offset { IntOffset(selectionPanelOffsetX.roundToInt(), selectionPanelOffsetY.roundToInt()) }
                 .padding(end = 24.dp, bottom = 80.dp)
                 .zIndex(65f),
-            enter = androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                androidx.compose.animation.slideInVertically(Motion.enterSpring()) { it / 3 },
-            exit = androidx.compose.animation.fadeOut(Motion.exitTween(150)) +
-                androidx.compose.animation.slideOutVertically(Motion.exitTween(150)) { it / 3 },
+            enter = bottomPanel.enter,
+            exit = bottomPanel.exit,
         ) {
             SavedSelectionsPopup(
                 vm = vm,
@@ -2497,10 +2346,8 @@ fun PaintingPage(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = topDockPadding),
-            enter = androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                androidx.compose.animation.slideInVertically(Motion.enterSpring()) { -it / 2 },
-            exit = androidx.compose.animation.fadeOut(Motion.exitTween(150)) +
-                androidx.compose.animation.slideOutVertically(Motion.exitTween(150)) { -it / 2 },
+            enter = topPanel.enter,
+            exit = topPanel.exit,
         ) {
             Box(
                 modifier = Modifier
@@ -2602,8 +2449,8 @@ fun PaintingPage(
         }
         AnimatedVisibility(
             visible = legacyTimeline && vm.anim.panelOpen && chromeEntered,
-            enter = fadeIn(Motion.enterSpring()) + slideInVertically(Motion.enterSpring()) { it },
-            exit = fadeOut(Motion.exitTween(200)) + slideOutVertically(Motion.exitTween(200)) { it },
+            enter = bottomPanel.enter,
+            exit = bottomPanel.exit,
             modifier = animTimelineModifier,
         ) {
             Box(
@@ -2619,8 +2466,8 @@ fun PaintingPage(
         // 关闭后底部什么都不剩, 很容易以为时间轴坏了
         AnimatedVisibility(
             visible = legacyTimeline && !vm.anim.panelOpen,
-            enter = fadeIn(Motion.enterSpring()),
-            exit = fadeOut(Motion.exitTween(150)),
+            enter = fadeIn(Motion.effects()),
+            exit = fadeOut(Motion.effects(120)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 14.dp)
@@ -2646,18 +2493,8 @@ fun PaintingPage(
         // ---- Action Toast (Undo/Redo, top-center, animated pill) ----
         androidx.compose.animation.AnimatedVisibility(
             visible = (vm.undoToastEnabled || (vm.actionToastIcon != R.drawable.ic_undo && vm.actionToastIcon != R.drawable.ic_redo)) && vm.actionToastMessage != null && chromeEntered,
-            enter =
-                androidx.compose.animation.fadeIn(
-                    Motion.springSpec(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                ) +
-                    androidx.compose.animation.slideInVertically(
-                        Motion.springSpec(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                    ) {
-                        -it
-                    },
-            exit =
-                androidx.compose.animation.fadeOut(Motion.exitTween(200)) +
-                    androidx.compose.animation.slideOutVertically(Motion.exitTween(200)) { -it },
+            enter = topPanel.enter,
+            exit = topPanel.exit,
             modifier =
                 Modifier
                     .align(Alignment.TopCenter)
@@ -2673,27 +2510,18 @@ fun PaintingPage(
                         .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi.copy(alpha = 0.94f))
                         .glassBorder(Theme.cornerShape(10.dp))
-                        .animateContentSize(
-                            animationSpec = Motion.springSpec(
-                                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                stiffness = androidx.compose.animation.core.Spring.StiffnessHigh,
-                            ),
-                        )
+                        .animateContentSize(Motion.spatial(225), alignment = Alignment.Center)
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 AnimatedContent(
                     targetState = Pair(msg, iconRes),
                     transitionSpec = {
-                        if (initialState.second == targetState.second) {
-                            androidx.compose.animation.EnterTransition.None.togetherWith(
-                                androidx.compose.animation.ExitTransition.None
-                            )
+                        // 外层胶囊负责尺寸，连续撤销只更新文字，切换动作时交叉淡化图标。
+                        if (initialState.second == targetState.second || !Motion.enabled) {
+                            (EnterTransition.None togetherWith ExitTransition.None).using(null)
                         } else {
-                            (fadeIn(Motion.enterSpring()) + scaleIn(initialScale = 0.92f, animationSpec = Motion.enterSpring()))
-                                .togetherWith(
-                                    fadeOut(Motion.exitTween(110)) + scaleOut(targetScale = 1.06f, animationSpec = Motion.exitTween(110))
-                                )
+                            (fadeIn(Motion.effects(115)) togetherWith fadeOut(Motion.effects(90))).using(null)
                         }
                     },
                     label = "actionToastContent",
@@ -2763,16 +2591,8 @@ fun PaintingPage(
         // ---- Live Tolerance HUD (tap-and-drag tolerance adjustment for Fill / Magic Wand / Similar) ----
         androidx.compose.animation.AnimatedVisibility(
             visible = vm.liveToleranceHudVisible && chromeEntered,
-            enter =
-                androidx.compose.animation.fadeIn(
-                    Motion.springSpec(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                ) +
-                    androidx.compose.animation.slideInVertically(
-                        Motion.springSpec(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                    ) { -it },
-            exit =
-                androidx.compose.animation.fadeOut(Motion.exitTween(160)) +
-                    androidx.compose.animation.slideOutVertically(Motion.exitTween(160)) { -it },
+            enter = topPanel.enter,
+            exit = topPanel.exit,
             modifier =
                 Modifier
                     .align(Alignment.TopCenter)
@@ -2864,8 +2684,8 @@ fun PaintingPage(
         // ---- Popup panels (topmost, must stay above timeline panel zIndex 20f) ----
         AnimatedVisibility(
             visible = brushPanelOpen && useBrushPopup,
-            enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.leftHandMode) 40 else -40 },
-            exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.leftHandMode) 40 else -40 },
+            enter = brushSide.enter,
+            exit = brushSide.exit,
             modifier = Modifier.fillMaxSize().zIndex(100f),
         ) {
             BrushPanel(
@@ -2882,8 +2702,8 @@ fun PaintingPage(
 
         AnimatedVisibility(
             visible = layerPanelOpen,
-            enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.leftHandMode) -40 else 40 },
-            exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.leftHandMode) -40 else 40 },
+            enter = layerSide.enter,
+            exit = layerSide.exit,
             modifier = Modifier.fillMaxSize().zIndex(100f),
         ) {
             LayerPanel(
@@ -2911,8 +2731,8 @@ fun PaintingPage(
         }
         AnimatedVisibility(
             visible = settingsPanelOpen,
-            enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.leftHandMode) -40 else 40 },
-            exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.leftHandMode) -40 else 40 },
+            enter = layerSide.enter,
+            exit = layerSide.exit,
             modifier = Modifier.fillMaxSize().zIndex(100f),
         ) {
             SettingsPanel(
@@ -2932,8 +2752,8 @@ fun PaintingPage(
 
         AnimatedVisibility(
             visible = colorPanelOpen && !studioMode,
-            enter = fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { if (vm.leftHandMode) 40 else -40 },
-            exit = fadeOut(Motion.exitTween(200)) + slideOutHorizontally(Motion.exitTween(200)) { if (vm.leftHandMode) 40 else -40 },
+            enter = brushSide.enter,
+            exit = brushSide.exit,
             modifier = Modifier.fillMaxSize().zIndex(100f),
         ) {
             ColorPanel(
@@ -2963,10 +2783,8 @@ fun PaintingPage(
         }
         AnimatedVisibility(
             visible = moreToolsOpen,
-            enter =
-                fadeIn(Motion.enterSpring()) +
-                    slideInHorizontally(Motion.enterSpring()) { if (vm.leftHandMode) 40 else -40 },
-            exit = fadeOut(Motion.exitTween(180)) + slideOutHorizontally(Motion.exitTween(180)) { if (vm.leftHandMode) 40 else -40 },
+            enter = brushSide.enter,
+            exit = brushSide.exit,
             modifier = Modifier.fillMaxSize().zIndex(100f),
         ) {
             AllToolsPanel(
@@ -3064,12 +2882,8 @@ fun PaintingPage(
         // Brush Studio full-screen dedicated page
         androidx.compose.animation.AnimatedVisibility(
             visible = vm.brushStudioOpen,
-            enter =
-                fadeIn(Motion.enterSpring()) +
-                    slideInHorizontally(Motion.enterSpring()) { it / 4 },
-            exit =
-                fadeOut(Motion.exitTween(180)) +
-                    slideOutHorizontally(Motion.exitTween(220)) { it / 4 },
+            enter = rightPanel.enter,
+            exit = rightPanel.exit,
             modifier = Modifier.zIndex(600f),
         ) {
             BrushStudioPage(
@@ -3083,12 +2897,8 @@ fun PaintingPage(
         // More Settings full-screen overlay (stays inside painting page, back returns to canvas)
         androidx.compose.animation.AnimatedVisibility(
             visible = vm.moreSettingsOpen,
-            enter =
-                fadeIn(Motion.enterSpring()) +
-                    slideInHorizontally(Motion.enterSpring()) { it / 5 },
-            exit =
-                fadeOut(Motion.exitTween(180)) +
-                    slideOutHorizontally(Motion.exitTween(240)) { it / 4 },
+            enter = rightPanel.enter,
+            exit = rightPanel.exit,
             modifier = Modifier.zIndex(500f),
         ) {
             val colors = Theme.current
@@ -3205,10 +3015,8 @@ fun PaintingPage(
         }
         androidx.compose.animation.AnimatedVisibility(
             visible = drawingGuidePanelOpen,
-            enter = androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                androidx.compose.animation.scaleIn(Motion.enterSpring(), initialScale = 0.92f),
-            exit = androidx.compose.animation.fadeOut(Motion.exitTween(150)) +
-                androidx.compose.animation.scaleOut(Motion.exitTween(150), targetScale = 0.92f),
+            enter = Motion.popupEnterTransition(TransformOrigin.Center),
+            exit = Motion.popupExitTransition(TransformOrigin.Center),
             modifier = Modifier
                 .align(guideAlign)
                 .then(guidePaddingModifier),
@@ -3228,18 +3036,8 @@ fun PaintingPage(
         if (!vm.suppressPaintingLoadingOverlay) {
             androidx.compose.animation.AnimatedVisibility(
                 visible = vm.isBlockingLoading || vm.awaitingFirstFrameAfterLoad,
-                enter =
-                    androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                        androidx.compose.animation.scaleIn(
-                            Motion.enterSpring(),
-                            initialScale = 0.94f,
-                        ),
-                exit =
-                    androidx.compose.animation.fadeOut(Motion.exitTween(150)) +
-                        androidx.compose.animation.scaleOut(
-                            Motion.exitTween(150),
-                            targetScale = 0.94f,
-                        ),
+                enter = fadeIn(Motion.effects()),
+                exit = fadeOut(Motion.effects(120)),
                 modifier = Modifier.zIndex(999f),
             ) {
                 Box(
@@ -3338,8 +3136,8 @@ fun PaintingPage(
         LayerDragOverlay(vm = vm)
         androidx.compose.animation.AnimatedVisibility(
             visible = vm.isQuickShapeEditing,
-            enter = fadeIn(Motion.enterSpring()),
-            exit = fadeOut(Motion.exitTween(150)),
+            enter = fadeIn(Motion.effects()),
+            exit = fadeOut(Motion.effects(120)),
             modifier = canvasBounds.zIndex(2000f),
         ) {
             com.reverie.paint.ui.painting.canvas.QuickShapeEditor(
@@ -3353,8 +3151,8 @@ fun PaintingPage(
         // 新手功能与工作区自定义聚光灯引导
         androidx.compose.animation.AnimatedVisibility(
             visible = vm.onboardingActive && onboardingReady,
-            enter = fadeIn(Motion.enterSpring()),
-            exit = fadeOut(Motion.exitTween(180)),
+            enter = fadeIn(Motion.effects()),
+            exit = fadeOut(Motion.effects(120)),
             modifier = Modifier.fillMaxSize().zIndex(750f),
         ) {
             OnboardingSpotlight(
@@ -3420,20 +3218,11 @@ private fun TransformIndicatorHud(
         }
     }
 
+    val topPanel = rememberPanelMotion(PanelEdge.TOP)
     AnimatedVisibility(
         visible = indicatorState.visible && !isFilterAdjustActive && !hasActionToast && !suppressed,
-        enter =
-            fadeIn(
-                Motion.springSpec(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-            ) +
-                slideInVertically(
-                    Motion.springSpec(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                ) {
-                    -it
-                },
-        exit =
-            fadeOut(Motion.exitTween(250)) +
-                slideOutVertically(Motion.exitTween(250)) { -it },
+        enter = topPanel.enter,
+        exit = topPanel.exit,
         modifier = modifier,
     ) {
         val percent = zoomState.value * fitScale * 100
@@ -3549,10 +3338,11 @@ private fun TabletUsbPermissionBanner(
         !snap.hasUsbPermission &&
         vm.tabletBannerDismissedDeviceKey != deviceKey
 
+    val topPanel = rememberPanelMotion(PanelEdge.TOP)
     AnimatedVisibility(
         visible = showBanner,
-        enter = fadeIn(Motion.enterSpring()) + slideInVertically(Motion.enterSpring()) { -it / 2 },
-        exit = fadeOut(Motion.exitTween(180)) + slideOutVertically(Motion.exitTween(180)) { -it / 2 },
+        enter = topPanel.enter,
+        exit = topPanel.exit,
         modifier = modifier,
     ) {
         val shape = Theme.cornerShape(12.dp)

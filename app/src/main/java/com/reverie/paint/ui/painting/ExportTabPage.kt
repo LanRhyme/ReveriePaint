@@ -11,12 +11,6 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -85,6 +79,7 @@ import com.reverie.paint.core.shareAnimation
 import com.reverie.paint.core.showActionToast
 import com.reverie.paint.model.AnimationExportModel
 import com.reverie.paint.model.InfiniteExportArea
+import com.reverie.paint.ui.components.transition.PanelContent
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.painting.panels.settingsPanelContainerColor
 import com.reverie.paint.ui.theme.paintShape
@@ -92,7 +87,6 @@ import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
@@ -133,7 +127,6 @@ internal fun ExportTabPage(
 ) {
     val colors = RevoTheme.colors
     val hasAnimation = vm.anim.enabled && !vm.isInfiniteCanvas
-    val motion = RevoTheme.motion
 
     // 分类状态：若从时间轴快捷跳转，优先开启「动画导出」
     var isAnimationMode by remember {
@@ -186,15 +179,9 @@ internal fun ExportTabPage(
                 ExportCategoryBar(isAnimationMode) { isAnimationMode = it }
             }
 
-            AnimatedContent(
+            PanelContent(
                 targetState = isAnimationMode,
-                transitionSpec = {
-                    if (motion == RevoMotion.Off) {
-                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                    } else {
-                        fadeIn(motion.exitTween(180)) togetherWith fadeOut(motion.exitTween(120))
-                    }
-                },
+                depth = { if (it) 1 else 0 },
                 label = "ExportCategoryTransition",
             ) { animMode ->
                 if (animMode) {

@@ -5,6 +5,7 @@
 package com.reverie.paint.ui.painting.quickaction
 
 import com.reverie.paint.ui.components.SliderReadout
+import com.reverie.paint.ui.components.transition.reorderableRowMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -56,7 +57,6 @@ import com.reverie.paint.ui.painting.panels.CustomIconGlyph
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.paintShape
 import top.reverienook.revo.ui.RevoIconButton
-import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoSearchBar
 import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoSlider
@@ -107,7 +107,6 @@ private fun QuickActionsEditor(
     val haptic = LocalHapticFeedback.current
     val config = LocalConfiguration.current
     val isWideScreen = config.screenWidthDp >= 640
-    val animateItems = RevoTheme.motion != RevoMotion.Off
 
     var currentActionIds by remember { mutableStateOf(vm.quickActionsConfig.actionIds) }
     var layoutMode by remember { mutableStateOf(vm.quickActionsConfig.layoutMode) }
@@ -379,7 +378,7 @@ private fun QuickActionsEditor(
                                             onMoveDown = { moveDown(index) },
                                             onEditIcon = { onEditIcon(actionId) },
                                             onRemove = { removeAction(actionId) },
-                                            modifier = if (animateItems) Modifier.animateItem() else Modifier,
+                                            modifier = Modifier.reorderableRowMotion(this),
                                         )
                                     }
 
@@ -491,7 +490,7 @@ private fun QuickActionsEditor(
                                             onMoveDown = { moveDown(index) },
                                             onEditIcon = { onEditIcon(actionId) },
                                             onRemove = { removeAction(actionId) },
-                                            modifier = if (animateItems) Modifier.animateItem() else Modifier,
+                                            modifier = Modifier.reorderableRowMotion(this),
                                         )
                                     }
 

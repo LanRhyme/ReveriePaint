@@ -11,14 +11,12 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -36,6 +34,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -167,19 +166,20 @@ internal fun ArtworkThumbnailBox(
     colors: AppColors,
     dense: Boolean = false,
     modifier: Modifier = Modifier,
+    coverModifier: Modifier = Modifier,
 ) {
     val thumb = rememberThumbnail(project.previewPath, project.lastModified)
     val rawRatio = project.previewAspect(thumb?.width, thumb?.height).coerceIn(0.52f, 1.90f)
     val thumbFade by animateFloatAsState(
         targetValue = if (thumb != null) 1f else 0f,
-        animationSpec = Motion.exitTween(240),
+        animationSpec = Motion.effects(180),
         label = "ThumbFade",
     )
 
     // 400ms 互叠合并倒计时进度环
     val mergeProgress = remember { Animatable(0f) }
-    LaunchedEffect(isMergePending) {
-        if (isMergePending) {
+    LaunchedEffect(isMergePending, Motion.enabled) {
+        if (isMergePending && Motion.enabled) {
             mergeProgress.snapTo(0f)
             mergeProgress.animateTo(1f, tween(400, easing = LinearEasing))
         } else {
@@ -190,10 +190,7 @@ internal fun ArtworkThumbnailBox(
     // 拖拽互叠合并提示脉冲光圈
     val mergePulse by animateFloatAsState(
         targetValue = if (isMergeTarget) 1.07f else 1.0f,
-        animationSpec = Motion.springSpec(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
+        animationSpec = Motion.spatial(260, bounce = 0.20f, visibilityThreshold = 0.001f),
         label = "MergePulse",
     )
 
@@ -215,7 +212,7 @@ internal fun ArtworkThumbnailBox(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier
+            modifier = coverModifier
                 .fillMaxSize(0.92f)
                 .graphicsLayer {
                     val pendingScale = if (isMergePending) 1f + 0.035f * mergeProgress.value else 1f
@@ -412,19 +409,8 @@ internal fun ArtworkThumbnailBox(
         // 互叠合成新画集浮动提示徽章
         AnimatedVisibility(
             visible = isMergeTarget,
-            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                EnterTransition.None
-            } else {
-                scaleIn(
-                    Motion.springSpec(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-                    initialScale = 0.8f,
-                ) + fadeIn(Motion.exitTween(140))
-            },
-            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                ExitTransition.None
-            } else {
-                scaleOut(Motion.exitTween(120), targetScale = 0.9f) + fadeOut(Motion.exitTween(100))
-            },
+            enter = Motion.popupEnterTransition(TransformOrigin.Center),
+            exit = Motion.popupExitTransition(TransformOrigin.Center),
             modifier = Modifier.align(Alignment.Center),
         ) {
             Row(
@@ -467,13 +453,11 @@ internal fun FolderThumbnailBox(
     isSelectMode: Boolean = false,
     colors: AppColors,
     modifier: Modifier = Modifier,
+    coverModifier: Modifier = Modifier,
 ) {
     val hoverRingWidth by animateDpAsState(
         targetValue = if (isFolderHovered) 3.dp else 0.dp,
-        animationSpec = Motion.springSpec(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
+        animationSpec = Motion.spatial(230),
         label = "FolderHoverRingWidth",
     )
     val hoverRingAlpha by animateFloatAsState(
@@ -593,7 +577,7 @@ internal fun FolderThumbnailBox(
             label = "FolderCoverHoverLift",
         )
         Box(
-            modifier = Modifier
+            modifier = coverModifier
                 .fillMaxSize(0.87f)
                 .aspectRatio(ratio0, matchHeightConstraintsFirst = ratio0 < 1.0f)
                 .graphicsLayer {
@@ -675,19 +659,8 @@ internal fun FolderThumbnailBox(
         // Drop hint badge when dragging project over folder
         AnimatedVisibility(
             visible = isFolderHovered,
-            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                EnterTransition.None
-            } else {
-                scaleIn(
-                    Motion.springSpec(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-                    initialScale = 0.8f,
-                ) + fadeIn(Motion.exitTween(140))
-            },
-            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                ExitTransition.None
-            } else {
-                scaleOut(Motion.exitTween(120), targetScale = 0.9f) + fadeOut(Motion.exitTween(100))
-            },
+            enter = Motion.popupEnterTransition(TransformOrigin.Center),
+            exit = Motion.popupExitTransition(TransformOrigin.Center),
             modifier = Modifier.align(Alignment.Center),
         ) {
             Row(

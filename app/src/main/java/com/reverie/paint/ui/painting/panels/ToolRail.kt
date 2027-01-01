@@ -7,6 +7,7 @@ package com.reverie.paint.ui.painting.panels
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import com.reverie.paint.ui.components.PaintQuickSlider
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlin.math.roundToInt
 import androidx.compose.foundation.border
@@ -59,6 +60,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.R
 import com.reverie.paint.model.Tool
@@ -236,34 +238,32 @@ fun ToolButtonsContent(
         }
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "toolRailScrollHint")
-    val bounceOffset by infiniteTransition.animateFloat(
-        initialValue = -1.8f,
-        targetValue = 1.8f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "bounceOffset",
+    val hintProgress by animateFloatAsState(
+        targetValue = if (showArrows) 1f else 0f,
+        animationSpec = Motion.effects(200),
+        label = "toolRailHint",
     )
-    val arrowAlphaAnim by animateFloatAsState(
-        targetValue = if (showArrows) 0.95f else 0f,
-        animationSpec = tween(350),
-        label = "arrowAlpha",
-    )
-    val dotAlphaAnim by animateFloatAsState(
-        targetValue = if (!showArrows) 0.75f else 0f,
-        animationSpec = tween(350),
-        label = "dotAlpha",
-    )
+    val arrowAlphaAnim = hintProgress * 0.95f
+    val dotAlphaAnim = (1f - hintProgress) * 0.75f
+    val bounceOffset = if (Motion.enabled && arrowAlphaAnim > 0f) {
+        rememberInfiniteTransition(label = "toolRailScrollHint").animateFloat(
+            initialValue = -1.8f,
+            targetValue = 1.8f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "bounceOffset",
+        )
+    } else null
     val backwardAlpha by animateFloatAsState(
         targetValue = if (canScrollBackward) 1f else 0f,
-        animationSpec = tween(200),
+        animationSpec = Motion.effects(),
         label = "backwardAlpha",
     )
     val forwardAlpha by animateFloatAsState(
         targetValue = if (canScrollForward) 1f else 0f,
-        animationSpec = tween(200),
+        animationSpec = Motion.effects(),
         label = "forwardAlpha",
     )
 
@@ -357,7 +357,7 @@ fun ToolButtonsContent(
 
             // More tools button
             val moreToolsTint by androidx.compose.animation.animateColorAsState(
-                if (isMoreToolsActive) Morandi.accent else Morandi.icon, tween(200),
+                if (isMoreToolsActive) Morandi.accent else Morandi.icon, Motion.colorSpec(),
             )
             val moreSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             val moreLabel = stringResource(R.string.tool_rail_more_tools)
@@ -414,7 +414,7 @@ fun ToolButtonsContent(
                             modifier = Modifier
                                 .padding(top = 2.dp)
                                 .size(11.dp)
-                                .offset(y = (-bounceOffset).dp)
+                                .offset { IntOffset(0, -(bounceOffset?.value ?: 0f).dp.roundToPx()) }
                                 .rotate(-90f)
                                 .alpha(arrowAlphaAnim),
                         )
@@ -458,7 +458,7 @@ fun ToolButtonsContent(
                             modifier = Modifier
                                 .padding(bottom = 2.dp)
                                 .size(11.dp)
-                                .offset(y = bounceOffset.dp)
+                                .offset { IntOffset(0, (bounceOffset?.value ?: 0f).dp.roundToPx()) }
                                 .rotate(90f)
                                 .alpha(arrowAlphaAnim),
                         )

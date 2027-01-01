@@ -3,11 +3,6 @@ package com.reverie.paint.ui.painting.panels
 
 import com.reverie.paint.ui.components.SliderReadout
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
 import com.reverie.paint.core.updateQuickShapeAngleSnapEnabled
@@ -51,6 +47,7 @@ import com.reverie.paint.core.updateQuickShapeQuadrilateralEnabled
 import com.reverie.paint.core.updateQuickShapeRelaxedEnabled
 import top.reverienook.revo.ui.RevoSlider
 import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.revoResize
 
 /**
  * 速创形状 Tab 内容 (作为绘图辅助中心的二级独立分栏，平铺一级呈现并支持内部卡片独立折叠)
@@ -63,7 +60,7 @@ fun QuickShapeTabContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .animateContentSize(),
+            .revoResize(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // 第一层：总开关与停顿延迟卡片
@@ -176,7 +173,7 @@ private fun QuickShapeFoldableSection(
             .fillMaxWidth()
             .clip(Theme.cornerShape(12.dp))
             .background(Morandi.panelHi.copy(alpha = 0.55f))
-            .animateContentSize()
+            .revoResize()
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -207,8 +204,8 @@ private fun QuickShapeFoldableSection(
 
         AnimatedVisibility(
             visible = isExpanded,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
+            enter = Motion.expandEnter(),
+            exit = Motion.collapseExit(),
         ) {
             Column(
                 modifier = Modifier

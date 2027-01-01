@@ -13,14 +13,9 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -61,11 +56,13 @@ import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.refreshFrameThumbs
 import com.reverie.paint.model.AnimationLayerOps
+import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.TimelineViewMode
-import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.ui.components.reportUiSlot
+import com.reverie.paint.ui.components.transition.PanelContent
+import com.reverie.paint.ui.components.transition.rememberPanelMotion
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
@@ -75,6 +72,7 @@ import dev.chrisbanes.haze.hazeEffect
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.glassBorder
+import top.reverienook.revo.ui.rememberRevoPosition
 
 private val TRACK_HEADER_W = 118.dp
 private val RULER_H = 24.dp
@@ -225,11 +223,14 @@ internal fun AnimationTimelinePanel(
         TimelineViewMode.TIMELINE -> (panelHeightPx / d).dp
         TimelineViewMode.XSHEET -> (panelHeightPx / d).dp
     }
-    val panelHeight by animateDpAsState(
-        targetValue = targetHeightDp,
-        animationSpec = if (dragging) snap() else Motion.springSpec(dampingRatio = 0.78f, stiffness = 400f),
+    val displayedHeight by rememberRevoPosition(
+        targetValue = targetHeightDp.value,
+        tracking = dragging,
+        durationMillis = 280,
+        visibilityThreshold = 0.1f,
         label = "timelinePanelHeight",
     )
+    val panelHeight = displayedHeight.dp
 
     val useHaze = hazeState != null && !dragging
     val navBarModifier = if (isFloating) Modifier else Modifier.navigationBarsPadding()
@@ -244,7 +245,7 @@ internal fun AnimationTimelinePanel(
         val targetWidthDp = if (isFloating && viewMode == TimelineViewMode.BAR) 180.dp else maxAvailableWidth
         val panelWidth by animateDpAsState(
             targetValue = targetWidthDp,
-            animationSpec = Motion.springSpec(dampingRatio = 0.78f, stiffness = 400f),
+            animationSpec = Motion.spatial(280),
             label = "timelinePanelWidth",
         )
 
@@ -252,18 +253,11 @@ internal fun AnimationTimelinePanel(
             modifier = Modifier.width(panelWidth),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            val settingsMotion = rememberPanelMotion(PanelEdge.RIGHT)
             AnimatedVisibility(
                 visible = vm.anim.toolbarExpanded && viewMode != TimelineViewMode.BAR,
-                enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                    EnterTransition.None
-                } else {
-                    fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { it / 2 }
-                },
-                exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                    ExitTransition.None
-                } else {
-                    fadeOut(Motion.exitTween(140)) + slideOutHorizontally(Motion.exitTween(160)) { it / 2 }
-                },
+                enter = settingsMotion.enter,
+                exit = settingsMotion.exit,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
@@ -292,7 +286,6 @@ internal fun AnimationTimelinePanel(
                     panelHeight = panelHeight,
                     useHaze = useHaze,
                     panelAlpha = panelAlpha,
-                    controlH = controlH,
                     viewMode = viewMode,
                     onViewModeChange = { vm.anim.timelineViewMode = it },
                     panelHeightPx = panelHeightPx,
@@ -320,7 +313,6 @@ private fun TimelinePanelSurface(
     panelHeight: Dp,
     useHaze: Boolean,
     panelAlpha: Float,
-    controlH: Dp,
     viewMode: TimelineViewMode,
     onViewModeChange: (TimelineViewMode) -> Unit,
     panelHeightPx: Float,
@@ -378,19 +370,12 @@ private fun TimelinePanelSurface(
             },
             onDragStart = {
                 onDraggingChange(true)
-                val basePx = if (viewMode != TimelineViewMode.TIMELINE && viewMode != TimelineViewMode.XSHEET) {
-                    val oldPx = when (viewMode) {
-                        TimelineViewMode.FLIPBOOK -> (HANDLE_H.value + FLIPBOOK_BAR_H.value + controlH.value) * d
-                        else -> HANDLE_H.value * d
-                    }
-                    val clamped = oldPx.coerceIn(minPx, maxPx).roundToInt().toFloat()
+                // 正在展开或回收时也从当前可见高度接管，防止第一下拖动跳到旧目标。
+                dragStartHeightPx = (panelHeight.value * d).coerceIn(minPx, maxPx)
+                if (viewMode != TimelineViewMode.TIMELINE && viewMode != TimelineViewMode.XSHEET) {
                     onViewModeChange(TimelineViewMode.TIMELINE)
-                    onPanelHeightPxChange(clamped)
-                    clamped
-                } else {
-                    panelHeightPx
                 }
-                dragStartHeightPx = basePx
+                onPanelHeightPxChange(dragStartHeightPx)
             },
             onDragEnd = {
                 onDraggingChange(false)
@@ -430,18 +415,10 @@ private fun ColumnScope.TimelineViews(
     onTrackHeaderWChange: (Dp) -> Unit,
     audioHeight: Dp,
 ) {
-    AnimatedContent(
+    PanelContent(
         targetState = viewMode,
         modifier = Modifier.weight(1f).fillMaxWidth(),
-        transitionSpec = {
-            if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                EnterTransition.None togetherWith ExitTransition.None
-            } else {
-                (fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.96f))
-                    .togetherWith(fadeOut(Motion.exitTween(120)))
-                    .using(SizeTransform(clip = true))
-            }
-        },
+        resize = false,
         label = "timelineViewModeTransition",
     ) { mode ->
         when (mode) {
@@ -531,15 +508,17 @@ private fun TimelineModeBottomControls(
         modifier = if (resizeGrip) Modifier.padding(end = 26.dp) else Modifier,
         targetState = vm.anim.isMultiSelectMode,
         transitionSpec = {
-            if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                EnterTransition.None togetherWith ExitTransition.None
+            if (!Motion.enabled) {
+                (EnterTransition.None togetherWith ExitTransition.None).using(null)
             } else {
-                (slideInVertically(Motion.enterSpring()) { it } + fadeIn(Motion.enterSpring()))
-                    .togetherWith(slideOutVertically(Motion.exitTween(150)) { it } + fadeOut(Motion.exitTween(120)))
+                val enter = slideInVertically(Motion.spatial(235)) { it / 3 } + fadeIn(Motion.effects(120))
+                val exit = slideOutVertically(Motion.spatial(205)) { it / 3 } + fadeOut(Motion.effects(95))
+                (enter togetherWith exit).using(SizeTransform { _, _ -> Motion.spatial(250) })
             }
         },
         label = "timelineBottomBarTransition",
     ) { isMulti ->
+        if (!Motion.enabled && isMulti != vm.anim.isMultiSelectMode) return@AnimatedContent
         if (isMulti) {
             TimelineBatchBar(
                 vm = vm,

@@ -5,10 +5,6 @@
 package com.reverie.paint.ui.painting.canvas
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -141,8 +138,8 @@ fun UndoScrubBar(
 
     AnimatedVisibility(
         visible = history.visible,
-        enter = fadeIn(Motion.enterSpring()),
-        exit = fadeOut(Motion.exitTween(200)),
+        enter = Motion.fadeEnter(),
+        exit = Motion.fadeExit(),
         modifier = modifier,
     ) {
         BoxWithConstraints {
@@ -152,14 +149,8 @@ fun UndoScrubBar(
             // 拖动中的目标步数药丸气泡 (画在胶囊上方)
             AnimatedVisibility(
                 visible = showBubble,
-                enter = fadeIn(Motion.exitTween(150)) + scaleIn(
-                    Motion.enterSpring(),
-                    initialScale = 0.85f,
-                ),
-                exit = fadeOut(Motion.exitTween(120)) + scaleOut(
-                    Motion.exitTween(120),
-                    targetScale = 0.85f,
-                ),
+                enter = Motion.popupEnterTransition(TransformOrigin(0.5f, 1f)),
+                exit = Motion.popupExitTransition(TransformOrigin(0.5f, 1f)),
             ) {
                 val padDp = 14.dp
                 val bubbleCenterDp = padDp + (effectiveBarWidth - padDp * 2) * displayFrac

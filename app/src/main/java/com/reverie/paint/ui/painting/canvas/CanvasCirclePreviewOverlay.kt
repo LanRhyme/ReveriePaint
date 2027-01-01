@@ -5,29 +5,30 @@
 package com.reverie.paint.ui.painting.canvas
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.PaintViewModel.CanvasCirclePreviewKind
-import com.reverie.paint.core.toolOpacity
 import com.reverie.paint.core.brushSize
+import com.reverie.paint.core.toolOpacity
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.parseColor
 import kotlinx.coroutines.delay
 
@@ -50,13 +51,18 @@ internal fun CanvasCirclePreviewOverlay(
     }
 
     val kind = vm.canvasCirclePreviewKind
+    val visible = kind != null && !suppressed
+    if (!visible && !Motion.enabled) return
     AnimatedVisibility(
-        visible = kind != null && !suppressed,
-        enter = fadeIn(tween(80)) + scaleIn(initialScale = 0.92f, animationSpec = tween(80)),
-        exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.96f, animationSpec = tween(120)),
+        visible = visible,
+        enter = Motion.popupEnterTransition(TransformOrigin.Center),
+        exit = Motion.popupExitTransition(TransformOrigin.Center),
         modifier = modifier,
     ) {
-        val activeKind = kind ?: return@AnimatedVisibility
+        // 超时只关闭预览。保留本次显示的类型到退场结束，反向时立即显示新的类型。
+        var previousKind by remember { mutableStateOf(kind) }
+        if (kind != null && kind != previousKind) SideEffect { previousKind = kind }
+        val activeKind = kind ?: previousKind ?: return@AnimatedVisibility
         val brushCol = remember(vm.brushColor) { parseColor(vm.brushColor) }
         val opacity = vm.toolOpacity.toFloat().coerceIn(0f, 1f)
         val checkerPaint = remember {

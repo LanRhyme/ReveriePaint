@@ -7,10 +7,7 @@ package com.reverie.paint.ui.painting.panels
 import com.reverie.paint.ui.components.NumberInputSpec
 import com.reverie.paint.ui.components.PaintNumberField
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -77,6 +74,7 @@ import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.painting.computeFloatingRestOrigin
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import dev.chrisbanes.haze.HazeState
@@ -274,8 +272,10 @@ fun CanvasAdjustPanel(
 
                 AnimatedVisibility(
                     visible = !collapsed,
-                    enter = fadeIn(tween(150)) + expandVertically(tween(180), expandFrom = Alignment.Top),
-                    exit = fadeOut(tween(120)) + shrinkVertically(tween(150), shrinkTowards = Alignment.Top),
+                    enter = Motion.fadeEnter() +
+                        expandVertically(Motion.spatial(285), expandFrom = Alignment.Top),
+                    exit = Motion.fadeExit() +
+                        shrinkVertically(Motion.spatial(225), shrinkTowards = Alignment.Top),
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),

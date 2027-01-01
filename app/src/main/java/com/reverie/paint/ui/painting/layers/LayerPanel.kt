@@ -4,27 +4,15 @@
 
 package com.reverie.paint.ui.painting.layers
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
-import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.Motion
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.Canvas
@@ -152,6 +140,7 @@ import com.reverie.paint.ui.theme.systemHoverIcon
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.reverie.paint.ui.components.PaintInputDialog
+import com.reverie.paint.ui.components.transition.PanelContent
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 
@@ -398,26 +387,9 @@ fun LayerPanel(
                     ),
             ) {
 
-            AnimatedContent(
+            PanelContent(
                 targetState = view,
-                transitionSpec = {
-                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else {
-                        val targetDepth = targetState.navDepth()
-                        val initialDepth = initialState.navDepth()
-                        when {
-                            targetDepth > initialDepth ->
-                                (slideInHorizontally(Motion.enterSpring()) { it } + fadeIn(Motion.enterSpring()))
-                                    .togetherWith(slideOutHorizontally(Motion.exitTween(150)) { -it / 3 } + fadeOut(Motion.exitTween(120)))
-                            targetDepth < initialDepth ->
-                                (slideInHorizontally(Motion.enterSpring()) { -it / 3 } + fadeIn(Motion.enterSpring()))
-                                    .togetherWith(slideOutHorizontally(Motion.exitTween(150)) { it } + fadeOut(Motion.exitTween(120)))
-                            else ->
-                                fadeIn(Motion.enterSpring()) togetherWith fadeOut(Motion.exitTween(120))
-                        }
-                    }
-                },
+                depth = LayerView::navDepth,
                 label = "layerPages",
             ) { v ->
                 when (v) {

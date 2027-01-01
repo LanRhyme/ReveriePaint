@@ -4,21 +4,14 @@
 
 package com.reverie.paint.ui.painting.quickcolor
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandIn
 import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import com.reverie.paint.ui.theme.PaintCornerShape
-import kotlinx.coroutines.launch
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,7 +32,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -71,11 +63,13 @@ import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
+import com.reverie.paint.ui.components.transition.PanelContent
 import com.reverie.paint.ui.painting.ExternalFloatingPillHandle
 import com.reverie.paint.ui.painting.FloatingPillCollapseTransition
 import com.reverie.paint.ui.painting.OnFloatingPanelSettled
 import com.reverie.paint.ui.painting.floatingGripGestures
 import com.reverie.paint.ui.painting.PaintingRevoTheme
+import com.reverie.paint.ui.painting.panels.BrushColorPair
 import com.reverie.paint.ui.painting.panels.ColorPanelBottomTabs
 import com.reverie.paint.ui.painting.panels.CompactHsvSlider
 import com.reverie.paint.ui.painting.panels.RainbowHueColors
@@ -103,8 +97,8 @@ import top.reverienook.revo.ui.pressScale
  *    - 宽度收紧为 ~212dp, 精确贴合 180dp 核心色环而毫不压缩色轮视觉大小
  *    - 莫兰迪面板容器 (16dp 圆角, 半透明背景, 玻璃描边与柔和投影)
  * 2. 灵动丝滑微动效:
- *    - 切页动效: 弹簧缩放与淡入淡出 (AnimatedContent + scaleIn/Out)
- *    - 前背景色交换: 180度卡片翻转弹簧微动效 (graphicsLayer rotationZ)
+ *    - 切页沿标签方向衔接，折叠时保持把手位置
+ *    - 前背景色交换: 双色块沿弧线换位
  *    - 底栏与主颜色面板共用可拖动的液态选中块
  *    - 以顶部横条为锚点，在完整面板与悬浮色球之间弹性收放
  * 3. 颜色模型动态全局跟随:
@@ -253,20 +247,9 @@ fun QuickColorWindow(
         PaintCornerShape(if (isCollapsed) 23.dp else corners.panel)
     }
 
-    val parsedCurrentColor = remember(vm.brushColor) {
-        try {
-            Color(android.graphics.Color.parseColor(vm.brushColor))
-        } catch (_: Exception) {
-            Color.Black
-        }
-    }
-
+    val parsedCurrentColor = remember(vm.brushColor) { parseColorHexOrDefault(vm.brushColor) }
     val parsedSecondaryColor = remember(vm.brushSecondaryColor) {
-        try {
-            Color(android.graphics.Color.parseColor(vm.brushSecondaryColor))
-        } catch (_: Exception) {
-            Color.White
-        }
+        parseColorHexOrDefault(vm.brushSecondaryColor, Color.White)
     }
 
     Column(
@@ -337,9 +320,9 @@ fun QuickColorWindow(
         } else {
             AnimatedVisibility(
                 visible = !embedded && !isCollapsed,
-                enter = fadeIn(Motion.enterSpring()) + expandIn(Motion.enterSpring(), expandFrom = Alignment.TopCenter),
+                enter = fadeIn(Motion.effects(120)) + expandIn(Motion.spatial(250), expandFrom = Alignment.TopCenter),
                 exit = fadeOut(Motion.exitTween(120)) +
-                    shrinkOut(Motion.exitTween(120), shrinkTowards = Alignment.TopCenter),
+                    shrinkOut(Motion.spatial(205), shrinkTowards = Alignment.TopCenter),
             ) { handle() }
         }
 
@@ -439,25 +422,18 @@ fun QuickColorWindow(
                                 }
                             }
 
-                            // 右侧：前背景双色重叠预览 (点击翻转动效交换) 与关闭按钮
+                            // 右侧：前背景双色重叠预览 (点击交换) 与关闭按钮
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 val swapSource = remember { MutableInteractionSource() }
-                                var swapRotationTarget by remember { mutableFloatStateOf(0f) }
-                                val swapRotationAnim by animateFloatAsState(
-                                    targetValue = swapRotationTarget,
-                                    animationSpec = spring(
-                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
-                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
-                                    ),
-                                    label = "swapColorRotation",
-                                )
-                                val swapPulseAnim = remember { androidx.compose.animation.core.Animatable(0f) }
-                                val swapScope = rememberCoroutineScope()
-
-                                Box(
+                                BrushColorPair(
+                                    foreground = parsedCurrentColor,
+                                    background = parsedSecondaryColor,
+                                    swatchSize = 16.dp,
+                                    shape = Theme.cornerShape(3.5.dp),
+                                    frontBorder = BorderStroke(0.5.dp, Morandi.hairline),
                                     modifier = Modifier
                                         .size(32.dp, 22.dp)
                                         .pressScale(swapSource)
@@ -466,14 +442,6 @@ fun QuickColorWindow(
                                             indication = null,
                                         ) {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            swapRotationTarget += 180f
-                                            swapScope.launch {
-                                                swapPulseAnim.snapTo(1f)
-                                                swapPulseAnim.animateTo(
-                                                    targetValue = 0f,
-                                                    animationSpec = tween(260),
-                                                )
-                                            }
                                             val targetHex = vm.brushSecondaryColor
                                             try {
                                                 val c = android.graphics.Color.parseColor(targetHex)
@@ -485,47 +453,7 @@ fun QuickColorWindow(
                                             lastSelfUpdatedHex = ""
                                             vm.swapColors()
                                         },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (swapPulseAnim.value > 0.001f) {
-                                        val p = swapPulseAnim.value
-                                        Box(
-                                            modifier = Modifier
-                                                .matchParentSize()
-                                                .graphicsLayer {
-                                                    scaleX = 1f + 0.45f * (1f - p)
-                                                    scaleY = 1f + 0.45f * (1f - p)
-                                                    alpha = p * 0.7f
-                                                }
-                                                .background(parsedCurrentColor.copy(alpha = 0.45f * p), Theme.cornerShape(6.dp))
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .graphicsLayer { rotationZ = swapRotationAnim },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        // 背景色块 (右下)
-                                        Box(
-                                            modifier = Modifier
-                                                .size(16.dp)
-                                                .align(Alignment.BottomEnd)
-                                                .clip(Theme.cornerShape(3.5.dp))
-                                                .background(parsedSecondaryColor)
-                                                .border(0.5.dp, Morandi.hairline, Theme.cornerShape(3.5.dp))
-                                        )
-                                        // 前景色块 (左上)
-                                        Box(
-                                            modifier = Modifier
-                                                .size(16.dp)
-                                                .align(Alignment.TopStart)
-                                                .clip(Theme.cornerShape(3.5.dp))
-                                                .background(parsedCurrentColor)
-                                                .border(0.5.dp, Morandi.hairline, Theme.cornerShape(3.5.dp))
-                                        )
-                                    }
-                                }
+                                )
 
                                 // 面板偏好菜单：这两项都是"用户各有习惯"的行为，
                                 // 不预设唯一答案，放在面板自己身上而非全局设置里
@@ -579,13 +507,9 @@ fun QuickColorWindow(
                             .then(if (embedded) Modifier.weight(1f) else Modifier.height(182.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        AnimatedContent(
+                        PanelContent(
                             targetState = vm.quickColorTab,
-                            transitionSpec = {
-                                (fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.94f) togetherWith
-                                        fadeOut(Motion.exitTween(90)) + scaleOut(Motion.exitTween(90), targetScale = 0.96f)) using
-                                    SizeTransform(clip = false)
-                            },
+                            depth = { it },
                             label = "QuickColorTabAnimation",
                         ) { tab ->
                             when (tab) {
@@ -713,7 +637,7 @@ private fun QuickColorSquareTab(
 
     val compareProgress by animateFloatAsState(
         targetValue = if (vm.colorWheelCompareEnabled && isDraggingSv) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
+        animationSpec = Motion.spatial(235, bounce = 0.10f),
         label = "quickSquareCompareProgress",
     )
     val previousColor = remember(vm.colorCompareBaseline) {

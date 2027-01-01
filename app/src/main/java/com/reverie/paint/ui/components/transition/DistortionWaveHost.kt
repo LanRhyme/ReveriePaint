@@ -11,7 +11,6 @@ import android.provider.Settings
 import android.view.RoundedCorner
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
@@ -288,8 +287,8 @@ fun DistortionWaveStage(
                 // 大工程加载超时 (>0.6s) 时底部淡入轻量莫兰迪毛玻璃小胶囊, 就绪放波即刻消散
                 AnimatedVisibility(
                     visible = phase == WavePhase.GATHERING && controller.showSlowLoadPill,
-                    enter = fadeIn(tween(200)),
-                    exit = fadeOut(tween(140)),
+                    enter = fadeIn(Motion.effects(170)),
+                    exit = fadeOut(Motion.effects(120)),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()

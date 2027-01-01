@@ -6,7 +6,6 @@ package com.reverie.paint.ui.painting
 
 import com.reverie.paint.ui.components.SliderReadout
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -802,10 +801,7 @@ private fun BoxWithConstraintsScope.DraggablePanelCapsule(
 
     val scaleAnim by animateFloatAsState(
         targetValue = if (isDragging) 1.06f else if (isSelected) 1.02f else 1.0f,
-        animationSpec = RevoTheme.motion.springSpec(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
+        animationSpec = RevoTheme.motion.spatial(255, visibilityThreshold = 0.001f),
         label = "capsuleScale"
     )
 

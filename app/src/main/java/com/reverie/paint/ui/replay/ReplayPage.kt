@@ -16,13 +16,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -108,8 +102,9 @@ import com.reverie.paint.core.formatByteSize
 import com.reverie.paint.core.getTimelapseFrameFiles
 import com.reverie.paint.core.getTimelapseTotalBytes
 import com.reverie.paint.core.shareTimelapse
+import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.Project
-import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.ui.components.transition.rememberPanelMotion
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Motion
@@ -436,8 +431,8 @@ fun ReplayPage(vm: PaintViewModel) {
         // ---- 沉浸模式下播放状态角标 (控制条隐藏且正在播放时提示) ----
         AnimatedVisibility(
             visible = isPlaying && !showControls,
-            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) EnterTransition.None else fadeIn(Motion.enterSpring()),
-            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) ExitTransition.None else fadeOut(Motion.exitTween(160)),
+            enter = Motion.fadeEnter(),
+            exit = Motion.fadeExit(),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
@@ -466,18 +461,11 @@ fun ReplayPage(vm: PaintViewModel) {
         }
 
         // ---- 顶部全宽统一样式导航栏 ----
+        val topBarMotion = rememberPanelMotion(PanelEdge.TOP)
         AnimatedVisibility(
             visible = showControls,
-            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                EnterTransition.None
-            } else {
-                fadeIn(Motion.enterSpring()) + slideInVertically(animationSpec = Motion.enterSpring()) { -it }
-            },
-            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                ExitTransition.None
-            } else {
-                fadeOut(Motion.exitTween(180)) + slideOutVertically(animationSpec = Motion.exitTween(180)) { -it }
-            },
+            enter = topBarMotion.enter,
+            exit = topBarMotion.exit,
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             Column(
@@ -654,18 +642,11 @@ fun ReplayPage(vm: PaintViewModel) {
         }
 
         // ---- 底部浮动控制条 ----
+        val bottomBarMotion = rememberPanelMotion(PanelEdge.BOTTOM)
         AnimatedVisibility(
             visible = showControls && frameFiles.isNotEmpty(),
-            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                EnterTransition.None
-            } else {
-                fadeIn(Motion.enterSpring()) + slideInVertically(animationSpec = Motion.enterSpring()) { it }
-            },
-            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                ExitTransition.None
-            } else {
-                fadeOut(Motion.exitTween(180)) + slideOutVertically(animationSpec = Motion.exitTween(180)) { it }
-            },
+            enter = bottomBarMotion.enter,
+            exit = bottomBarMotion.exit,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -861,17 +842,17 @@ fun ReplayPage(vm: PaintViewModel) {
                         val speedTriggerShape = PaintCornerShape(Theme.corners.sm)
                         val speedTriggerBg by animateColorAsState(
                             targetValue = if (showSpeedDropdown) colors.accent.copy(alpha = 0.12f) else colors.panelHi.copy(alpha = 0.85f),
-                            animationSpec = Motion.exitTween(160),
+                            animationSpec = Motion.colorSpec(),
                             label = "ReplaySpeedTriggerBg",
                         )
                         val speedTriggerBorder by animateColorAsState(
                             targetValue = if (showSpeedDropdown) colors.accent.copy(alpha = 0.45f) else colors.hairline,
-                            animationSpec = Motion.exitTween(160),
+                            animationSpec = Motion.colorSpec(),
                             label = "ReplaySpeedTriggerBorder",
                         )
                         val speedTriggerTint by animateColorAsState(
                             targetValue = if (showSpeedDropdown) colors.accent else colors.text,
-                            animationSpec = Motion.exitTween(160),
+                            animationSpec = Motion.colorSpec(),
                             label = "ReplaySpeedTriggerTint",
                         )
                         Row(

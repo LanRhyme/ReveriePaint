@@ -4,12 +4,11 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -30,9 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -62,8 +59,11 @@ import dev.chrisbanes.haze.hazeEffect
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.core.*
+import top.reverienook.revo.ui.RevoSelectionTrack
 import top.reverienook.revo.ui.RevoSlider
 import top.reverienook.revo.ui.glassBorder
+import top.reverienook.revo.ui.pressScale
+import top.reverienook.revo.ui.revoResize
 
 /**
  * Premium glassmorphism-style floating capsule with entry animations and drag support.
@@ -195,13 +195,10 @@ fun ToolFloatPanel(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // 属性展开/收起时内容宽高都会变: 在这里统一做尺寸过渡。
-        // animateContentSize 自带 alignment 参数 (默认左上) 决定内容在动画尺寸里怎么摆,
+        // revoResize 的 alignment 参数 (默认左上) 决定内容在动画尺寸里怎么摆,
         // 必须显式给"顶部居中", 否则收起时第一行会先跳到左边再缩回去。
         Box(
-            modifier = Modifier.animateContentSize(
-                animationSpec = spring(dampingRatio = 1f, stiffness = 500f),
-                alignment = Alignment.TopCenter,
-            ),
+            modifier = Modifier.revoResize(alignment = Alignment.TopCenter, durationMillis = 265),
         ) {
             content()
         }
@@ -216,16 +213,11 @@ fun ToolFloatChip(
     danger: Boolean = false,
     onClick: () -> Unit,
 ) {
-    var pressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        if (pressed) 0.92f else 1f,
-        Motion.springSpec(dampingRatio = 0.6f, stiffness = 500f),
-        label = "scale",
-    )
+    val press = remember { MutableInteractionSource() }
 
     Box(
         modifier = Modifier
-            .scale(scale)
+            .pressScale(press)
             .clip(Theme.cornerShape(8.dp))
             .background(
                 when {
@@ -234,16 +226,7 @@ fun ToolFloatChip(
                     else -> Morandi.panelHi
                 }
             )
-            .pointerInput(onClick) {
-                detectTapGestures(
-                    onPress = {
-                        pressed = true
-                        tryAwaitRelease()
-                        pressed = false
-                    },
-                    onTap = { onClick() }
-                )
-            }
+            .clickable(press, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -276,47 +259,43 @@ fun <T> ToolFloatSegmented(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    RevoSelectionTrack(
+        selectedKey = options.indexOfFirst { it.first == selected }.takeIf { it >= 0 },
         modifier = modifier
             .clip(Theme.cornerShape(8.dp))
             .background(Morandi.panelHi)
             .padding(2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        color = Morandi.accent,
+        cornerRadius = Theme.corner(6.dp),
     ) {
-        options.forEach { (key, label) ->
-            val isSel = selected == key
-            var pressed by remember { mutableStateOf(false) }
-            val scale by animateFloatAsState(
-                if (pressed) 0.94f else 1f,
-                Motion.springSpec(dampingRatio = 0.6f, stiffness = 500f),
-                label = "segScale",
-            )
-
-            Box(
-                modifier = Modifier
-                    .scale(scale)
-                    .clip(Theme.cornerShape(6.dp))
-                    .background(if (isSel) Morandi.accent else Color.Transparent)
-                    .pointerInput(key) {
-                        detectTapGestures(
-                            onPress = {
-                                pressed = true
-                                tryAwaitRelease()
-                                pressed = false
-                            },
-                            onTap = { onSelect(key) }
-                        )
-                    }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    fontSize = 12.sp,
-                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSel) Morandi.onAccent else Morandi.subText,
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            options.forEachIndexed { index, (key, label) ->
+                val isSel = selected == key
+                val press = remember { MutableInteractionSource() }
+                val tint by animateColorAsState(
+                    if (isSel) Morandi.onAccent else Morandi.subText,
+                    Motion.colorSpec(),
+                    label = "toolSegmentText",
                 )
+                Box(
+                    modifier = Modifier
+                        .selectionTarget(index)
+                        .pressScale(press)
+                        .clip(Theme.cornerShape(6.dp))
+                        .clickable(press, indication = null) { onSelect(key) }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 12.sp,
+                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                        color = tint,
+                    )
+                }
             }
         }
     }

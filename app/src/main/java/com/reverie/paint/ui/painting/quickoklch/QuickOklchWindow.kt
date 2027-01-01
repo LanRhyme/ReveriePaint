@@ -11,7 +11,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.widget.Toast
-import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,7 +78,6 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.updateBrushColor
 import com.reverie.paint.model.FloatingCollapseAnchorMode
 import com.reverie.paint.model.OklchColor
-import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.isFloatingWindowUnpositioned
@@ -89,9 +88,11 @@ import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.painting.ExternalFloatingPillHandle
 import com.reverie.paint.ui.painting.FloatingPillCollapseTransition
+import com.reverie.paint.ui.painting.OnFloatingPanelSettled
+import com.reverie.paint.ui.painting.panels.BrushColorPair
+import com.reverie.paint.ui.painting.panels.parseColorHexOrDefault
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.PI
@@ -107,6 +108,7 @@ import com.reverie.paint.core.reapplyQuickOklchAnchor
 import com.reverie.paint.core.swapColors
 import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.pressScale
+import top.reverienook.revo.ui.revoResize
 
 /**
  * 调色视角模式:
@@ -158,14 +160,9 @@ fun QuickOklchWindow(
         if (isCollapsed) CircleShape else corners.shape(20.dp)
     }
 
-    LaunchedEffect(isCollapsed, windowSize) {
-        if (collapseTransition != null && windowSize != IntSize.Zero) {
-            if (Motion.currentSpeed != UiAnimationSpeed.OFF) {
-                kotlinx.coroutines.delay(220)
-            }
-            collapseTransition = null
-            vm.persistQuickOklchState(updateAnchor = true)
-        }
+    OnFloatingPanelSettled(collapseTransition, windowSize) {
+        collapseTransition = null
+        vm.persistQuickOklchState(updateAnchor = true)
     }
 
     fun toggleCollapsed(nextCollapsed: Boolean) {
@@ -214,20 +211,9 @@ fun QuickOklchWindow(
         vm.updateBrushColor(hex, commitBaseline = false)
     }
 
-    val parsedCurrentColor = remember(vm.brushColor) {
-        try {
-            Color(android.graphics.Color.parseColor(vm.brushColor))
-        } catch (_: Exception) {
-            Color.Black
-        }
-    }
-
+    val parsedCurrentColor = remember(vm.brushColor) { parseColorHexOrDefault(vm.brushColor) }
     val parsedSecondaryColor = remember(vm.brushSecondaryColor) {
-        try {
-            Color(android.graphics.Color.parseColor(vm.brushSecondaryColor))
-        } catch (_: Exception) {
-            Color.White
-        }
+        parseColorHexOrDefault(vm.brushSecondaryColor, Color.White)
     }
 
     Column(
@@ -334,7 +320,7 @@ fun QuickOklchWindow(
                     hazeState = hazeState,
                 )
                 .evadablePanelContent(vm, UiPanelSlot.QUICK_OKLCH)
-                .animateContentSize(Motion.enterSpring())
+                .revoResize(durationMillis = 255)
         ) {
             if (isCollapsed) {
                 DisposableEffect(Unit) {
@@ -428,7 +414,13 @@ fun QuickOklchWindow(
                             ) {
                                 // 前背景色交换预览
                                 val swapSource = remember { MutableInteractionSource() }
-                                Box(
+                                BrushColorPair(
+                                    foreground = parsedCurrentColor,
+                                    background = parsedSecondaryColor,
+                                    swatchSize = 17.dp,
+                                    shape = CircleShape,
+                                    frontBorder = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.7f)),
+                                    backBorder = BorderStroke(1.dp, Morandi.hairline),
                                     modifier = Modifier
                                         .size(32.dp, 22.dp)
                                         .pressScale(swapSource)
@@ -442,24 +434,7 @@ fun QuickOklchWindow(
                                             lastSelfHex = targetHex
                                             vm.swapColors()
                                         },
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(17.dp)
-                                            .align(Alignment.BottomEnd)
-                                            .clip(CircleShape)
-                                            .background(parsedSecondaryColor)
-                                            .border(1.dp, Morandi.hairline, CircleShape)
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(17.dp)
-                                            .align(Alignment.TopStart)
-                                            .clip(CircleShape)
-                                            .background(parsedCurrentColor)
-                                            .border(1.2.dp, Color.White.copy(alpha = 0.7f), CircleShape)
-                                    )
-                                }
+                                )
 
                                 if (!embedded) PanelCloseButton(onClose = onClose)
                             }

@@ -5,20 +5,22 @@
 package com.reverie.paint.ui.painting.canvas
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -37,6 +39,7 @@ import com.reverie.paint.core.*
 import com.reverie.paint.model.*
 import com.reverie.paint.ui.painting.panels.sampleLayerLabel
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.delay
 
@@ -96,67 +99,58 @@ internal fun CanvasOverlay(
         )
     }
 
-    // 选区 Procreate 风格流动蚂蚁线与 45 度斑马纹共用无限流动时间线
-    val selInfiniteTransition = rememberInfiniteTransition(label = "selectionAnimation")
-    val selAnimFraction = selInfiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "selectionFraction"
-    )
+    // 普通绘画且无选区时停掉帧时钟。动态路径和手势坐标仍只在绘制时读取。
+    val canShowOutline = tool.group == ToolGroup.SELECTION || tool == Tool.ENCLOSE_FILL ||
+        (tool != Tool.TRANSFORM && vm.hasSelection)
+    val selAnimFraction = if (Motion.enabled && canShowOutline) {
+        rememberInfiniteTransition(label = "selectionAnimation").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "selectionFraction",
+        )
+    } else null
 
     // 选区闭合/生成时的晶莹轮廓流光爆发 (Selection Contour Flash)
     val selectionFlashProgress = remember { Animatable(1f) }
     var lastFlashOutline by remember { mutableStateOf<Path?>(null) }
-    LaunchedEffect(vm.selectionOutlinePath) {
+    LaunchedEffect(vm.selectionOutlinePath, Motion.enabled) {
         val path = vm.selectionOutlinePath
-        if (path != null && path !== lastFlashOutline) {
-            lastFlashOutline = path
+        val changed = path !== lastFlashOutline
+        lastFlashOutline = path
+        if (Motion.enabled && path != null && changed) {
             selectionFlashProgress.snapTo(0f)
-            selectionFlashProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(
-                    durationMillis = 360,
-                    easing = FastOutSlowInEasing,
-                ),
-            )
-        } else if (path == null) {
-            lastFlashOutline = null
+            selectionFlashProgress.animateTo(1f, Motion.effects(315))
+        } else {
+            selectionFlashProgress.snapTo(1f)
         }
     }
 
-    // 吸色放大镜平滑微弹出现与渐隐动画
-    val pickerAnimProgress by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (pickerActive.value) 1f else 0f,
-        animationSpec = if (pickerActive.value) {
-            androidx.compose.animation.core.spring(
-                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
-                stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
-            )
-        } else {
-            androidx.compose.animation.core.tween(durationMillis = 140, easing = androidx.compose.animation.core.FastOutLinearInEasing)
-        },
-        label = "pickerAnimProgress",
-    )
+    // 放大镜的位置始终跟手，只调整出现和收回的进度。
+    val active = pickerActive.value
+    val pickerTarget = if (active) 1f else 0f
+    val pickerAnimProgress by if (Motion.enabled) {
+        animateFloatAsState(
+            targetValue = pickerTarget,
+            animationSpec = if (active) Motion.spatial(240, bounce = 0.2f) else Motion.spatial(175),
+            label = "pickerAnimProgress",
+        )
+    } else rememberUpdatedState(pickerTarget)
 
-    // 长按吸色状态下副手指点按切换采样模式 (当前图层 <-> 全部图层) 时的弹性微动效与光环扩散
-    val pickerModePulseAnim = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
-    var lastPickerSampleMode by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(vm.pickerSampleLayers) }
-    androidx.compose.runtime.LaunchedEffect(vm.pickerSampleLayers) {
-        if (pickerActive.value && vm.pickerSampleLayers != lastPickerSampleMode) {
-            pickerModePulseAnim.snapTo(1f)
-            pickerModePulseAnim.animateTo(
-                targetValue = 0f,
-                animationSpec = androidx.compose.animation.core.spring(
-                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
-                    stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
-                ),
-            )
-        }
+    val pickerModePulseAnim = remember { Animatable(0f) }
+    var lastPickerSampleMode by remember { mutableIntStateOf(vm.pickerSampleLayers) }
+    LaunchedEffect(vm.pickerSampleLayers, Motion.enabled) {
+        val changed = vm.pickerSampleLayers != lastPickerSampleMode
         lastPickerSampleMode = vm.pickerSampleLayers
+        if (Motion.enabled && pickerActive.value && changed) {
+            pickerModePulseAnim.snapTo(1f)
+            pickerModePulseAnim.animateTo(0f, Motion.spatial(255))
+        } else {
+            pickerModePulseAnim.snapTo(0f)
+        }
     }
 
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -190,7 +184,7 @@ internal fun CanvasOverlay(
         }
         layerFlashAnim.snapTo(0.9f)
         delay(80)
-        layerFlashAnim.animateTo(0f, tween(durationMillis = 120))
+        if (Motion.enabled) layerFlashAnim.animateTo(0f, Motion.effects(120)) else layerFlashAnim.snapTo(0f)
         vm.clearLayerFlash()
     }
 
@@ -205,7 +199,7 @@ internal fun CanvasOverlay(
 
         // 仅在存在活动选区或正在绘制选区且非变换操作时才读取动画状态，无选区时完全不触发多余重绘
         val hasActiveSelection = (vm.hasSelection && !isTransform) || isSelecting
-        val animFraction = if (hasActiveSelection) selAnimFraction.value else 0f
+        val animFraction = if (hasActiveSelection) selAnimFraction?.value ?: 0f else 0f
 
         val tiles = vm.displayTiles.drawable()
         val displayBmp = if (tiles != null) null else vm.displayBitmap?.takeIf { !it.isRecycled }

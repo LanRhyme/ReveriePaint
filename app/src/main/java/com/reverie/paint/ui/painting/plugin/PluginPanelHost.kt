@@ -11,16 +11,7 @@ package com.reverie.paint.ui.painting.plugin
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -104,7 +95,6 @@ import com.reverie.paint.core.setPluginPanelPosition
 import com.reverie.paint.core.updatePluginPanelValue
 import com.reverie.paint.model.DragGripSpec
 import com.reverie.paint.model.FloatingCollapseAnchorMode
-import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.clampPlacedWindowOrigin
@@ -117,9 +107,11 @@ import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.ExternalFloatingPillHandle
 import com.reverie.paint.ui.painting.FloatingPillCollapseTransition
+import com.reverie.paint.ui.painting.OnFloatingPanelSettled
 import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.painting.externalPillTouchWidthDp
 import com.reverie.paint.ui.painting.floatingGripGestures
+import com.reverie.paint.ui.painting.floatingPanelTransition
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.PaintCornerShape
@@ -158,8 +150,8 @@ internal fun PluginPanelHost(
         key(entry.key) {
             AnimatedVisibility(
                 visible = isOpen && visible,
-                enter = fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.92f),
-                exit = fadeOut(Motion.exitTween(150)) + scaleOut(Motion.exitTween(150), targetScale = 0.92f),
+                enter = Motion.popupEnterTransition(TransformOrigin.Center),
+                exit = Motion.popupExitTransition(TransformOrigin.Center),
                 modifier = modifier,
             ) {
                 PluginPanelWindow(
@@ -222,7 +214,7 @@ private fun PluginPanelWindow(
         ?: 212).coerceIn(120, maxPanelWidthDp)
     val animatedWidthDp by animateDpAsState(
         targetValue = targetWidthDp.dp,
-        animationSpec = if (Motion.currentSpeed == UiAnimationSpeed.OFF) snap() else Motion.springSpec(),
+        animationSpec = Motion.spatial(260),
         label = "pluginPanelWidth",
     )
     val panelWidthDp = animatedWidthDp.value.roundToInt().coerceIn(120, maxPanelWidthDp)
@@ -261,14 +253,9 @@ private fun PluginPanelWindow(
         return clampOut.x to clampOut.y
     }
 
-    LaunchedEffect(collapsed, windowSize) {
-        if (collapseTransition != null && windowSize != IntSize.Zero) {
-            if (Motion.currentSpeed != UiAnimationSpeed.OFF) {
-                delay(220)
-            }
-            collapseTransition = null
-            vm.persistPluginPanelState()
-        }
+    OnFloatingPanelSettled(collapseTransition, windowSize) {
+        collapseTransition = null
+        vm.persistPluginPanelState()
     }
 
     fun toggleCollapsed(nextCollapsed: Boolean) {
@@ -404,25 +391,7 @@ private fun PluginPanelWindow(
         ) {
             AnimatedContent(
                 targetState = collapsed,
-                transitionSpec = {
-                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else {
-                        (fadeIn(Motion.enterSpring()) + scaleIn(
-                            Motion.enterSpring(),
-                            initialScale = 0.86f,
-                            transformOrigin = TransformOrigin(0.5f, 0f),
-                        ))
-                            .togetherWith(
-                                fadeOut(Motion.exitTween(120)) + scaleOut(
-                                    Motion.exitTween(120),
-                                    targetScale = 0.86f,
-                                    transformOrigin = TransformOrigin(0.5f, 0f),
-                                ),
-                            )
-                            .using(SizeTransform(clip = false))
-                    }
-                },
+                transitionSpec = { floatingPanelTransition() },
                 label = "pluginPanelCollapse",
             ) { isCollapsed ->
                 if (isCollapsed) {
@@ -595,7 +564,7 @@ private fun PluginPanelWindow(
                             val h = (runtimeHeightDp ?: entry.height ?: 240).coerceIn(96, maxPanelContentHeightDp)
                             val animH by animateDpAsState(
                                 targetValue = h.dp,
-                                animationSpec = if (Motion.currentSpeed == UiAnimationSpeed.OFF) snap() else Motion.springSpec(),
+                                animationSpec = Motion.spatial(260),
                                 label = "pluginHtmlHeight",
                             )
                             PluginWebViewHost(

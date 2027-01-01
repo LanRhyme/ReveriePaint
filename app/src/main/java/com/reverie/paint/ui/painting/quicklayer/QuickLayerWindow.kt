@@ -4,18 +4,8 @@
 
 package com.reverie.paint.ui.painting.quicklayer
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -81,6 +71,7 @@ import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
+import com.reverie.paint.ui.components.transition.reorderableRowMotion
 import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.layers.DrawerAction
@@ -90,6 +81,7 @@ import com.reverie.paint.ui.painting.layers.LightCheckerboard
 import com.reverie.paint.ui.painting.layers.getAllDescendantIndices
 import com.reverie.paint.ui.painting.layers.layerDisplayName
 import com.reverie.paint.ui.painting.layers.layerLabelColor
+import com.reverie.paint.ui.painting.layers.rememberLayerDrawerPosition
 import com.reverie.paint.ui.painting.layers.resolveDisplayDropSlot
 import com.reverie.paint.ui.painting.layers.resolveLayerDropTarget
 import com.reverie.paint.ui.painting.layers.shouldSwipeClearInsteadOfDelete
@@ -102,11 +94,12 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoSwap
 import top.reverienook.revo.ui.pressScale
+import top.reverienook.revo.ui.revoResize
 
 /**
  * 悬浮快捷图层面板 (QuickLayerWindow - 参考画世界设计)
@@ -115,7 +108,7 @@ import top.reverienook.revo.ui.pressScale
  * 3. 丰富的微动效与反馈:
  *    - 选中图层高亮背景平滑弹簧颜色过渡 (animateColorAsState)
  *    - 列表项轻触反馈 (pressScale) 与图层增删排版动态重排 (animateItem)
- *    - 图层眼睛显隐切换缩放淡入动效 (AnimatedContent)
+ *    - 图层显隐图标连续切换 (RevoSwap)
  *    - 组展开折叠箭头平滑旋转 (animateFloatAsState)
  * 4. 图层行结构:
  *    - 左侧独立眼睛显隐列 (一键切换, 触感反馈)
@@ -258,7 +251,7 @@ fun QuickLayerWindow(
                     hazeState = hazeState,
                 )
                 .evadablePanelContent(vm, UiPanelSlot.QUICK_LAYER)
-                .animateContentSize(Motion.enterSpring())
+                .revoResize(durationMillis = 255)
                 .onGloballyPositioned { windowCoords = it }
         ) {
             if (isCollapsed) {
@@ -581,7 +574,6 @@ fun QuickLayerWindow(
                         }
                     }
                     val viewConfig = LocalViewConfiguration.current
-                    val swipeScope = rememberCoroutineScope()
                     val listState = rememberLazyListState()
                     val rowHeightDp = 46.dp
                     val rowHeightPx = with(density) { rowHeightDp.toPx() }
@@ -692,16 +684,9 @@ fun QuickLayerWindow(
                             val revealed = canSwipe && revealedLayerId == layer.id
                             val drawerWidth = 46.dp
                             val drawerPx = with(density) { drawerWidth.roundToPx() }
-                            val revealAnim = remember(layer.id) { Animatable(0f) }
                             var liveSwipeOffset by remember(layer.id) { mutableFloatStateOf(Float.NaN) }
-
-                            LaunchedEffect(revealed, drawerPx) {
-                                val animSpec = spring<Float>(
-                                    dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessMedium,
-                                )
-                                revealAnim.animateTo(if (revealed) -drawerPx.toFloat() else 0f, animSpec)
-                            }
+                            val revealPosition = rememberLayerDrawerPosition(revealed, drawerPx, liveSwipeOffset)
+                            val drawerOpen by rememberUpdatedState(revealed)
 
                             val rowSource = remember { MutableInteractionSource() }
                             val labelColor = if (layer.colorLabel > 0) layerLabelColor(layer.colorLabel) else Color.Transparent
@@ -718,7 +703,7 @@ fun QuickLayerWindow(
                                         else ->
                                             Color.Transparent
                                     },
-                                animationSpec = Motion.enterSpring(),
+                                animationSpec = Motion.colorSpec(),
                                 label = "rowBgColor"
                             )
                             val hostThumbActive = layer.index == vm.currentLayerIndex
@@ -730,13 +715,7 @@ fun QuickLayerWindow(
                             }
 
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .animateItem(
-                                        fadeInSpec = Motion.enterSpring(),
-                                        fadeOutSpec = Motion.exitTween(),
-                                        placementSpec = Motion.enterSpring()
-                                    )
+                                modifier = Modifier.reorderableRowMotion(this).fillMaxWidth(),
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -759,12 +738,12 @@ fun QuickLayerWindow(
                                                         val down = awaitFirstDown(requireUnconsumed = false)
                                                         val startX = down.position.x
                                                         val startY = down.position.y
-                                                        val startOffset = revealAnim.value
+                                                        val startOffset = revealPosition.value
                                                         val touchSlop = viewConfig.touchSlop
                                                         var lastChange = down
                                                         var isHorizontalSwipe = false
                                                         var isVerticalScroll = false
-                                                        val isDrawerOpen = revealed || startOffset < -touchSlop
+                                                        val isDrawerOpen = drawerOpen || startOffset < -touchSlop
 
                                                         val earlyExit: Int? = withTimeoutOrNull(300L) {
                                                             while (true) {
@@ -831,51 +810,40 @@ fun QuickLayerWindow(
                                                                 endDrag()
                                                             }
                                                         } else if (isHorizontalSwipe) {
-                                                            liveSwipeOffset = (startOffset + (lastChange.position.x - startX))
-                                                                .coerceIn(-drawerPx.toFloat(), 0f)
-                                                            while (true) {
-                                                                val event = awaitPointerEvent()
-                                                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                                                lastChange = change
-                                                                if (change.changedToUpIgnoreConsumed()) break
-                                                                change.consume()
-                                                                val dx = change.position.x - startX
-                                                                liveSwipeOffset = (startOffset + dx).coerceIn(-drawerPx.toFloat(), 0f)
-                                                            }
-                                                            var velocityX = 0f
-                                                            val dxTotal = lastChange.position.x - startX
-                                                            val dtMs = (lastChange.uptimeMillis - down.uptimeMillis).coerceAtLeast(1L)
-                                                            if (dtMs < 200L) {
-                                                                velocityX = dxTotal / dtMs * 1000f
-                                                            }
-                                                            val currentOffset = if (liveSwipeOffset.isNaN()) revealAnim.value else liveSwipeOffset
-                                                            val shouldReveal = currentOffset < -drawerPx * 0.4f || velocityX < -500f
-                                                            val targetOffset = if (shouldReveal) -drawerPx.toFloat() else 0f
-                                                            swipeScope.launch {
-                                                                if (!liveSwipeOffset.isNaN()) {
-                                                                    revealAnim.snapTo(currentOffset)
-                                                                    liveSwipeOffset = Float.NaN
+                                                            try {
+                                                                liveSwipeOffset = (startOffset + (lastChange.position.x - startX))
+                                                                    .coerceIn(-drawerPx.toFloat(), 0f)
+                                                                while (true) {
+                                                                    val event = awaitPointerEvent()
+                                                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                                    lastChange = change
+                                                                    if (change.changedToUpIgnoreConsumed()) break
+                                                                    change.consume()
+                                                                    val dx = change.position.x - startX
+                                                                    liveSwipeOffset = (startOffset + dx).coerceIn(-drawerPx.toFloat(), 0f)
                                                                 }
-                                                                revealAnim.animateTo(
-                                                                    targetOffset,
-                                                                    spring(
-                                                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                                                        stiffness = Spring.StiffnessMedium,
-                                                                    ),
-                                                                )
+                                                                var velocityX = 0f
+                                                                val dxTotal = lastChange.position.x - startX
+                                                                val dtMs = (lastChange.uptimeMillis - down.uptimeMillis).coerceAtLeast(1L)
+                                                                if (dtMs < 200L) {
+                                                                    velocityX = dxTotal / dtMs * 1000f
+                                                                }
+                                                                val shouldReveal = liveSwipeOffset < -drawerPx * 0.4f ||
+                                                                    velocityX < -500f
+                                                                revealedLayerId = if (shouldReveal) layer.id else null
+                                                            } finally {
+                                                                liveSwipeOffset = Float.NaN
                                                             }
-                                                            revealedLayerId = if (shouldReveal) layer.id else null
                                                         }
                                                     }
                                                 }
                                             }
                                         ),
                                 ) {
-                                    val xOffset = if (liveSwipeOffset.isNaN()) revealAnim.value else liveSwipeOffset
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .offset { IntOffset(xOffset.roundToInt(), 0) },
+                                            .offset { IntOffset(revealPosition.value.roundToInt(), 0) },
                                     ) {
                                         Row(
                                             modifier = Modifier
@@ -899,13 +867,10 @@ fun QuickLayerWindow(
                                             },
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        AnimatedContent(
+                                        RevoSwap(
                                             targetState = layer.visible,
-                                            transitionSpec = {
-                                                fadeIn(tween(120)) + scaleIn(initialScale = 0.8f) togetherWith
-                                                        fadeOut(tween(80))
-                                            },
-                                            label = "layerVisibilityAnim"
+                                            distance = 5.dp,
+                                            contentAlignment = Alignment.Center,
                                         ) { visible ->
                                             Icon(
                                                 painter = painterResource(
@@ -1008,7 +973,7 @@ fun QuickLayerWindow(
                                                 val isGroupCollapsed = vm.isGroupCollapsed(layer.id)
                                                 val chevronRot by animateFloatAsState(
                                                     targetValue = if (isGroupCollapsed) 0f else 90f,
-                                                    animationSpec = Motion.enterSpring(),
+                                                    animationSpec = Motion.chevronSpec(),
                                                     label = "chevronRotation"
                                                 )
                                                 Row(

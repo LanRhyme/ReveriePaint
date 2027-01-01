@@ -4,13 +4,6 @@
 
 package com.reverie.paint.ui.home
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -18,14 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.input.pointer.pointerInput
@@ -36,11 +24,12 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.telemetry.TelemetryReporter
-import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoSearchBar
 import top.reverienook.revo.ui.RevoSettingCard
 import top.reverienook.revo.ui.RevoSettingNavigation
 import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.revoEdgeEntrance
+import top.reverienook.revo.ui.revoPlacement
 
 internal data class SettingsSearchRow(
     val entry: SettingsSearchEntry,
@@ -97,14 +86,6 @@ private fun pinyinForms(text: String): List<String> {
     }
 }
 
-private fun rowEnterTransition(index: Int, motion: RevoMotion): EnterTransition =
-    if (motion == RevoMotion.Off) {
-        EnterTransition.None
-    } else {
-        fadeIn(tween(durationMillis = 160, delayMillis = (index * 22).coerceAtMost(220))) +
-            slideInVertically(motion.enterSpring()) { it / 6 }
-    }
-
 /** 点搜索框以外的区域时让出焦点, 否则胶囊会一直停在聚焦态并挡住画布快捷键 */
 internal fun Modifier.clearFocusOnTap(focusManager: FocusManager): Modifier =
     this.pointerInput(focusManager) {
@@ -137,7 +118,6 @@ internal fun SettingsSearchResults(
     modifier: Modifier = Modifier,
 ) {
     val colors = RevoTheme.colors
-    val motion = RevoTheme.motion
     val focusManager = LocalFocusManager.current
     val entries = remember { settingsSearchIndex(TelemetryReporter.isConfigured) }
     val pageTitles = settingsSubPageTitles()
@@ -165,10 +145,6 @@ internal fun SettingsSearchResults(
             .map { rows[it] }
     }
 
-    // 每次查询变化重播一次逐项入场
-    var generation by remember { mutableIntStateOf(0) }
-    LaunchedEffect(query) { generation++ }
-
     if (matches.isEmpty()) {
         Text(
             text = stringResource(R.string.settings_search_empty),
@@ -184,29 +160,30 @@ internal fun SettingsSearchResults(
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         matches.forEachIndexed { index, row ->
-            key(row.entry.titleRes, row.entry.subPage) {
-                var shown by remember { mutableStateOf(false) }
-                LaunchedEffect(generation) {
-                    shown = false
-                    withFrameNanos { }
-                    shown = true
-                }
-                AnimatedVisibility(
-                    visible = shown,
-                    enter = rowEnterTransition(index, motion),
-                    exit = if (motion == RevoMotion.Off) ExitTransition.None else fadeOut(motion.exitTween(90)),
+            key(row.entry) {
+                // 保留仍然匹配的行，只移动到新位置。首次出现的行才从下方入场。
+                val delay = remember { index.coerceAtMost(6) * 16 }
+                RevoSettingCard(
+                    modifier = Modifier
+                        .revoPlacement(durationMillis = 230)
+                        .revoEdgeEntrance(
+                            active = { true },
+                            delayMillis = delay,
+                            distance = 8.dp,
+                            initialScale = 1f,
+                        ),
+                    first = index == 0,
+                    last = index == matches.lastIndex,
                 ) {
-                    RevoSettingCard(first = index == 0, last = index == matches.lastIndex) {
-                        RevoSettingNavigation(
-                            title = row.title,
-                            summary = row.summary.ifBlank { row.section },
-                            badge = row.pageTitle,
-                            onClick = {
-                                focusManager.clearFocus()
-                                onPick(row)
-                            },
-                        )
-                    }
+                    RevoSettingNavigation(
+                        title = row.title,
+                        summary = row.summary.ifBlank { row.section },
+                        badge = row.pageTitle,
+                        onClick = {
+                            focusManager.clearFocus()
+                            onPick(row)
+                        },
+                    )
                 }
             }
         }

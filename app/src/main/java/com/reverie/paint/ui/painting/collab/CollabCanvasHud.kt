@@ -5,8 +5,6 @@
 package com.reverie.paint.ui.painting.collab
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -99,8 +97,8 @@ internal fun CollabCanvasHud(
         val pendingReq = if (collab.canManageRoom) collab.pendingRequests.firstOrNull() else null
         AnimatedVisibility(
             visible = pendingReq != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = Motion.fadeEnter(),
+            exit = Motion.fadeExit(),
         ) {
             if (pendingReq != null) {
                 val extraCount = (collab.pendingRequests.size - 1).coerceAtLeast(0)
@@ -273,8 +271,8 @@ internal fun CollabCanvasHud(
         val bannerChat = collab.latestChatBanner
         AnimatedVisibility(
             visible = bannerChat != null,
-            enter = fadeIn(Motion.enterSpring()),
-            exit = fadeOut(Motion.exitTween(150)),
+            enter = Motion.fadeEnter(),
+            exit = Motion.fadeExit(),
         ) {
             if (bannerChat != null) {
                 Row(

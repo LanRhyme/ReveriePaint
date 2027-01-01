@@ -9,15 +9,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.ui.components.transition.PanelContent
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.painting.PaintingRevoTheme
@@ -50,7 +43,6 @@ import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
-import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.theme.systemHoverIcon
@@ -79,7 +71,6 @@ fun BrushStudioPage(
     onBack: () -> Unit,
     hazeState: HazeState? = null,
 ) = PaintingRevoTheme(vm) {
-    val motion = RevoTheme.motion
     val handleClose = {
         vm.flushBrushStudioChanges()
         onBack()
@@ -394,22 +385,9 @@ fun BrushStudioPage(
                             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                         )
                     }
-                    AnimatedContent(
+                    PanelContent(
                         targetState = selectedTab,
-                        transitionSpec = {
-                            if (motion == RevoMotion.Off) {
-                                EnterTransition.None togetherWith ExitTransition.None
-                            } else {
-                                val forward = targetState.ordinal >= initialState.ordinal
-                                (fadeIn(motion.enterSpring()) + slideInHorizontally(motion.enterSpring()) {
-                                    if (forward) it / 8 else -it / 8
-                                }).togetherWith(
-                                    fadeOut(motion.exitTween(100)) + slideOutHorizontally(motion.exitTween(110)) {
-                                        if (forward) -it / 8 else it / 8
-                                    },
-                                )
-                            }
-                        },
+                        depth = { it.ordinal },
                         label = "studioTabAnim",
                     ) { tab ->
                         Column(

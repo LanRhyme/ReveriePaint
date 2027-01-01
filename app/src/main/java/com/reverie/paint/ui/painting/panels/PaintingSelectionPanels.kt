@@ -5,14 +5,10 @@
 package com.reverie.paint.ui.painting.panels
 
 import com.reverie.paint.model.LassoSubMode
+import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.SELECTION_SMOOTH_RANGE
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
-import com.reverie.paint.ui.theme.Motion
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -21,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import com.reverie.paint.ui.components.noRippleClickable
+import com.reverie.paint.ui.components.transition.rememberPanelMotion
 import androidx.compose.material3.Text
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
@@ -54,21 +51,12 @@ internal fun PickerLayerSourceBar(
     modifier: Modifier = Modifier,
     chromeRevealed: Boolean = true,
 ) {
+    val barMotion = rememberPanelMotion(PanelEdge.BOTTOM)
     AnimatedVisibility(
         visible = tool == Tool.PICKER && chromeRevealed,
         modifier = modifier,
-        enter =
-            androidx.compose.animation.fadeIn(Motion.enterSpring()) +
-                androidx.compose.animation.slideInVertically(
-                    Motion.enterSpring(),
-                    initialOffsetY = { it / 2 }
-                ),
-        exit =
-            androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
-                androidx.compose.animation.slideOutVertically(
-                    Motion.exitTween(180),
-                    targetOffsetY = { it / 2 }
-                )
+        enter = barMotion.enter,
+        exit = barMotion.exit,
     ) {
         ToolFloatPanel(vm = vm, hazeState = hazeState, slot = UiPanelSlot.PICKER_SOURCE_BAR) {
             Row(

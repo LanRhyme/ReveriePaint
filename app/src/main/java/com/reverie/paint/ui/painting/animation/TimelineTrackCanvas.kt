@@ -6,7 +6,6 @@ package com.reverie.paint.ui.painting.animation
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -76,6 +75,7 @@ import com.reverie.paint.core.toggleLayerVisible
 import com.reverie.paint.model.AnimationLayerOps
 import com.reverie.paint.model.TimelineReorderHelper
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
@@ -299,7 +299,7 @@ internal fun TimelineTrackArea(
             val anim = Animatable(visual - targetF)
             rebased[targetF] = anim
             coroutineScope.launch {
-                anim.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 450f))
+                anim.animateTo(0f, Motion.spatial(245))
             }
         }
         blockAnimOffsets.clear()
@@ -327,13 +327,15 @@ internal fun TimelineTrackArea(
     val trimOverflowRightPx = with(density) { 8.dp.toPx() }
 
     val selPop = remember { Animatable(1f) }
-    val selectedKey = currentTime to vm.anim.selectedTrack
-    LaunchedEffect(selectedKey) {
-        selPop.snapTo(0f)
-        selPop.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.55f, stiffness = 800f),
-        )
+    // 播放时逐帧跟随播放头，避免每一帧都把选框重新缩小。
+    val selectedKey = if (vm.anim.isPlaying || !Motion.enabled) null else currentTime to vm.anim.selectedTrack
+    LaunchedEffect(selectedKey, Motion.currentSpeed) {
+        if (selectedKey == null) {
+            selPop.snapTo(1f)
+        } else {
+            selPop.snapTo(0.35f)
+            selPop.animateTo(1f, Motion.snapBouncy)
+        }
     }
 
     Box(
@@ -630,7 +632,7 @@ internal fun TimelineTrackArea(
                                                 trimSnapDx.snapTo(dragDx)
                                                 trimSnapDx.animateTo(
                                                     targetValue = targetSnapDx,
-                                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 550f),
+                                                    animationSpec = Motion.spatial(205, 0f, 0.5f),
                                                 )
                                                 if (finalSpan != td.origSpan) {
                                                     if (vm.anim.isMultiSelectMode) {
@@ -769,13 +771,13 @@ internal fun TimelineTrackArea(
                                                 val targetOffset = (targetF - origT).toFloat()
                                                 val anim = blockAnimOffsets.getOrPut(origT) { Animatable(0f) }
                                                 coroutineScope.launch {
-                                                    anim.animateTo(targetOffset, spring(dampingRatio = 0.78f, stiffness = 450f))
+                                                    anim.animateTo(targetOffset, Motion.spatial(245))
                                                 }
                                             }
                                             coroutineScope.launch {
                                                 dragLift.snapTo(0f)
                                                 gapAnimFrame.snapTo(initLayout.targetStartFrame.toFloat())
-                                                dragLift.animateTo(1f, spring(dampingRatio = 0.65f, stiffness = 800f))
+                                                dragLift.animateTo(1f, Motion.spatial(215, bounce = 0.20f))
                                             }
 
                                             while (true) {
@@ -799,11 +801,11 @@ internal fun TimelineTrackArea(
                                                             dragGhostDx.snapTo(dragDx)
                                                             isDropping = true
                                                             launch {
-                                                                dragLift.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 600f))
+                                                                dragLift.animateTo(0f, Motion.spatial(205))
                                                             }
                                                             dragGhostDx.animateTo(
                                                                 targetValue = finalTargetDx,
-                                                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 600f),
+                                                                animationSpec = Motion.spatial(205, 0f, 0.5f),
                                                             )
                                                             if (layout.targetSlot >= 0) {
                                                                 vm.animationRippleMoveFrame(dr.layer, dr.fromTime, layout.targetSlot) {
@@ -842,13 +844,16 @@ internal fun TimelineTrackArea(
                                                         val anim = blockAnimOffsets.getOrPut(origT) { Animatable(0f) }
                                                         if (anim.targetValue != targetOffset) {
                                                             coroutineScope.launch {
-                                                                anim.animateTo(targetOffset, spring(dampingRatio = 0.78f, stiffness = 450f))
+                                                                anim.animateTo(targetOffset, Motion.spatial(245))
                                                             }
                                                         }
                                                     }
                                                     if (gapAnimFrame.targetValue != layout.targetStartFrame.toFloat()) {
                                                         coroutineScope.launch {
-                                                            gapAnimFrame.animateTo(layout.targetStartFrame.toFloat(), spring(dampingRatio = 0.78f, stiffness = 450f))
+                                                            gapAnimFrame.animateTo(
+                                                                layout.targetStartFrame.toFloat(),
+                                                                Motion.spatial(245),
+                                                            )
                                                         }
                                                     }
                                                 }

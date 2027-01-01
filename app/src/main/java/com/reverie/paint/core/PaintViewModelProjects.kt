@@ -1639,6 +1639,8 @@ internal class ProjectMetaCacheEntry(
 internal class ProjectLibraryState {
     val metadata = java.util.concurrent.ConcurrentHashMap<String, ProjectMetaCacheEntry>()
     var refreshJob: Job? = null
+    // currentFolder 是请求目标。现有 projects 在异步扫描结束前仍属于上一页。
+    var listedFolderPath by mutableStateOf<String?>(null)
 }
 
 /**
@@ -1663,6 +1665,7 @@ internal fun PaintViewModel.refreshProjects() {
             val list = withContext(Dispatchers.IO) { buildProjectList(target) }
             if (currentFolder?.filePath != target?.filePath) return@launch
             projects = list
+            projectLibrary.listedFolderPath = target?.filePath
             try {
                 appContext.appServices?.refreshRecentProjectWidget()
             } catch (_: Throwable) {}

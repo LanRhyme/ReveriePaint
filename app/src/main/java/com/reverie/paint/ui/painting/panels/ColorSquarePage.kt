@@ -5,7 +5,6 @@
 package com.reverie.paint.ui.painting.panels
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -18,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.*
+import com.reverie.paint.ui.theme.Motion
 
 /**
  * Tab 1: Square / HSB Color Page with:
@@ -50,7 +50,7 @@ fun SquareHsbColorPage(
 
     val compareProgress by animateFloatAsState(
         targetValue = if (vm.colorWheelCompareEnabled && isDraggingSv) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
+        animationSpec = Motion.spatial(235, bounce = 0.10f),
         label = "squareCompareProgress",
     )
     val previousColor = remember(compareBaselineHex) {

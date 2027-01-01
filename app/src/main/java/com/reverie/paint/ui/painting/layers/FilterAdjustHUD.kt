@@ -6,13 +6,6 @@ package com.reverie.paint.ui.painting.layers
 
 import com.reverie.paint.model.AdjustmentConfigCodec
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,6 +60,7 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.panels.NumericValueInputDialog
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 
@@ -75,6 +69,7 @@ import dev.chrisbanes.haze.hazeEffect
 import java.util.Locale
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.glassBorder
+import top.reverienook.revo.ui.revoResize
 
 data class FilterSession(
     val indices: List<Int>,
@@ -318,7 +313,7 @@ internal fun FilterTopPillHUD(
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            modifier = Modifier.animateContentSize(tween(durationMillis = 180, easing = FastOutSlowInEasing)),
+            modifier = Modifier.revoResize(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -546,8 +541,8 @@ internal fun FilterBottomDock(
             // 展开的高级参数与网格抽屉
             AnimatedVisibility(
                 visible = isExpanded && hasMore,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+                enter = Motion.expandEnter(),
+                exit = Motion.collapseExit(),
             ) {
                 val boxWidth = when (filterId) {
                     13 -> 240.dp
@@ -581,7 +576,7 @@ internal fun FilterBottomDock(
 
             // 核心水平动作条
             Row(
-                modifier = Modifier.animateContentSize(tween(durationMillis = 180, easing = FastOutSlowInEasing)),
+                modifier = Modifier.revoResize(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {

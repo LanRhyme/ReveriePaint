@@ -568,7 +568,7 @@ private fun Book3dArrangePanel(
     var lastFingerX by remember { mutableFloatStateOf(0f) }
     val tiltAngle by animateFloatAsState(
         targetValue = tilt,
-        animationSpec = Motion.springSpec(dampingRatio = 1f, stiffness = 900f),
+        animationSpec = Motion.spatial(210),
         label = "book3dDragTilt",
     )
 

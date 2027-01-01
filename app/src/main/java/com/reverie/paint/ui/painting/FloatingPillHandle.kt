@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.DragGripSpec
+import com.reverie.paint.model.FloatingCollapseAnchorMode
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
@@ -72,6 +73,7 @@ internal data class FloatingPillCollapseTransition(
     val originY: Float,
     val oldW: Float,
     val oldH: Float,
+    val mode: FloatingCollapseAnchorMode = FloatingCollapseAnchorMode.TOP_CENTER,
 )
 
 /**

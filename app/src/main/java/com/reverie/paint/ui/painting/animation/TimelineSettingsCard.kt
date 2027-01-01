@@ -7,11 +7,6 @@ package com.reverie.paint.ui.painting.animation
 import com.reverie.paint.ui.components.SliderReadout
 import com.reverie.paint.ui.components.NumberInputSpec
 import com.reverie.paint.ui.components.PaintNumberDialog
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -76,6 +71,7 @@ import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.CompositionGuide
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
+import com.reverie.paint.ui.components.transition.PanelContent
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.theme.Glass
@@ -205,9 +201,10 @@ internal fun TimelineSettings(
             )
         }
 
-        AnimatedContent(
+        PanelContent(
             targetState = vm.anim.settingsTab.coerceIn(0, 3),
-            transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+            depth = { it },
+            resize = false,
             label = "animSettingsTab",
         ) { activeTab ->
             Column(modifier = Modifier.fillMaxWidth()) {

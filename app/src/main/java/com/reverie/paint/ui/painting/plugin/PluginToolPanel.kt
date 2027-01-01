@@ -9,7 +9,6 @@
 package com.reverie.paint.ui.painting.plugin
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -65,6 +64,7 @@ import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.revoResize
 
 @Composable
 internal fun PluginToolPanel(
@@ -95,9 +95,7 @@ internal fun PluginToolPanel(
 
     ToolFloatPanel(modifier = modifier, vm = vm, hazeState = hazeState, slot = UiPanelSlot.PLUGIN_TOOL_PANEL) {
         Column(
-            modifier = Modifier.animateContentSize(
-                animationSpec = Motion.springSpec(dampingRatio = 0.85f, stiffness = 500f),
-            ),
+            modifier = Modifier.revoResize(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

@@ -4,9 +4,6 @@
 
 package com.reverie.paint.ui.components
 
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.size
@@ -41,6 +38,7 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.glassRimBrush
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -68,10 +66,6 @@ fun PanelCloseButton(
         Text("✕", color = tint, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }
-
-/** 50% 避让唯一的过渡规格：进入/离开均 70ms，避免两套动画相位差。 */
-private val EvadeEnterSpec = tween<Float>(durationMillis = 70, easing = FastOutSlowInEasing)
-private val EvadeExitSpec = tween<Float>(durationMillis = 70, easing = FastOutLinearInEasing)
 
 /**
  * 把面板的 root 实测边界登记到 [PaintViewModel.panelOcclusion]。
@@ -118,11 +112,9 @@ internal fun Modifier.evadablePanelSurface(
     val isEvading = vm.slotEvading[slot.ordinal].value
     val evadeAlpha = vm.slotEvadeAlpha[slot.ordinal]
     // 每个槽位只允许这一处驱动动画；content 修饰符只读取同一个 Animatable。
-    LaunchedEffect(isEvading) {
-        evadeAlpha.animateTo(
-            targetValue = if (isEvading) 0.5f else 1f,
-            animationSpec = if (isEvading) EvadeEnterSpec else EvadeExitSpec,
-        )
+    LaunchedEffect(isEvading, Motion.currentSpeed) {
+        val target = if (isEvading) 0.5f else 1f
+        if (Motion.enabled) evadeAlpha.animateTo(target, Motion.effects(70)) else evadeAlpha.snapTo(target)
     }
     val isDark = panelColor.luminance() < 0.5f
     val rimBrush = remember(isDark) { glassRimBrush(isDark) }

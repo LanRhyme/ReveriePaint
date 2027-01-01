@@ -6,16 +6,8 @@ package com.reverie.paint.ui.home
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -57,10 +49,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.ui.components.transition.PanelContent
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import top.reverienook.revo.ui.RevoBadge
 import top.reverienook.revo.ui.RevoChevronIcon
-import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingGroupScope
 import top.reverienook.revo.ui.RevoSettingItem
@@ -96,7 +88,6 @@ fun SettingsPageContent(
 
 @Composable
 private fun SettingsContent(vm: PaintViewModel, onExit: () -> Unit) {
-    val motion = RevoTheme.motion
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val isTabletLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE &&
@@ -178,15 +169,9 @@ private fun SettingsContent(vm: PaintViewModel, onExit: () -> Unit) {
                     CompositionLocalProvider(
                         LocalSettingsContentMaxWidth provides 840.dp,
                     ) {
-                        AnimatedContent(
+                        PanelContent(
                             targetState = subPage,
-                            transitionSpec = {
-                                if (motion == RevoMotion.Off) {
-                                    EnterTransition.None togetherWith ExitTransition.None
-                                } else {
-                                    fadeIn(motion.exitTween(180)).togetherWith(fadeOut(motion.exitTween(140)))
-                                }
-                            },
+                            resize = false,
                             label = "TabletDetailTransition",
                             modifier = Modifier.fillMaxSize(),
                         ) { target ->
@@ -206,24 +191,10 @@ private fun SettingsContent(vm: PaintViewModel, onExit: () -> Unit) {
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
-            AnimatedContent(
+            PanelContent(
                 targetState = subPage,
-                transitionSpec = {
-                    if (motion == RevoMotion.Off) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else if (targetState != SettingsSubPage.MAIN) {
-                        (slideInHorizontally(motion.enterSpring()) { it / 4 } + fadeIn(motion.exitTween(180)))
-                            .togetherWith(
-                                slideOutHorizontally(motion.exitTween(180)) { -it / 4 } +
-                                    fadeOut(motion.exitTween(140)),
-                            )
-                    } else {
-                        (slideInHorizontally(motion.enterSpring()) { -it / 4 } + fadeIn(motion.exitTween(180)))
-                            .togetherWith(
-                                slideOutHorizontally(motion.exitTween(180)) { it / 4 } + fadeOut(motion.exitTween(140)),
-                            )
-                    }
-                },
+                depth = { if (it == SettingsSubPage.MAIN) 0 else 1 },
+                resize = false,
                 label = "SettingsSubPageTransition",
             ) { page ->
                 if (page == SettingsSubPage.MAIN) {

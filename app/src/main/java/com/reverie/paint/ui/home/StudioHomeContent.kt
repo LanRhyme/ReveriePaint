@@ -19,7 +19,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -191,6 +190,7 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.res.pluralStringResource
 import top.reverienook.revo.ui.RevoBadge
 import top.reverienook.revo.ui.pressScale
+import top.reverienook.revo.ui.revoResize
 
 private data class QuickCanvasPreset(
     val id: String,
@@ -1030,7 +1030,7 @@ internal fun StudioHomeContent(
                             )
                             .then(
                                 if (Motion.currentSpeed == UiAnimationSpeed.OFF) Modifier
-                                else Modifier.animateContentSize(),
+                                else Modifier.revoResize(),
                             ),
                         verticalArrangement = Arrangement.spacedBy(if (isPhone) 14.dp else 20.dp),
                     ) {
@@ -1308,7 +1308,7 @@ private fun EditableCardSlot(
 ) {
     val scale by animateFloatAsState(
         targetValue = if (isEditing && !isBeingDragged) 0.988f else 1f,
-        animationSpec = Motion.springSpec(dampingRatio = 0.8f, stiffness = 420f),
+        animationSpec = Motion.spatial(265, bounce = 0.1f),
         label = "EditCardScale_${cardKey.key}",
     )
 

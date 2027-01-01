@@ -6,15 +6,7 @@ package com.reverie.paint.ui.components
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,11 +45,13 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -66,6 +60,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
@@ -256,12 +251,17 @@ private fun SliderFineTunePopup(
     val density = LocalDensity.current
     val popupAlpha = vm.popupPanelOpacity
     val isLeftHand = vm.leftHandMode
+    val alignment = if (isLeftHand) Alignment.CenterEnd else Alignment.CenterStart
+    val origin = sliderPopupOrigin(alignment, LocalLayoutDirection.current)
+    val motion = RevoTheme.motion
     val popupOffsetPx = with(density) {
         if (isLeftHand) -52.dp.roundToPx() else 52.dp.roundToPx()
     }
 
     val fineTuneLabel = stringResource(R.string.slider_fine_tune)
-    val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
+    val visibleState = remember {
+        MutableTransitionState(motion == RevoMotion.Off).apply { targetState = true }
+    }
     LaunchedEffect(visibleState.currentState, visibleState.targetState) {
         if (!visibleState.currentState && !visibleState.targetState) {
             onDismiss()
@@ -281,27 +281,15 @@ private fun SliderFineTunePopup(
     val addInteraction = remember { MutableInteractionSource() }
 
     Popup(
-        alignment = if (isLeftHand) Alignment.CenterEnd else Alignment.CenterStart,
+        alignment = alignment,
         offset = IntOffset(popupOffsetPx, 0),
         onDismissRequest = { visibleState.targetState = false },
         properties = PopupProperties(focusable = true),
     ) {
         AnimatedVisibility(
             visibleState = visibleState,
-            enter = if (RevoTheme.motion == RevoMotion.Off) {
-                EnterTransition.None
-            } else {
-                fadeIn(RevoTheme.motion.enterSpring()) +
-                    slideInHorizontally(RevoTheme.motion.enterSpring()) { if (isLeftHand) it / 2 else -it / 2 } +
-                    scaleIn(initialScale = 0.92f, animationSpec = RevoTheme.motion.enterSpring())
-            },
-            exit = if (RevoTheme.motion == RevoMotion.Off) {
-                ExitTransition.None
-            } else {
-                fadeOut(RevoTheme.motion.popupExitSpec()) +
-                    slideOutHorizontally(RevoTheme.motion.popupExitSpec()) { if (isLeftHand) it / 2 else -it / 2 } +
-                    scaleOut(targetScale = 0.92f, animationSpec = RevoTheme.motion.popupExitSpec())
-            },
+            enter = motion.popupEnterTransition(origin),
+            exit = motion.popupExitTransition(origin),
         ) {
             val popupCardShape = PaintCornerShape(RevoTheme.corners.card)
             val controlShape = PaintCornerShape(RevoTheme.corners.sm)
@@ -564,7 +552,14 @@ private fun SliderFineTunePopup(
     }
 }
 
-/** 滑块拖拽时的悬浮数值与笔刷尺寸预览气泡（支持进入/退出动效及动效速度开关）。 */
+/** 纵向滑块贴近靠工具栏的一侧，水平滑块的读数从下沿展开。 */
+internal fun sliderPopupOrigin(alignment: Alignment, direction: LayoutDirection): TransformOrigin {
+    if (alignment == Alignment.TopCenter) return TransformOrigin(0.5f, 1f)
+    val right = (alignment == Alignment.CenterEnd) == (direction == LayoutDirection.Ltr)
+    return TransformOrigin(if (right) 1f else 0f, 0.5f)
+}
+
+/** 拖动滑块时悬浮显示数值和笔刷尺寸预览。 */
 @Composable
 private fun SliderDragTooltipPopup(
     visible: Boolean,
@@ -576,8 +571,12 @@ private fun SliderDragTooltipPopup(
 ) {
     val colors = RevoTheme.colors
     val density = LocalDensity.current
-    val visibleState = remember { MutableTransitionState(false) }
-    LaunchedEffect(visible) {
+    val motion = RevoTheme.motion
+    val instant = motion == RevoMotion.Off
+    if (instant && !visible) return
+    val origin = sliderPopupOrigin(alignment, LocalLayoutDirection.current)
+    val visibleState = remember(instant) { MutableTransitionState(instant && visible) }
+    LaunchedEffect(visible, visibleState) {
         visibleState.targetState = visible
     }
     if (!visibleState.currentState && !visibleState.targetState) {
@@ -595,17 +594,8 @@ private fun SliderDragTooltipPopup(
     ) {
         AnimatedVisibility(
             visibleState = visibleState,
-            enter = if (RevoTheme.motion == RevoMotion.Off) {
-                EnterTransition.None
-            } else {
-                fadeIn(RevoTheme.motion.exitTween(110)) + scaleIn(RevoTheme.motion.popupSpring(), initialScale = 0.88f)
-            },
-            exit = if (RevoTheme.motion == RevoMotion.Off) {
-                ExitTransition.None
-            } else {
-                fadeOut(RevoTheme.motion.popupExitSpec()) +
-                    scaleOut(RevoTheme.motion.popupExitSpec(), targetScale = 0.88f)
-            },
+            enter = motion.popupEnterTransition(origin),
+            exit = motion.popupExitTransition(origin),
         ) {
             val tooltipShape = PaintCornerShape(RevoTheme.corners.sm)
             Column(

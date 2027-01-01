@@ -10,10 +10,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.draw.rotate
@@ -94,6 +91,8 @@ import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
+import com.reverie.paint.ui.components.transition.PanelContent
+import com.reverie.paint.ui.components.transition.RowPlacementMillis
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoDropdownMenu
@@ -150,6 +149,7 @@ fun BrushPanel(
     embedded: Boolean = false,
 ) = PaintingRevoTheme(vm) {
     val motion = RevoTheme.motion
+    val placement = if (motion == RevoMotion.Off) null else motion.spatial<IntOffset>(RowPlacementMillis)
     val context = LocalContext.current
     val rawCategories = remember(vm.brushPresets, vm.customBrushGroups) {
         val groupsFromPresets = vm.brushPresets.map { it.group }.filter { it.isNotBlank() && it !in BrushGroupIds.PINNED }.distinct()
@@ -638,26 +638,9 @@ fun BrushPanel(
             ) {
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                AnimatedContent(
+                PanelContent(
                     targetState = view,
-                transitionSpec = {
-                    if (motion == RevoMotion.Off) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else if (targetState is BrushView.Detail && initialState is BrushView.List) {
-                        (slideInHorizontally(motion.enterSpring()) { it } + fadeIn(motion.enterSpring()))
-                            .togetherWith(
-                                slideOutHorizontally(motion.exitTween(150)) { -it / 3 } +
-                                    fadeOut(motion.exitTween(120)),
-                            )
-                    } else if (targetState is BrushView.List && initialState is BrushView.Detail) {
-                        (slideInHorizontally(motion.enterSpring()) { -it / 3 } + fadeIn(motion.enterSpring()))
-                            .togetherWith(
-                                slideOutHorizontally(motion.exitTween(150)) { it } + fadeOut(motion.exitTween(120)),
-                            )
-                    } else {
-                        fadeIn(motion.enterSpring()) togetherWith fadeOut(motion.exitTween(120))
-                    }
-                },
+                depth = { if (it is BrushView.Detail) 1 else 0 },
                 label = "brushPages"
             ) { v ->
                 when (v) {
@@ -798,7 +781,8 @@ fun BrushPanel(
                                                     .animateItem(
                                                         fadeInSpec = null,
                                                         fadeOutSpec = null,
-                                                        placementSpec = if (isDraggingThis) null else tween(120)
+                                                        placementSpec =
+                                                            if (isDraggingThis) null else placement,
                                                     )
                                                     .fillMaxWidth()
                                                     .padding(horizontal = 5.dp, vertical = 2.dp)
@@ -1308,14 +1292,14 @@ fun BrushPanel(
                                             targetState = vm.brushPanelViewMode.isGrid to vm.brushPanelViewMode.gridColumns,
                                             transitionSpec = {
                                                 if (motion == RevoMotion.Off) {
-                                                    EnterTransition.None togetherWith ExitTransition.None
+                                                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
                                                 } else {
                                                     val scale = scaleIn(
                                                         initialScale = 0.96f,
                                                         animationSpec = motion.enterSpring(),
                                                     )
-                                                    (fadeIn(motion.enterSpring()) + scale)
-                                                        .togetherWith(fadeOut(motion.exitTween(140)))
+                                                    (fadeIn(motion.effects(135)) + scale)
+                                                        .togetherWith(fadeOut(motion.effects(115))).using(null)
                                                 }
                                             },
                                             label = "gridListToggleAnim",
@@ -1459,7 +1443,8 @@ fun BrushPanel(
                                                                         .animateItem(
                                                                             fadeInSpec = null,
                                                                             fadeOutSpec = null,
-                                                                            placementSpec = if (isDraggingThis) null else tween(120)
+                                                                            placementSpec =
+                                                                                if (isDraggingThis) null else placement,
                                                                         )
                                                                         .graphicsLayer {
                                                                             if (isDraggingThis) alpha = 0.25f
@@ -1494,7 +1479,8 @@ fun BrushPanel(
                                                                         .animateItem(
                                                                             fadeInSpec = null,
                                                                             fadeOutSpec = null,
-                                                                            placementSpec = if (isDraggingThis) null else tween(120)
+                                                                            placementSpec =
+                                                                                if (isDraggingThis) null else placement,
                                                                         )
                                                                         .graphicsLayer {
                                                                             if (isDraggingThis) alpha = 0.25f
@@ -1660,7 +1646,8 @@ fun BrushPanel(
                                                                     .animateItem(
                                                                         fadeInSpec = null,
                                                                         fadeOutSpec = null,
-                                                                        placementSpec = if (isDraggingThis) null else tween(120)
+                                                                        placementSpec =
+                                                                            if (isDraggingThis) null else placement,
                                                                     )
                                                                     .graphicsLayer {
                                                                         if (isDraggingThis) alpha = 0.25f

@@ -4,14 +4,7 @@
 
 package com.reverie.paint.ui.painting
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateRectAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -47,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -72,6 +64,7 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.UiPanelOcclusionTracker
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
 import com.reverie.paint.core.updateQuickSliderHeight
@@ -79,6 +72,7 @@ import com.reverie.paint.core.updateQuickSliderStyle
 import com.reverie.paint.core.dismissOnboarding
 import com.reverie.paint.core.openMoreSettings
 import com.reverie.paint.ui.components.QuickSliderStyleSelector
+import com.reverie.paint.ui.components.transition.PanelContent
 import top.reverienook.revo.ui.RevoButton
 import top.reverienook.revo.ui.RevoSlider
 import top.reverienook.revo.ui.glassBorder
@@ -198,15 +192,8 @@ fun OnboardingSpotlight(
             )
         }
 
-        // 高亮区域平滑过渡动效
-        val animSpec = spring<Float>(
-            dampingRatio = Spring.DampingRatioLowBouncy,
-            stiffness = Spring.StiffnessLow,
-        )
-        val animLeft by animateFloatAsState(targetRect.left, animSpec, label = "spotlight_l")
-        val animTop by animateFloatAsState(targetRect.top, animSpec, label = "spotlight_t")
-        val animRight by animateFloatAsState(targetRect.right, animSpec, label = "spotlight_r")
-        val animBottom by animateFloatAsState(targetRect.bottom, animSpec, label = "spotlight_b")
+        // 四边共享同一个目标矩形，快速切换步骤时从当前高亮位置接续。
+        val spotlight by animateRectAsState(targetRect, Motion.spatial(340), label = "spotlight")
 
         val cornerRadiusPx = with(density) { (if (isCompact) 14.dp else 18.dp).toPx() }
 
@@ -220,12 +207,12 @@ fun OnboardingSpotlight(
                     drawRect(Color(0xB31A1817))
 
                     // 2. 聚光灯挖孔 (圆角矩形)
-                    val w = (animRight - animLeft).coerceAtLeast(0f)
-                    val h = (animBottom - animTop).coerceAtLeast(0f)
+                    val w = spotlight.width.coerceAtLeast(0f)
+                    val h = spotlight.height.coerceAtLeast(0f)
                     if (w > 0f && h > 0f) {
                         drawRoundRect(
                             color = Color.Black,
-                            topLeft = Offset(animLeft, animTop),
+                            topLeft = spotlight.topLeft,
                             size = Size(w, h),
                             cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
                             blendMode = BlendMode.Clear,
@@ -234,7 +221,7 @@ fun OnboardingSpotlight(
                         // 3. 柔和聚焦光圈
                         drawRoundRect(
                             color = Morandi.accent.copy(alpha = 0.85f),
-                            topLeft = Offset(animLeft, animTop),
+                            topLeft = spotlight.topLeft,
                             size = Size(w, h),
                             cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
                             style = Stroke(width = if (isCompact) 2.dp.toPx() else 2.5.dp.toPx()),
@@ -278,10 +265,10 @@ fun OnboardingSpotlight(
 
             val (cardX, cardY) = computeCompactCardPosition(
                 step = currentStep,
-                targetTop = animTop,
-                targetBottom = animBottom,
-                targetLeft = animLeft,
-                targetRight = animRight,
+                targetTop = spotlight.top,
+                targetBottom = spotlight.bottom,
+                targetLeft = spotlight.left,
+                targetRight = spotlight.right,
                 screenWidth = screenWidthPx,
                 screenHeight = screenHeightPx,
                 cardWidthPx = cardWidthPx,
@@ -329,10 +316,10 @@ fun OnboardingSpotlight(
 
             val (cardX, cardY) = computeCardPosition(
                 step = currentStep,
-                targetTop = animTop,
-                targetBottom = animBottom,
-                targetLeft = animLeft,
-                targetRight = animRight,
+                targetTop = spotlight.top,
+                targetBottom = spotlight.bottom,
+                targetLeft = spotlight.left,
+                targetRight = spotlight.right,
                 screenWidth = screenWidthPx,
                 screenHeight = screenHeightPx,
                 cardWidthPx = cardWidthPx,
@@ -818,11 +805,8 @@ private fun OnboardingCard(
         Spacer(Modifier.height(if (isCompact) 8.dp else 14.dp))
 
         // 标题与说明文字
-        AnimatedContent(
+        PanelContent(
             targetState = Pair(titleRes, descRes),
-            transitionSpec = {
-                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
-            },
             label = "onboarding_text_transition",
         ) { (tRes, dRes) ->
             Column {

@@ -11,7 +11,6 @@ import android.graphics.Matrix
 import android.graphics.Paint as APaint
 import android.graphics.Shader
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.*
 import top.reverienook.revo.ui.RevoDropdownMenu
@@ -376,7 +376,7 @@ internal fun WheelPickerCanvas(
 
     val compareProgress by animateFloatAsState(
         targetValue = if (compareEnabled && isDraggingInner) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
+        animationSpec = Motion.spatial(235, bounce = 0.10f),
         label = "wheelCompareProgress",
     )
     val previousColor = remember(previousColorHex) {

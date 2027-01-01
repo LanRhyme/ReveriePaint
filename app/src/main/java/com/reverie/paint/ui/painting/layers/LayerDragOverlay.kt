@@ -7,8 +7,6 @@ package com.reverie.paint.ui.painting.layers
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,9 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.ui.components.transition.RowPlacementMillis
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
@@ -72,18 +71,21 @@ fun LayerDragOverlay(
         )
     }
     val settleAnim = remember(activeDrag) { Animatable(initialPos, androidx.compose.ui.geometry.Offset.VectorConverter) }
-    var isSettleRunning by remember { mutableStateOf(false) }
+    var isSettleRunning by remember(activeDrag) { mutableStateOf(false) }
 
-    LaunchedEffect(settling, vm.layerDragSettleTo, vm.layerDragSettleFrom) {
-        if (settling && vm.layerDragSettleTo != null && vm.layerDragSettleFrom != null) {
-            val from = vm.layerDragSettleFrom!!
-            val to = vm.layerDragSettleTo!!
-            settleAnim.snapTo(from)
-            isSettleRunning = true
-            settleAnim.animateTo(
-                to,
-                tween(durationMillis = 120, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-            )
+    val settleFrom = vm.layerDragSettleFrom
+    val settleTo = vm.layerDragSettleTo
+    LaunchedEffect(activeDrag, settling, settleFrom, settleTo, Motion.enabled) {
+        if (settling && settleFrom != null && settleTo != null) {
+            if (Motion.enabled) {
+                settleAnim.snapTo(settleFrom)
+                isSettleRunning = true
+                settleAnim.animateTo(
+                    settleTo,
+                    Motion.spatial(RowPlacementMillis, visibilityThreshold = Offset(0.5f, 0.5f)),
+                )
+            }
+            if (vm.activeLayerDrag !== activeDrag) return@LaunchedEffect
             vm.activeLayerDrag = null
             vm.isLayerDragSettling = false
             vm.layerDragSettleTo = null
@@ -97,8 +99,8 @@ fun LayerDragOverlay(
     var lastFingerX by remember { mutableFloatStateOf(vm.layerDragFingerX) }
     var tiltTarget by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(vm.layerDragFingerX) {
-        if (!settling) {
+    LaunchedEffect(vm.layerDragFingerX, settling, Motion.enabled) {
+        if (!settling && Motion.enabled) {
             val dx = vm.layerDragFingerX - lastFingerX
             lastFingerX = vm.layerDragFingerX
             tiltTarget = (dx * 0.18f).coerceIn(-4.0f, 4.0f)
@@ -108,8 +110,8 @@ fun LayerDragOverlay(
     }
 
     val cardTilt by animateFloatAsState(
-        targetValue = if (settling) 0f else tiltTarget,
-        animationSpec = if (settling) tween(durationMillis = 100) else spring(dampingRatio = 1.0f, stiffness = 900f),
+        targetValue = if (settling || !Motion.enabled) 0f else tiltTarget,
+        animationSpec = Motion.spatial(190),
         label = "cardTilt",
     )
 
@@ -119,19 +121,19 @@ fun LayerDragOverlay(
             settling -> 1.0f
             else -> 1.05f
         },
-        animationSpec = tween(durationMillis = 110, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        animationSpec = Motion.spatial(RowPlacementMillis, visibilityThreshold = 0.001f),
         label = "cardScale",
     )
 
     val cardAlpha by animateFloatAsState(
         targetValue = if (settling && groupSettle) 0f else 1f,
-        animationSpec = if (settling && groupSettle) tween(durationMillis = 120) else tween(80),
+        animationSpec = Motion.effects(if (settling && groupSettle) 155 else 80),
         label = "cardAlpha",
     )
 
     val fanOffset by animateFloatAsState(
         targetValue = if (!settling) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+        animationSpec = Motion.spatial(RowPlacementMillis),
         label = "fanOffset",
     )
 
@@ -148,7 +150,7 @@ fun LayerDragOverlay(
                 .offset {
                     val pos = when {
                         isSettleRunning -> settleAnim.value
-                        settling && vm.layerDragSettleFrom != null -> vm.layerDragSettleFrom!!
+                        settling && settleFrom != null -> settleFrom
                         else -> Offset(
                             vm.layerDragFingerX - activeDrag.grabOffsetX,
                             vm.layerDragFingerY - activeDrag.grabOffsetY,

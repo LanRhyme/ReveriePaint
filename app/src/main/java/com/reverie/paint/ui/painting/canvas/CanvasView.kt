@@ -5,12 +5,6 @@
 package com.reverie.paint.ui.painting.canvas
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -30,6 +24,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.luminance
@@ -45,8 +40,10 @@ import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.*
 import com.reverie.paint.core.stylus.FrontBufferProbe
 import com.reverie.paint.model.CanvasFit
+import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.TransformMode
+import com.reverie.paint.ui.components.transition.rememberPanelMotion
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.parseColor
@@ -484,20 +481,22 @@ fun CanvasView(
 
         val cfg = androidx.compose.ui.platform.LocalConfiguration.current
         val isPhoneLayout = cfg.screenWidthDp < 600 || cfg.screenWidthDp < cfg.screenHeightDp
+        val toolbarMotion = rememberPanelMotion(PanelEdge.BOTTOM)
         AnimatedVisibility(
             visible = vm.isCurrentLayer3D,
-            enter = fadeIn(Motion.enterSpring()) + slideInVertically(Motion.enterSpring()) { it / 2 },
-            exit = fadeOut(Motion.exitTween(150)) + slideOutVertically(Motion.exitTween(150)) { it / 2 },
+            enter = toolbarMotion.enter,
+            exit = toolbarMotion.exit,
             modifier = Modifier
                 .align(androidx.compose.ui.Alignment.BottomCenter)
                 .padding(bottom = 24.dp),
         ) {
             com.reverie.paint.ui.painting.panels.Floating3DToolbar(vm = vm)
         }
+        val poseOrigin = if (isPhoneLayout) TransformOrigin(0.5f, 1f) else TransformOrigin(1f, 0f)
         AnimatedVisibility(
             visible = vm.isCurrentLayer3D && vm.show3DPosePanel,
-            enter = fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.94f),
-            exit = fadeOut(Motion.exitTween(150)) + scaleOut(Motion.exitTween(150), targetScale = 0.94f),
+            enter = Motion.popupEnterTransition(poseOrigin),
+            exit = Motion.popupExitTransition(poseOrigin),
             modifier = if (isPhoneLayout) {
                 Modifier
                     .align(androidx.compose.ui.Alignment.BottomCenter)

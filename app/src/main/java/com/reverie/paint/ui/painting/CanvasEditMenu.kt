@@ -107,7 +107,7 @@ internal fun CanvasEditMenu(
         }
     }
 
-    val morphFraction = popupState.progress.value.coerceIn(0f, 1f)
+    val morphFraction = popupState.expansion
     val clipHintTargetCorner = Theme.corners.lg
     val clipHintStartCorner = Theme.corners.sm.coerceAtMost(clipHintTargetCorner)
     val clipHintShape = PaintCornerShape(lerp(clipHintStartCorner, clipHintTargetCorner, morphFraction))
@@ -278,7 +278,7 @@ private fun CanvasEditActionButton(
     val clipboard = action as? CanvasEditAction.Clipboard
     val hoverScale by animateFloatAsState(
         targetValue = if (isHovered) 1.08f else 1.0f,
-        animationSpec = Motion.springSpec(dampingRatio = 0.65f, stiffness = 500f),
+        animationSpec = Motion.spatial(235, bounce = 0.16f, visibilityThreshold = 0.001f),
         label = "capsuleHoverScale",
     )
 

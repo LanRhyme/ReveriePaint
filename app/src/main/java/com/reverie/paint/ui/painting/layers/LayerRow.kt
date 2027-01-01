@@ -7,21 +7,15 @@ package com.reverie.paint.ui.painting.layers
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.runtime.DisposableEffect
 import com.reverie.paint.ui.painting.PaintingMenuIcon
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.PaintCornerShape
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -62,7 +56,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.State
 import androidx.compose.runtime.key
@@ -74,6 +67,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
@@ -238,26 +232,10 @@ internal fun LayerRow(
         )
     }
 
-    // Coroutine scope used to drive revealAnim directly from gesture callbacks —
-    // no LaunchedEffect follow-loop, zero scheduling delay, 1:1 finger tracking
     val scope = rememberCoroutineScope()
-
-    // Row slide offset in px. snapTo() is called directly in the gesture handler
-    // (via scope.launch) for instant follow; on release animateTo() springs back
-    // or fully opens. One Animatable covers both phases, so there is no value
-    // jump at finger lift.
-    val revealAnim = remember { Animatable(0f) }
     var liveSwipeOffset by remember { mutableFloatStateOf(Float.NaN) }
-
-    // When the external revealed flag flips (e.g. another row opens and this one
-    // should close, or a tap closes it), snap-animate to the correct position.
-    LaunchedEffect(revealed) {
-        val animSpec = spring<Float>(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium,
-        )
-        revealAnim.animateTo(if (revealed) -drawerPx.toFloat() else 0f, animSpec)
-    }
+    val revealPosition = rememberLayerDrawerPosition(revealed, drawerPx, liveSwipeOffset)
+    val drawerOpen by rememberUpdatedState(revealed)
 
     Box(
         modifier =
@@ -297,9 +275,9 @@ internal fun LayerRow(
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val startX = down.position.x
                         val startY = down.position.y
-                        val startOffset = revealAnim.value
+                        val startOffset = revealPosition.value
                         val touchSlop = viewConfiguration.touchSlop
-                        val isDrawerOpen = revealed || startOffset < -touchSlop
+                        val isDrawerOpen = drawerOpen || startOffset < -touchSlop
                         val press = androidx.compose.foundation.interaction.PressInteraction.Press(down.position)
                         if (!isDrawerOpen) {
                             scope.launch { rowInteraction.emit(press) }
@@ -363,74 +341,63 @@ internal fun LayerRow(
                                 onDragEnd()
                             }
                         } else if (isSwipe) {
-                            if (!isDrawerOpen) {
-                                scope.launch { rowInteraction.emit(androidx.compose.foundation.interaction.PressInteraction.Cancel(press)) }
-                            }
-                            var velocityX = 0f
-                            var prevX = lastChange.position.x
-                            var prevTimeNs = lastChange.uptimeMillis * 1_000_000L
-                            var selectTriggered = false
-
-                            lastChange.consume()
-                            val initDx = lastChange.position.x - startX
-                            val isRightSwipe = initDx > 0 && startOffset >= -selectThresholdPx && !isMask
-                            if (isRightSwipe) {
-                                liveSwipeOffset = (initDx * 0.6f).coerceIn(0f, selectMaxPx.toFloat())
-                                if (initDx > selectThresholdPx && !selectTriggered) {
-                                    selectTriggered = true
-                                    haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                                    onSelect()
+                            try {
+                                if (!isDrawerOpen) {
+                                    scope.launch { rowInteraction.emit(androidx.compose.foundation.interaction.PressInteraction.Cancel(press)) }
                                 }
-                            } else if (!isPanelMask && !isRightSwipe && initDx < 0) {
-                                liveSwipeOffset = (startOffset + initDx).coerceIn(-drawerPx.toFloat(), 0f)
-                            }
+                                var velocityX = 0f
+                                var prevX = lastChange.position.x
+                                var prevTimeNs = lastChange.uptimeMillis * 1_000_000L
+                                var selectTriggered = false
 
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                lastChange = change
-                                if (change.changedToUpIgnoreConsumed()) break
-                                change.consume()
-                                val currentX = change.position.x
-                                val dx = currentX - startX
-                                val nowNs = change.uptimeMillis * 1_000_000L
-                                val dt = ((nowNs - prevTimeNs) / 1_000_000f).coerceAtLeast(1f)
-                                velocityX = ((currentX - prevX) / dt * 1000f).coerceIn(-5000f, 5000f)
-                                prevX = currentX
-                                prevTimeNs = nowNs
-                                if (dx > 0 && startOffset >= -selectThresholdPx && !isMask) {
-                                    liveSwipeOffset = (dx * 0.6f).coerceIn(0f, selectMaxPx.toFloat())
-                                    if (dx > selectThresholdPx && !selectTriggered) {
+                                lastChange.consume()
+                                val initDx = lastChange.position.x - startX
+                                val isRightSwipe = initDx > 0 && startOffset >= -selectThresholdPx && !isMask
+                                if (isRightSwipe) {
+                                    liveSwipeOffset = (initDx * 0.6f).coerceIn(0f, selectMaxPx.toFloat())
+                                    if (initDx > selectThresholdPx && !selectTriggered) {
                                         selectTriggered = true
                                         haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
                                         onSelect()
                                     }
-                                } else if (!isPanelMask && (dx < 0 || !isMask)) {
-                                    liveSwipeOffset = (startOffset + dx).coerceIn(-drawerPx.toFloat(), 0f)
+                                } else if (!isPanelMask && !isRightSwipe && initDx < 0) {
+                                    liveSwipeOffset = (startOffset + initDx).coerceIn(-drawerPx.toFloat(), 0f)
                                 }
-                            }
 
-                            val currentOffset = if (liveSwipeOffset.isNaN()) revealAnim.value else liveSwipeOffset
-                            val shouldReveal = !isPanelMask && (currentOffset < -drawerPx * 0.4f || velocityX < -500f)
-                            val targetOffset = if (shouldReveal) -drawerPx.toFloat() else 0f
-                            val animSpec = spring<Float>(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = Spring.StiffnessMedium,
-                            )
-                            scope.launch {
-                                if (!liveSwipeOffset.isNaN()) {
-                                    revealAnim.snapTo(currentOffset)
-                                    liveSwipeOffset = Float.NaN
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    lastChange = change
+                                    if (change.changedToUpIgnoreConsumed()) break
+                                    change.consume()
+                                    val currentX = change.position.x
+                                    val dx = currentX - startX
+                                    val nowNs = change.uptimeMillis * 1_000_000L
+                                    val dt = ((nowNs - prevTimeNs) / 1_000_000f).coerceAtLeast(1f)
+                                    velocityX = ((currentX - prevX) / dt * 1000f).coerceIn(-5000f, 5000f)
+                                    prevX = currentX
+                                    prevTimeNs = nowNs
+                                    if (dx > 0 && startOffset >= -selectThresholdPx && !isMask) {
+                                        liveSwipeOffset = (dx * 0.6f).coerceIn(0f, selectMaxPx.toFloat())
+                                        if (dx > selectThresholdPx && !selectTriggered) {
+                                            selectTriggered = true
+                                            haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                                            onSelect()
+                                        }
+                                    } else if (!isPanelMask && (dx < 0 || !isMask)) {
+                                        liveSwipeOffset = (startOffset + dx).coerceIn(-drawerPx.toFloat(), 0f)
+                                    }
                                 }
-                                revealAnim.animateTo(targetOffset, animSpec)
+
+                                val offset = liveSwipeOffset.takeIf { it.isFinite() } ?: revealPosition.value
+                                val shouldReveal = !isPanelMask && (offset < -drawerPx * 0.4f || velocityX < -500f)
+                                if (shouldReveal) onReveal() else onRevealClose()
+                            } finally {
+                                liveSwipeOffset = Float.NaN
                             }
-                            if (shouldReveal) onReveal() else onRevealClose()
                         } else if (isTap) {
                             if (isDrawerOpen) {
                                 if (startX < size.width - drawerPx) {
-                                    scope.launch {
-                                        revealAnim.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium))
-                                    }
                                     onRevealClose()
                                 }
                             } else if (lastChange.isConsumed) {
@@ -462,7 +429,7 @@ internal fun LayerRow(
         // Inner unit: row content + buttons slide as one piece.
         val groupScale by animateFloatAsState(
             targetValue = if (dragOnGroup) 1.025f else 1.0f,
-            animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
+            animationSpec = Motion.spatial(230, bounce = 0.16f, visibilityThreshold = 0.001f),
             label = "groupScale",
         )
         val labelColor = if (layer.colorLabel > 0) layerLabelColor(layer.colorLabel) else Color.Transparent
@@ -484,17 +451,17 @@ internal fun LayerRow(
                             else -> Color.Transparent
                         }
                 },
-            animationSpec = spring(dampingRatio = 0.90f, stiffness = 500f),
+            animationSpec = Motion.colorSpec(),
             label = "selectionBg",
         )
         val groupBorderColor by animateColorAsState(
             targetValue = if (dragOnGroup) (if (layer.colorLabel > 0) labelColor else Morandi.accent) else Color.Transparent,
-            animationSpec = tween(180),
+            animationSpec = Motion.colorSpec(),
             label = "groupBorderColor",
         )
         val groupBorderWidth by animateDpAsState(
             targetValue = if (dragOnGroup) 2.dp else 0.dp,
-            animationSpec = spring(dampingRatio = 0.8f, stiffness = 600f),
+            animationSpec = Motion.spatial(220),
             label = "groupBorderWidth",
         )
         val groupBorder = if (groupBorderWidth > 0.dp) BorderStroke(groupBorderWidth, groupBorderColor) else null
@@ -504,10 +471,7 @@ internal fun LayerRow(
                     .fillMaxWidth()
                     .height(rowHeight)
                     .then(if (groupBorder != null) Modifier.border(groupBorder) else Modifier)
-                    .offset {
-                        val x = if (liveSwipeOffset.isNaN()) revealAnim.value else liveSwipeOffset
-                        IntOffset(x.roundToInt(), 0)
-                    }
+                    .offset { IntOffset(revealPosition.value.roundToInt(), 0) }
                     .graphicsLayer {
                         alpha = when {
                             isDragging && vm.isLayerDragSettling -> 0f
@@ -1057,7 +1021,7 @@ internal fun LayerRowContent(
         if (layer.isGroup) {
             val chevronRot by animateFloatAsState(
                 targetValue = if (collapsed) 0f else 90f,
-                animationSpec = tween(180),
+                animationSpec = Motion.chevronSpec(),
                 label = "chevronRot",
             )
             Box(

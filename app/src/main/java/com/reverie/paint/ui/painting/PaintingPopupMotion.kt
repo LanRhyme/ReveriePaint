@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,7 +33,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.util.lerp
-import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
@@ -40,6 +40,7 @@ import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
+import kotlinx.coroutines.launch
 import top.reverienook.revo.ui.glassBorder
 
 internal val PaintingPopupShadowPadH: Dp = 12.dp
@@ -53,7 +54,9 @@ internal class AnchorPopupState(initialExpanded: Boolean) {
     var openBelow by mutableStateOf(true)
     var startScaleX by mutableFloatStateOf(0.45f)
     var startScaleY by mutableFloatStateOf(0.25f)
-    val progress = Animatable(if (initialExpanded && Motion.currentSpeed == UiAnimationSpeed.OFF) 1f else 0f)
+    val progress = Animatable(if (initialExpanded && !Motion.enabled) 1f else 0f)
+    // 已定位的第一帧可能早于 snapTo。关动效时，圆角、缩放与内容必须同时落在终点。
+    val expansion: Float get() = if (Motion.enabled) progress.value.coerceIn(0f, 1f) else 1f
 
     fun markPositioned(
         origin: TransformOrigin,
@@ -70,70 +73,51 @@ internal class AnchorPopupState(initialExpanded: Boolean) {
 
     fun surfaceAlpha(expanded: Boolean): Float {
         if (!positioned) return 0f
-        if (Motion.currentSpeed == UiAnimationSpeed.OFF) return if (expanded) 1f else 0f
-        val p = progress.value
-        return if (expanded) {
-            (p / 0.30f).coerceIn(0f, 1f)
-        } else {
-            (p / 0.45f).coerceIn(0f, 1f)
-        }
+        if (!Motion.enabled) return if (expanded) 1f else 0f
+        return popupOpacity(progress.value, 0f, 0.55f)
     }
 
     fun contentAlpha(expanded: Boolean): Float {
         if (!positioned) return 0f
-        if (Motion.currentSpeed == UiAnimationSpeed.OFF) return if (expanded) 1f else 0f
-        val p = progress.value
-        return if (expanded) {
-            ((p - 0.14f) / 0.50f).coerceIn(0f, 1f)
-        } else {
-            (p / 0.65f).coerceIn(0f, 1f)
-        }
+        if (!Motion.enabled) return if (expanded) 1f else 0f
+        return popupOpacity(progress.value, 0.14f, 0.76f)
     }
 
-    fun currentScaleX(): Float {
-        val p = progress.value.coerceIn(0f, 1.15f)
-        return lerp(startScaleX, 1f, p)
-    }
-
-    fun currentScaleY(): Float {
-        val p = progress.value.coerceIn(0f, 1.15f)
-        return lerp(startScaleY, 1f, p)
-    }
+    fun currentScaleX(): Float = lerp(startScaleX, 1f, expansion)
+    fun currentScaleY(): Float = lerp(startScaleY, 1f, expansion)
 
     fun contentSlideYPx(density: Density): Float {
-        val p = progress.value.coerceIn(0f, 1f)
         val offsetDp = if (openBelow) -8.dp else 8.dp
-        return (1f - p) * with(density) { offsetDp.toPx() }
+        return (1f - expansion) * with(density) { offsetDp.toPx() }
     }
+}
+
+// 背景先显现，文字稍后跟上。开合沿同一条路径返回，反向时不会切换透明度公式。
+private fun popupOpacity(progress: Float, start: Float, end: Float): Float {
+    val t = ((progress - start) / (end - start)).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
 }
 
 @Composable
 internal fun rememberAnchorPopupState(expanded: Boolean): AnchorPopupState {
     val state = remember { AnchorPopupState(expanded) }
+    val scope = rememberCoroutineScope()
 
-    LaunchedEffect(expanded) {
-        if (expanded) {
-            state.mounted = true
-        }
-    }
-
-    LaunchedEffect(expanded, state.mounted, state.positioned, Motion.currentSpeed) {
-        if (!state.mounted) return@LaunchedEffect
-        if (expanded) {
-            if (!state.positioned) return@LaunchedEffect
-            if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                state.progress.snapTo(1f)
+    LaunchedEffect(expanded, state.positioned, Motion.currentSpeed) {
+        if (expanded) state.mounted = true
+        if (!state.mounted || (expanded && !state.positioned)) return@LaunchedEffect
+        // 让 Animatable 自己接管上一段运动，保留反向时的瞬时速度。
+        scope.launch {
+            val target = if (expanded) 1f else 0f
+            if (Motion.enabled) {
+                state.progress.animateTo(target, if (expanded) Motion.popupSpring() else Motion.popupExitSpec())
             } else {
-                state.progress.animateTo(1f, Motion.popupSpring())
+                state.progress.snapTo(target)
             }
-        } else {
-            if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                state.progress.snapTo(0f)
-            } else {
-                state.progress.animateTo(0f, Motion.exitTween(140))
+            if (!expanded) {
+                state.mounted = false
+                state.positioned = false
             }
-            state.mounted = false
-            state.positioned = false
         }
     }
 
@@ -220,7 +204,7 @@ internal fun FlClashPopupCard(
     val isDark = Morandi.panel.luminance() < 0.5f
     val targetCorner = Theme.corner(targetCornerBase)
     val startCorner = Theme.corner(startCornerBase).coerceAtMost(targetCorner)
-    val morphFraction = state.progress.value.coerceIn(0f, 1f)
+    val morphFraction = state.expansion
     val effectiveShape = PaintCornerShape(lerp(startCorner, targetCorner, morphFraction))
 
     Box(

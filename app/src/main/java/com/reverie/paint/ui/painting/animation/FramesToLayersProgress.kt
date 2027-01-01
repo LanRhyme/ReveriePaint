@@ -5,8 +5,6 @@
 package com.reverie.paint.ui.painting.animation
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 
 /**
@@ -54,8 +53,8 @@ internal fun FramesToLayersProgressOverlay(
     val total = vm.anim.framesToLayersTotal
     AnimatedVisibility(
         visible = total > 0,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = Motion.fadeEnter(),
+        exit = Motion.fadeExit(),
         modifier = modifier,
     ) {
         val doneNow = vm.anim.framesToLayersDone

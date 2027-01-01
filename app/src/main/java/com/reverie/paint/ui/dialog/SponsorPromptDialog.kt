@@ -104,10 +104,7 @@ fun SponsorPromptDialog(
         } else {
             animProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = Motion.springSpec(
-                    dampingRatio = 0.82f,
-                    stiffness = 180f,
-                ),
+                animationSpec = Motion.spatial(350, visibilityThreshold = 0.001f),
             )
         }
     }
@@ -121,7 +118,7 @@ fun SponsorPromptDialog(
                 } else {
                     animProgress.animateTo(
                         targetValue = 0f,
-                        animationSpec = Motion.exitTween(280),
+                        animationSpec = Motion.spatial(220, visibilityThreshold = 0.001f),
                     )
                 }
                 onDismiss()

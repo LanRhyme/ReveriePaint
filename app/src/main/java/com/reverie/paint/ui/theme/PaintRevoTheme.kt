@@ -15,7 +15,6 @@ import com.reverie.paint.core.isCurrentlyDark
 import com.reverie.paint.model.ThemeStyle
 import com.reverie.paint.model.UiAnimationSpeed
 import top.reverienook.revo.ui.RevoContrast
-import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoPalette
 import top.reverienook.revo.ui.RevoStyle
 import top.reverienook.revo.ui.RevoTheme
@@ -77,10 +76,6 @@ internal fun paintRevoStyle(
         "HIGH" -> RevoContrast.High
         else -> RevoContrast.Standard
     },
-    motion = when (speed) {
-        UiAnimationSpeed.NORMAL -> RevoMotion.Smooth
-        UiAnimationSpeed.FAST -> RevoMotion.Fast
-        UiAnimationSpeed.OFF -> RevoMotion.Off
-    },
+    motion = speed.revoMotion,
     blurEnabled = blurEnabled,
 )

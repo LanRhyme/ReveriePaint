@@ -7,11 +7,6 @@ package com.reverie.paint.ui.painting.panels
 import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,6 +34,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -58,10 +55,10 @@ import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
+import com.reverie.paint.ui.components.transition.PanelContent
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
@@ -264,12 +261,9 @@ fun ColorPanel(
 
             // 2. Dynamic Content Body (Snappy transition across 5 tabs)
             Box(modifier = if (embedded) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth()) {
-                AnimatedContent(
+                PanelContent(
                     targetState = vm.colorPanelTab,
-                    transitionSpec = {
-                        (fadeIn(Motion.exitTween(110)) togetherWith
-                            fadeOut(Motion.exitTween(70))) using SizeTransform(clip = false)
-                    },
+                    depth = { it },
                     label = "ColorPanelTabAnimation"
                 ) { tab ->
                     when (tab) {
@@ -491,10 +485,19 @@ private fun ColorPanelHeader(
             fontWeight = FontWeight.Bold
         )
 
-        // Right controls: Foreground / Background Colors Swap Box
-        Box(
+        BrushColorPair(
+            foreground = remember(brushColor) { parseColorHexOrDefault(brushColor) },
+            background = remember(secondaryColor) { parseColorHexOrDefault(secondaryColor, Color.White) },
+            swatchSize = 18.dp,
+            shape = Theme.cornerShape(4.dp),
             modifier = Modifier
                 .size(34.dp, 24.dp)
+                .semantics {
+                    onClick {
+                        onSwapColors()
+                        true
+                    }
+                }
                 .tapOrDragGesture(
                     onTap = onSwapColors,
                     onDragStart = onColorDropStart,
@@ -502,25 +505,7 @@ private fun ColorPanelHeader(
                     onDragEnd = onColorDropEnd,
                     onDragCancel = onColorDropCancel,
                 ),
-            contentAlignment = Alignment.Center
-        ) {
-            // Background Color Box (bottom right)
-            Box(
-                modifier = Modifier
-                    .size(18.dp)
-                    .align(Alignment.BottomEnd)
-                    .clip(Theme.cornerShape(4.dp))
-                    .background(Color(android.graphics.Color.parseColor(secondaryColor)))
-            )
-            // Foreground Color Box (top left)
-            Box(
-                modifier = Modifier
-                    .size(18.dp)
-                    .align(Alignment.TopStart)
-                    .clip(Theme.cornerShape(4.dp))
-                    .background(Color(android.graphics.Color.parseColor(brushColor)))
-            )
-        }
+        )
     }
 }
 

@@ -10,13 +10,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.LocalOverscrollFactory
@@ -25,6 +21,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import com.reverie.paint.ui.components.transition.RowPlacementMillis
+import com.reverie.paint.ui.components.transition.reorderableRowMotion
 import com.reverie.paint.ui.painting.PaintingMenuIcon
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -56,7 +54,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.gestures.scrollBy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -114,6 +111,7 @@ import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -931,7 +929,7 @@ internal fun LayerListView(
         val targetListH = (rowHeight * displayRows.size.toFloat()).coerceAtMost(maxListH)
         val listH by animateDpAsState(
             targetListH,
-            tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            Motion.spatial(RowPlacementMillis),
             label = "listH",
         )
         LaunchedEffect(listState.isScrollInProgress) {
@@ -1222,15 +1220,7 @@ internal fun LayerListView(
                                     vm.setCurrentLayer(layer.index)
                                 }
                             },
-                            modifier =
-                                Modifier.animateItem(
-                                    placementSpec = tween(
-                                        durationMillis = 120,
-                                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                                    ),
-                                    fadeInSpec = tween(120),
-                                    fadeOutSpec = tween(120),
-                                ),
+                            modifier = Modifier.reorderableRowMotion(this),
                         )
                     }
                 }
@@ -1258,38 +1248,21 @@ internal fun LayerListView(
 
             val targetDepth = currentDropTarget?.visualDepth ?: 0
 
-            val animatedLineY = remember { Animatable(0f) }
-            val animatedDepth = remember { Animatable(0f) }
+            // 纵向移动和层级缩进共用一条轨迹。首次出现直接落在命中的行。
+            val indicator = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
             var indicatorWasActive by remember { mutableStateOf(false) }
 
-            LaunchedEffect(showIndicator, rawLineY, targetDepth) {
-                if (showIndicator && rawLineY != null) {
-                    if (!indicatorWasActive) {
-                        indicatorWasActive = true
-                        animatedLineY.snapTo(rawLineY)
-                        animatedDepth.snapTo(targetDepth.toFloat())
-                    } else {
-                        launch {
-                            animatedLineY.animateTo(
-                                rawLineY,
-                                animationSpec = spring(
-                                    dampingRatio = 0.85f,
-                                    stiffness = 650f,
-                                ),
-                            )
-                        }
-                        launch {
-                            animatedDepth.animateTo(
-                                targetDepth.toFloat(),
-                                animationSpec = spring(
-                                    dampingRatio = 0.85f,
-                                    stiffness = 550f,
-                                ),
-                            )
-                        }
-                    }
-                } else {
+            LaunchedEffect(showIndicator, rawLineY, targetDepth, Motion.currentSpeed) {
+                if (!showIndicator || rawLineY == null) {
                     indicatorWasActive = false
+                    return@LaunchedEffect
+                }
+                val target = Offset(targetDepth.toFloat(), rawLineY)
+                if (indicatorWasActive && Motion.enabled) {
+                    indicator.animateTo(target, Motion.spatial(200, visibilityThreshold = Offset(0.01f, 0.5f)))
+                } else {
+                    indicator.snapTo(target)
+                    indicatorWasActive = true
                 }
             }
 
@@ -1309,7 +1282,7 @@ internal fun LayerListView(
 
             val lineAlpha by animateFloatAsState(
                 targetValue = if (showIndicator && rawLineY != null) 1f else 0f,
-                animationSpec = tween(120),
+                animationSpec = Motion.effects(110),
                 label = "lineAlpha",
             )
 
@@ -1319,11 +1292,11 @@ internal fun LayerListView(
                         .fillMaxSize()
                         .zIndex(5f)
                 ) {
-                    val y = animatedLineY.value.coerceIn(0f, size.height)
+                    val y = indicator.value.y.coerceIn(0f, size.height)
                     val dotRadius = 4.5.dp.toPx()
                     val haloRadius = 7.5.dp.toPx()
                     val lineStroke = 2.dp.toPx()
-                    val startX = (32 + animatedDepth.value * LAYER_INDENT_STEP_DP).dp.toPx()
+                    val startX = (32 + indicator.value.x * LAYER_INDENT_STEP_DP).dp.toPx()
                     val endX = size.width - 10.dp.toPx()
 
                     // 1. Soft glowing outer beam

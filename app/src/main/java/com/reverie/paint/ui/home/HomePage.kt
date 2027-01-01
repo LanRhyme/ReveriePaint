@@ -49,6 +49,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
@@ -61,6 +62,7 @@ import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoGlassHost
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.TelemetryNoticeBar
 import com.reverie.paint.R
@@ -72,7 +74,6 @@ import com.reverie.paint.core.*
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.ProjectRenameError
 import com.reverie.paint.model.ProjectRenameResult
-import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
@@ -204,18 +205,33 @@ fun HomePage(vm: PaintViewModel) {
     }
 
     // 转场期间父子画集同时显示，各自使用独立的网格状态。
+    val listedFolderPath = vm.projectLibrary.listedFolderPath
     val rootGridState = rememberLazyGridState()
-    val folderGridState = remember(currentFolder?.filePath) { LazyGridState() }
+    val activeGridState = if (listedFolderPath == null) {
+        rootGridState
+    } else {
+        remember(listedFolderPath) { LazyGridState() }
+    }
+    val coverPath = remember(listedFolderPath, vm.projects) {
+        if (listedFolderPath == null) null else {
+            vm.projects.firstOrNull { it.isFolderCover }?.filePath
+                ?: currentFolder?.items?.firstOrNull()?.filePath
+                ?: vm.projects.firstOrNull { !it.isFolder && it.previewPath.isNotEmpty() }?.filePath
+        }
+    }
+    val galleryPage = remember(listedFolderPath, displayProjects, activeGridState, coverPath) {
+        GalleryPage(listedFolderPath, displayProjects, activeGridState, coverPath)
+    }
 
     // 搜索条件变化时回到顶部, 避免停在过滤后越界的旧索引上
-    LaunchedEffect(vm.searchQuery) {
+    LaunchedEffect(vm.searchQuery, activeGridState) {
         if (vm.searchQuery.isNotEmpty()) {
-            if (currentFolder == null) rootGridState.scrollToItem(0) else folderGridState.scrollToItem(0)
+            activeGridState.scrollToItem(0)
         }
     }
 
     // 拖拽命中表跟随数据清理, 避免已删除的画集留下"幽灵"投放区
-    LaunchedEffect(currentFolder?.filePath, displayProjects) {
+    LaunchedEffect(listedFolderPath, displayProjects) {
         val aliveFolders = HashSet<String>(displayProjects.size)
         val aliveArtworks = HashSet<String>(displayProjects.size)
         displayProjects.forEach {
@@ -523,7 +539,6 @@ fun HomePage(vm: PaintViewModel) {
         } else null
     }
     val hasCustomBg = homeBgBitmap != null && vm.homeCustomBgEnabled
-    val activeGridState = if (currentFolder == null) rootGridState else folderGridState
     val isGalleryScrolled by remember(activeGridState) {
         derivedStateOf {
             activeGridState.firstVisibleItemIndex > 0 || activeGridState.firstVisibleItemScrollOffset > 16
@@ -539,24 +554,30 @@ fun HomePage(vm: PaintViewModel) {
     }
 
     val useAnimatedShader = !hasCustomBg && vm.homeShaderEnabled
+    val homeTabs = updateTransition(selectedTab, label = "homeTabs")
+    val travel = homeTabTravel(
+        homeTabs.segment.initialState,
+        homeTabs.segment.targetState,
+        LocalLayoutDirection.current,
+        with(LocalDensity.current) { 26.dp.roundToPx() },
+    )
+    val tabEnter = homeTabEnter(travel)
+    val tabExit = homeTabExit(travel)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.bg),
-    ) {
-        // 动态 Shader 放在 hazeSource 之外：底景本身已是柔光渐变，避免每次步进驱动全屏卡片与栏位每帧重模糊
-        if (useAnimatedShader) {
+    // 动态 Shader 保持在采样层之外，避免每一帧都重新模糊底栏。
+    if (useAnimatedShader) {
+        Box(Modifier.fillMaxSize().background(colors.bg)) {
             HomeShaderBackdrop(vm, inSettings = selectedTab == 2)
         }
-
-        // 背景壁纸与主内容作为 haze 源层，与悬浮顶底栏保持兄弟层级
+    }
+    val barBlur = vm.blurBackground && (!useAnimatedShader || selectedTab == 1)
+    // 导航栏使用 RevoUI 的磨砂背景。只有画廊自有的顶栏和多选栏还需要额外的 Haze 源。
+    RevoGlassHost(Modifier.fillMaxSize(), background = {
         Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .then(if (vm.blurBackground && (!useAnimatedShader || selectedTab == 1)) Modifier.hazeSource(hazeState) else Modifier)
-                    .then(if (!useAnimatedShader) Modifier.background(colors.bg) else Modifier),
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (vm.blurBackground && selectedTab == 1) Modifier.hazeSource(hazeState) else Modifier)
+                .then(if (!useAnimatedShader) Modifier.background(colors.bg) else Modifier),
         ) {
             // 自定义静态壁纸才需要实时 backdropHazeState 供主页玻璃卡片模糊
             if (homeBgBitmap != null && vm.homeCustomBgEnabled) {
@@ -587,24 +608,12 @@ fun HomePage(vm: PaintViewModel) {
                 }
             }
 
-            AnimatedContent(
-                targetState = selectedTab,
-                transitionSpec = {
-                    val dir = if (targetState > initialState) 1 else -1
-                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else {
-                        (slideInHorizontally(Motion.enterSpring()) { dir * (it / 16) } +
-                            fadeIn(Motion.exitTween(240)))
-                            .togetherWith(
-                                slideOutHorizontally(Motion.exitTween(180)) { -dir * (it / 20) } +
-                                    fadeOut(Motion.exitTween(160)),
-                            )
-                    }
-                },
+            homeTabs.AnimatedContent(
+                transitionSpec = { (tabEnter togetherWith tabExit).using(null) },
                 modifier = Modifier.fillMaxSize(),
-                label = "HomeTabTransition",
             ) { tabIndex ->
+            // None 仍会保留一帧退场内容。透明背景下必须立即移除旧页及它的悬浮栏。
+            if (!Motion.enabled && tabIndex != selectedTab) return@AnimatedContent
             if (tabIndex == 0 && studioHomeVisible) {
                 StudioHomeContent(
                     vm = vm,
@@ -676,50 +685,14 @@ fun HomePage(vm: PaintViewModel) {
                 val folderOrigin = TransformOrigin(folderPivotX, folderPivotY)
 
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // 画集原位展开/收拢: Procreate 放射式弹性破界展开与收拢归位
-                    AnimatedContent(
-                        targetState = currentFolder?.filePath,
-                        transitionSpec = {
-                            if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                                EnterTransition.None togetherWith ExitTransition.None
-                            } else if (targetState != null && initialState?.startsWith("$targetState/") != true) {
-                                (
-                                    fadeIn(Motion.exitTween(240)) +
-                                        scaleIn(
-                                            animationSpec = Motion.springSpec(dampingRatio = 0.78f, stiffness = 360f),
-                                            initialScale = 0.56f,
-                                            transformOrigin = folderOrigin,
-                                        )
-                                ).togetherWith(
-                                    fadeOut(Motion.exitTween(160)) +
-                                        scaleOut(
-                                            animationSpec = Motion.exitTween(200),
-                                            targetScale = 1.10f,
-                                        ),
-                                )
-                            } else {
-                                (
-                                    fadeIn(Motion.exitTween(240)) +
-                                        scaleIn(
-                                            animationSpec = Motion.exitTween(220),
-                                            initialScale = 1.08f,
-                                        )
-                                ).togetherWith(
-                                    fadeOut(Motion.exitTween(160)) +
-                                        scaleOut(
-                                            animationSpec = Motion.springSpec(dampingRatio = 0.84f, stiffness = 420f),
-                                            targetScale = 0.56f,
-                                            transformOrigin = folderOrigin,
-                                        ),
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                        label = "FolderTransition",
-                    ) { folderKey ->
+                    // 画集从点击的位置展开，返回时收拢到原卡片
+                    GalleryPages(galleryPage, folderOrigin) { page, changingFolder ->
+                        val flights = this
+                        val folderKey = page.folderPath
+                        val interactive = folderKey == listedFolderPath && folderKey == currentFolder?.filePath
                         // 入场级联记录器: 每个画集视图各自持有一份, 重新进入时重新播一次入场
                         val entranceTracker = remember(folderKey) { GalleryEntranceTracker() }
-                        if (displayProjects.isEmpty()) {
+                        if (page.projects.isEmpty()) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -743,13 +716,10 @@ fun HomePage(vm: PaintViewModel) {
                                 )
                             }
                         } else {
-                            val activeGridState = remember(folderKey) {
-                                if (folderKey == null) rootGridState else folderGridState
-                            }
                             Box(modifier = Modifier.fillMaxSize()) {
                                 LazyVerticalGrid(
                                     columns = GalleryGridCells(vm.galleryCardSize, isTabletWidth),
-                                    state = activeGridState,
+                                    state = page.grid,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(horizontal = gridHPadding),
@@ -772,11 +742,12 @@ fun HomePage(vm: PaintViewModel) {
                                     }
                                 }
                                 itemsIndexed(
-                                        items = displayProjects,
+                                        items = page.projects,
                                         key = { _, it -> it.filePath },
                                         // 画集卡片与单图卡片是两套布局, 分开复用可减少滑动时的重组
                                         contentType = { _, it -> if (it.isFolder) "stack" else "artwork" },
                                     ) { index, p ->
+                                        val cover = Modifier.galleryCover(flights, page, galleryPage, p)
                                         val isSelected = selectedProjects.contains(p)
 
                                         // 入场级联: 只在该卡片首次出现时播一次, 滚回来不再重播; 从画布扭曲波返回时直接就位
@@ -785,7 +756,7 @@ fun HomePage(vm: PaintViewModel) {
                                                 tracker = entranceTracker,
                                                 key = p.filePath,
                                                 index = index,
-                                                skipAnimation = vm.suppressGalleryEntranceOnce,
+                                                skipAnimation = vm.suppressGalleryEntranceOnce || changingFolder,
                                             )
                                         val initialFanAngle =
                                             remember(p.filePath) {
@@ -796,26 +767,20 @@ fun HomePage(vm: PaintViewModel) {
                                         val interactionSource = remember { MutableInteractionSource() }
                                         val isPressed by interactionSource.collectIsPressedAsState()
                                         val cardPressScale by animateFloatAsState(
-                                            targetValue = if (isPressed) 0.955f else 1.0f,
-                                            animationSpec = Motion.springSpec(
-                                                dampingRatio = 0.76f,
-                                                stiffness = 520f,
-                                            ),
+                                            targetValue = if (isPressed) Motion.cardPressScale else 1f,
+                                            animationSpec = if (isPressed) Motion.springSnap else Motion.springJelly,
                                             label = "CardScaleAnim",
                                         )
 
                                         val cardSelectScale by animateFloatAsState(
                                             targetValue = if (isSelectMode && isSelected) 0.96f else 1.0f,
-                                            animationSpec = Motion.springSpec(
-                                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                stiffness = Spring.StiffnessMediumLow,
-                                            ),
+                                            animationSpec = Motion.spatial(260, 0.12f, 0.001f),
                                             label = "CardSelectScale",
                                         )
 
                                         val borderStrokeWidth by animateDpAsState(
                                             targetValue = if (isSelectMode && isSelected) 2.5.dp else 0.dp,
-                                            animationSpec = Motion.springSpec(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                                            animationSpec = Motion.spatial(215),
                                             label = "CardBorderWidth",
                                         )
 
@@ -827,7 +792,7 @@ fun HomePage(vm: PaintViewModel) {
                                                 } else {
                                                     Color.Transparent
                                                 },
-                                            animationSpec = Motion.exitTween(180),
+                                            animationSpec = Motion.colorSpec(),
                                             label = "CardSelectTint",
                                         )
 
@@ -837,15 +802,12 @@ fun HomePage(vm: PaintViewModel) {
                                         var holdLifted by remember { mutableStateOf(false) }
                                         val holdLiftScale by animateFloatAsState(
                                             targetValue = if (holdLifted) 1.045f else 1.0f,
-                                            animationSpec = Motion.springSpec(
-                                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                stiffness = Spring.StiffnessMediumLow,
-                                            ),
+                                            animationSpec = Motion.spatial(285, 0.18f, 0.001f),
                                             label = "CardHoldLift",
                                         )
                                         val holdRingWidth by animateDpAsState(
                                             targetValue = if (holdLifted) 2.dp else 0.dp,
-                                            animationSpec = Motion.springSpec(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                                            animationSpec = Motion.spatial(215),
                                             label = "CardHoldRing",
                                         )
                                         val cardRingWidth = maxOf(borderStrokeWidth, holdRingWidth)
@@ -856,19 +818,13 @@ fun HomePage(vm: PaintViewModel) {
                                         // 画集卡片按压或拖拽悬停扇形展开: 单个进度驱动三层, Procreate 宽幅弹性扇开
                                         val fanPress by animateFloatAsState(
                                             targetValue = if (isPressed || isFolderHovered) 1f else 0f,
-                                            animationSpec = Motion.springSpec(
-                                                dampingRatio = 0.62f,
-                                                stiffness = 360f,
-                                            ),
+                                            animationSpec = Motion.spatial(295, bounce = 0.22f),
                                             label = "FanPress",
                                         )
 
                                         val folderHoverScale by animateFloatAsState(
                                             targetValue = if (isFolderHovered) 1.07f else 1.0f,
-                                            animationSpec = Motion.springSpec(
-                                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                stiffness = Spring.StiffnessMediumLow,
-                                            ),
+                                            animationSpec = Motion.spatial(270, 0.16f, 0.001f),
                                             label = "FolderHoverScale",
                                         )
 
@@ -890,13 +846,13 @@ fun HomePage(vm: PaintViewModel) {
                                         )
                                         var pressNormOffset by remember { mutableStateOf(Offset.Zero) }
                                         val pressTiltX by animateFloatAsState(
-                                            targetValue = if (Motion.currentSpeed == UiAnimationSpeed.OFF) 0f else -pressNormOffset.y * 5.5f,
-                                            animationSpec = Motion.springSpec(dampingRatio = 0.72f, stiffness = 480f),
+                                            targetValue = if (Motion.enabled) -pressNormOffset.y * 5.5f else 0f,
+                                            animationSpec = Motion.spatial(235, bounce = 0.12f),
                                             label = "CardTiltX",
                                         )
                                         val pressTiltY by animateFloatAsState(
-                                            targetValue = if (Motion.currentSpeed == UiAnimationSpeed.OFF) 0f else pressNormOffset.x * 5.5f,
-                                            animationSpec = Motion.springSpec(dampingRatio = 0.72f, stiffness = 480f),
+                                            targetValue = if (Motion.enabled) pressNormOffset.x * 5.5f else 0f,
+                                            animationSpec = Motion.spatial(235, bounce = 0.12f),
                                             label = "CardTiltY",
                                         )
                                         var itemCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -907,14 +863,16 @@ fun HomePage(vm: PaintViewModel) {
                                                     // 增删/筛选造成的重排做插值位移, 卡片不再硬跳
                                                     .animateItem(
                                                         fadeInSpec = null,
-                                                        placementSpec = Motion.enterSpring(),
-                                                        fadeOutSpec = Motion.exitTween(140),
+                                                        placementSpec = if (Motion.enabled) {
+                                                            Motion.spatial(285)
+                                                        } else null,
+                                                        fadeOutSpec = if (Motion.enabled) Motion.effects(125) else null,
                                                     )
                                                     .graphicsLayer {
                                                         // 入场/按压/3D倾角/选中/拖拽悬停全部在图层阶段取值, 逐帧不触发重组
                                                         val enter = enterProgress.value.coerceIn(0f, 1f)
                                                         val scale =
-                                                            (0.90f + 0.10f * enter) * cardPressScale *
+                                                            (0.94f + 0.06f * enter) * cardPressScale *
                                                                 cardSelectScale * folderHoverScale * holdLiftScale * dragSourceScale
                                                         alpha = (enter * 1.35f).coerceIn(0f, 1f) * dragFocusAlpha
                                                         scaleX = scale
@@ -923,9 +881,10 @@ fun HomePage(vm: PaintViewModel) {
                                                         rotationX = pressTiltX
                                                         rotationY = pressTiltY
                                                         cameraDistance = 12f * density.density
-                                                        translationY = (1f - enter) * 16.dp.toPx()
+                                                        translationY = (1f - enter) * 12.dp.toPx()
                                                     }
                                                     .onGloballyPositioned { coords ->
+                                                        if (!interactive) return@onGloballyPositioned
                                                         itemCoordinates = coords
                                                         val bounds = coords.boundsInRoot()
                                                         allItemBoundsMap[p.filePath] = bounds
@@ -948,9 +907,11 @@ fun HomePage(vm: PaintViewModel) {
                                             // 手势里读的是最新值: pointerInput 只按路径重建, 不能捕获旧闭包
                                             val currentProject by rememberUpdatedState(p)
                                             val currentSelectMode by rememberUpdatedState(isSelectMode)
-                                            val currentProjects by rememberUpdatedState(displayProjects)
+                                            val currentProjects by rememberUpdatedState(page.projects)
 
-                                            val cardModifier = if (!p.isFolder) {
+                                            val cardModifier = if (!interactive) {
+                                                Modifier.fillMaxWidth()
+                                            } else if (!p.isFolder) {
                                                 Modifier
                                                     .fillMaxWidth()
                                                     // 只按项目路径重建: 选中态变化不该重置正在进行的按压/长按
@@ -1216,6 +1177,7 @@ fun HomePage(vm: PaintViewModel) {
                                                     if (p.isFolder) {
                                                         FolderThumbnailBox(
                                                             project = p,
+                                                            coverModifier = cover,
                                                             fanPress = fanPress,
                                                             borderStrokeWidth = borderStrokeWidth,
                                                             isFolderHovered = isFolderHovered,
@@ -1226,11 +1188,12 @@ fun HomePage(vm: PaintViewModel) {
                                                     } else {
                                                         ArtworkThumbnailBox(
                                                             project = p,
+                                                            coverModifier = cover,
                                                             cardRingWidth = cardRingWidth,
                                                             selectTint = selectTint,
                                                             isSelected = isSelected,
                                                             isSelectMode = isSelectMode,
-                                                            isFolderCover = currentFolder != null && p.isFolderCover,
+                                                            isFolderCover = folderKey != null && p.isFolderCover,
                                                             isMergePending = isMergePendingTarget,
                                                             isMergeTarget = isMergeReadyTarget,
                                                             colors = colors,
@@ -1245,7 +1208,8 @@ fun HomePage(vm: PaintViewModel) {
                                                     colors = colors,
                                                     showDetails = vm.galleryShowCardMeta,
                                                     dense = isDenseCard,
-                                                    onRenameClick = {
+                                                    onRenameClick = rename@{
+                                                        if (!interactive) return@rename
                                                         if (isSelectMode) {
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                             if (isSelected) selectedProjects.remove(p) else selectedProjects.add(p)
@@ -1256,7 +1220,7 @@ fun HomePage(vm: PaintViewModel) {
                                                         }
                                                     },
                                                     onLongClick = {
-                                                        if (!isSelectMode) {
+                                                        if (interactive && !isSelectMode) {
                                                             longPressedProject = p
                                                         }
                                                     },
@@ -1265,7 +1229,7 @@ fun HomePage(vm: PaintViewModel) {
 
                                             // Long-press Context Dropdown Menu
                                             HomeDropdownMenu(
-                                                expanded = longPressedProject == p,
+                                                expanded = interactive && longPressedProject == p,
                                                 onDismissRequest = { longPressedProject = null },
                                             ) {
                                                 HomeDropdownMenuItem(
@@ -1274,6 +1238,7 @@ fun HomePage(vm: PaintViewModel) {
                                                     onClick = {
                                                         longPressedProject = null
                                                         if (p.isFolder) {
+                                                            lastClickedFolderBounds = folderBoundsMap[p.filePath]
                                                             vm.currentFolder = p
                                                             vm.refreshProjects()
                                                         } else {
@@ -1402,7 +1367,7 @@ fun HomePage(vm: PaintViewModel) {
                                 }
                                 PaintRevoTheme {
                                     RevoTopRightScrollIndicator(
-                                        gridState = activeGridState,
+                                        gridState = page.grid,
                                         topPadding = topContentInset + 6.dp,
                                         endPadding = 6.dp,
                                     )
@@ -1430,7 +1395,7 @@ fun HomePage(vm: PaintViewModel) {
             }
             }
         }
-
+    }) {
         val galleryHoliday = if (
             !studioHomeVisible && selectedTab == 1 &&
             currentFolder == null && !isSearchActive && !isSelectMode && draggingProject == null && !showBook3d
@@ -1446,31 +1411,24 @@ fun HomePage(vm: PaintViewModel) {
             !showMoreMenu && !showBook3d &&
             !vm.isDraggingExternal && draggingProject == null
         ) rememberAprilChase(vm, todayKey, holiday) else null
-        val effectiveBarHaze = if (vm.blurBackground && (!useAnimatedShader || selectedTab == 1)) hazeState else null
+        val effectiveBarHaze = if (barBlur && selectedTab == 1) hazeState else null
 
-        // 悬浮毛玻璃顶栏 (与底栏同处 hazeSource 兄弟层级以正确采样实时模糊, 切页相位对齐 HomeTabTransition)
-        AnimatedVisibility(
-            visible = selectedTab == 1,
-            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                EnterTransition.None
-            } else {
-                slideInHorizontally(Motion.enterSpring()) { -(it / 16) } + fadeIn(Motion.exitTween(240))
-            },
-            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                ExitTransition.None
-            } else {
-                slideOutHorizontally(Motion.exitTween(180)) { -(it / 20) } + fadeOut(Motion.exitTween(160))
-            },
+        // 悬浮毛玻璃顶栏 (与底栏同处 hazeSource 兄弟层级以正确采样实时模糊, 与主页内容同步切页)
+        homeTabs.AnimatedVisibility(
+            visible = { it == 1 },
+            enter = tabEnter,
+            exit = tabExit,
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
+            if (!Motion.enabled && selectedTab != 1) return@AnimatedVisibility
             val allSelected = displayProjects.isNotEmpty() && selectedProjects.size == displayProjects.size
             GalleryFloatingHeader(
                 vm = vm,
                 holiday = galleryHoliday,
                 colors = colors,
                 hazeState = effectiveBarHaze,
-                currentFolder = currentFolder,
-                itemCount = displayProjects.size,
+                folderPath = galleryPage.folderPath,
+                itemCount = galleryPage.projects.size,
                 isSelectMode = isSelectMode,
                 selectedCount = selectedProjects.size,
                 allSelected = allSelected,
@@ -1518,9 +1476,12 @@ fun HomePage(vm: PaintViewModel) {
                 onAutoSaveHistoryClick = { showAutoSaveHistoryDialog = true },
                 onRefreshClick = { vm.refreshProjects() },
                 onOpenBook3d = {
-                    book3dAlbumName = currentFolder?.name.orEmpty()
-                    book3dProjects = displayProjects.flatMap { if (it.isFolder) it.items else listOf(it) }
-                    showBook3d = true
+                    val folder = vm.currentFolder
+                    if (folder != null && folder.filePath == galleryPage.folderPath) {
+                        book3dAlbumName = folder.name
+                        book3dProjects = galleryPage.projects.flatMap { if (it.isFolder) it.items else listOf(it) }
+                        showBook3d = true
+                    }
                 },
                 onSelectSortMode = { mode -> vm.updateGallerySortMode(mode) },
                 onSelectCardSize = { size -> vm.updateGalleryCardSize(size) },
@@ -1531,17 +1492,13 @@ fun HomePage(vm: PaintViewModel) {
         AnimatedContent(
             targetState = inGallerySelectMode,
             transitionSpec = {
-                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                    EnterTransition.None togetherWith ExitTransition.None
+                if (!Motion.enabled) {
+                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
                 } else {
-                    (slideInVertically(Motion.springSpec(dampingRatio = 0.80f, stiffness = 420f)) { it / 2 } +
-                        scaleIn(Motion.springSpec(dampingRatio = 0.82f, stiffness = 420f), initialScale = 0.94f) +
-                        fadeIn(Motion.exitTween(200)))
-                        .togetherWith(
-                            slideOutVertically(Motion.exitTween(160)) { it / 2 } +
-                                scaleOut(Motion.exitTween(150), targetScale = 0.94f) +
-                                fadeOut(Motion.exitTween(140)),
-                        )
+                    val pivot = TransformOrigin(0.5f, 1f)
+                    val enter = Motion.popupEnterTransition(pivot) + slideInVertically(Motion.spatial(240)) { it / 5 }
+                    val exit = Motion.popupExitTransition(pivot) + slideOutVertically(Motion.spatial(175)) { it / 5 }
+                    (enter togetherWith exit).using(SizeTransform(clip = false) { _, _ -> Motion.spatial(265) })
                 }
             },
             modifier = Modifier
@@ -1549,6 +1506,7 @@ fun HomePage(vm: PaintViewModel) {
                 .navigationBarsPadding(),
             label = "BottomBarModeTransition",
         ) { inSelect ->
+            if (!Motion.enabled && inSelect != inGallerySelectMode) return@AnimatedContent
             if (inSelect) {
                 GallerySelectionBottomBar(
                     colors = colors,
@@ -1578,7 +1536,7 @@ fun HomePage(vm: PaintViewModel) {
                     april = april,
                     selectedTab = selectedTab,
                     showHomeTab = studioHomeVisible,
-                    hazeState = effectiveBarHaze,
+                    blurDock = barBlur,
                 )
             }
         }

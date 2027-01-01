@@ -31,33 +31,17 @@ fun rememberChromeEntranceProgress(
 ): State<Float> {
     val speed = Motion.currentSpeed
     val anim = remember { Animatable(if (revealed && speed == UiAnimationSpeed.OFF) 1f else 0f) }
-    LaunchedEffect(revealed, speed) {
-        if (!revealed) {
-            if (speed == UiAnimationSpeed.OFF || anim.value == 0f) {
-                anim.snapTo(0f)
-            } else {
-                anim.animateTo(0f, Motion.exitTween(140))
-            }
+    LaunchedEffect(revealed, speed, delayMs) {
+        val target = if (revealed) 1f else 0f
+        if (speed == UiAnimationSpeed.OFF || anim.value == target) {
+            anim.snapTo(target)
             return@LaunchedEffect
         }
-        when (speed) {
-            UiAnimationSpeed.OFF -> anim.snapTo(1f)
-            UiAnimationSpeed.FAST -> {
-                val d = delayMs / 2
-                if (d > 0) delay(d.toLong())
-                anim.animateTo(
-                    targetValue = 1f,
-                    animationSpec = Motion.enterSpring(),
-                )
-            }
-            UiAnimationSpeed.NORMAL -> {
-                if (delayMs > 0) delay(delayMs.toLong())
-                anim.animateTo(
-                    targetValue = 1f,
-                    animationSpec = Motion.enterSpring(),
-                )
-            }
+        // 只给首次入场错峰，半途反向时直接接回当前位置。
+        if (revealed && anim.value == 0f) {
+            delay(if (speed == UiAnimationSpeed.FAST) delayMs / 2L else delayMs.toLong())
         }
+        anim.animateTo(target, Motion.spatial(if (revealed) 285 else 205))
     }
     return anim.asState()
 }
@@ -68,8 +52,8 @@ fun rememberChromeEntranceProgress(
 fun Modifier.paintingChromeEntrance(
     progress: State<Float>,
     edge: PanelEdge,
-    distance: Dp = 26.dp,
-    initialScale: Float = 0.94f,
+    distance: Dp = 22.dp,
+    initialScale: Float = 0.97f,
 ): Modifier = graphicsLayer {
     val p = progress.value
     alpha = p.coerceIn(0f, 1f)

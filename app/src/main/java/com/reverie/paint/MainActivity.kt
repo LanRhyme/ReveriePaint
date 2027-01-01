@@ -14,7 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -41,6 +43,7 @@ import com.reverie.paint.core.Page
 import com.reverie.paint.core.stylus.PenPostureHandler
 import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.stylus.XiaomiStylusAdapter
+import com.reverie.paint.ui.components.transition.appPageTransition
 import com.reverie.paint.ui.create.CreatePage
 import com.reverie.paint.ui.dialog.UpdateDialog
 import com.reverie.paint.ui.home.HomePage
@@ -51,6 +54,7 @@ import com.reverie.paint.ui.painting.canvas.applyHighRefreshRateAndUnbuffered
 import com.reverie.paint.ui.painting.canvas.showsOwnBrushCursorAtWindowPos
 import com.reverie.paint.ui.painting.plugin.PluginManagerMountState
 import com.reverie.paint.ui.theme.LocalPaintRevoStyle
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import com.reverie.paint.ui.theme.paintRevoStyle
 
@@ -892,26 +896,13 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
         Modifier
     }
     val baseDensity = androidx.compose.ui.platform.LocalDensity.current
-    val scaleAnimSpec: androidx.compose.animation.core.AnimationSpec<Float> =
-        if (com.reverie.paint.ui.theme.Motion.currentSpeed == com.reverie.paint.model.UiAnimationSpeed.OFF) {
-            androidx.compose.animation.core.snap()
-        } else {
-            androidx.compose.animation.core.spring(
-                dampingRatio = 0.90f,
-                stiffness = if (com.reverie.paint.ui.theme.Motion.currentSpeed == com.reverie.paint.model.UiAnimationSpeed.FAST) 1200f else 420f,
-                visibilityThreshold = 0.0005f,
-            )
-        }
-    val animatedAppUiScale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = vm.appUiScale,
-        animationSpec = scaleAnimSpec,
-        label = "AppUiScaleAnim",
-    )
-    val animatedAppFontScale by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = vm.appFontScale,
-        animationSpec = scaleAnimSpec,
-        label = "AppFontScaleAnim",
-    )
+    val scaleAnimSpec = Motion.spatial<Float>(300, visibilityThreshold = 0.0005f)
+    val animatedAppUiScale = if (Motion.enabled) {
+        animateFloatAsState(vm.appUiScale, scaleAnimSpec, label = "AppUiScaleAnim").value
+    } else vm.appUiScale
+    val animatedAppFontScale = if (Motion.enabled) {
+        animateFloatAsState(vm.appFontScale, scaleAnimSpec, label = "AppFontScaleAnim").value
+    } else vm.appFontScale
     val appScaledDensity = androidx.compose.runtime.remember(baseDensity, animatedAppUiScale, animatedAppFontScale) {
         androidx.compose.ui.unit.Density(
             density = baseDensity.density * animatedAppUiScale,
@@ -922,90 +913,16 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
         androidx.compose.ui.platform.LocalDensity provides appScaledDensity,
     ) {
     com.reverie.paint.ui.components.transition.DistortionWaveStage(vm = vm, modifier = stageHoverModifier) {
+        val layoutDirection = LocalLayoutDirection.current
+        val maxTravelPx = with(appScaledDensity) { 40.dp.roundToPx() }
         androidx.compose.animation.AnimatedContent(
             targetState = vm.currentPage,
             transitionSpec = {
-                if (vm.isWaveTransitionManaged &&
-                    (
-                        (initialState == Page.HOME && targetState == Page.PAINTING) ||
-                            (initialState == Page.CREATE && targetState == Page.PAINTING) ||
-                            (initialState == Page.PAINTING && targetState == Page.HOME)
-                    )
-                ) {
-                    androidx.compose.animation.EnterTransition.None.togetherWith(
-                        androidx.compose.animation.ExitTransition.None,
-                    )
-                } else if (targetState == Page.PAINTING) {
-                    // 进入画布只做一次短淡入, 不再 scaleIn(0.88f): 对含 setZOrderOnTop(true) 的
-                    // FrontBufferPreviewOverlay (SurfaceView + CanvasFrontBufferedRenderer) 的父容器做
-                    // 弹簧缩放时, 首笔前缓冲 HardwareBuffer 按缩放中的尺寸创建, 真机上观察到首笔笔迹
-                    // 折行裂成几块 (抬笔 commit() 重建缓冲后恢复)。
-                    androidx.compose.animation.fadeIn(
-                        androidx.compose.animation.core
-                            .tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                    ).togetherWith(
-                        androidx.compose.animation.fadeOut(
-                            androidx.compose.animation.core
-                                .tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                        ) +
-                            androidx.compose.animation.scaleOut(
-                                targetScale = 1.08f,
-                                animationSpec =
-                                    androidx.compose.animation.core.tween(
-                                        220,
-                                        easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                                    ),
-                            ),
-                    )
-                } else if (initialState == Page.PAINTING) {
-                    // Contracting smoothly back into gallery from canvas
-                    (
-                        androidx.compose.animation.fadeIn(
-                            androidx.compose.animation.core
-                                .tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                        ) +
-                            androidx.compose.animation.scaleIn(
-                                initialScale = 1.08f,
-                                animationSpec =
-                                    androidx.compose.animation.core.spring(
-                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
-                                    ),
-                            )
-                    ).togetherWith(
-                        androidx.compose.animation.fadeOut(
-                            androidx.compose.animation.core
-                                .tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                        ),
-                    )
-                } else {
-                    (
-                        androidx.compose.animation.fadeIn(
-                            androidx.compose.animation.core
-                                .tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                        ) +
-                            androidx.compose.animation.slideInHorizontally(
-                                animationSpec =
-                                    androidx.compose.animation.core.spring(
-                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioLowBouncy,
-                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
-                                    ),
-                            ) { if (targetState == Page.CREATE) it / 3 else -it / 3 }
-                    ).togetherWith(
-                        androidx.compose.animation.fadeOut(
-                            androidx.compose.animation.core
-                                .tween(160),
-                        ) +
-                            androidx.compose.animation.slideOutHorizontally(
-                                animationSpec =
-                                    androidx.compose.animation.core
-                                        .tween(160),
-                            ) { if (targetState == Page.CREATE) -it / 3 else it / 3 },
-                    )
-                }
+                appPageTransition(initialState, targetState, vm.isWaveTransitionManaged, layoutDirection, maxTravelPx)
             },
             label = "AppPageTransition",
         ) { page ->
+            if (!Motion.enabled && page != vm.currentPage) return@AnimatedContent
             when (page) {
                 Page.HOME -> {
                     HomePage(vm)

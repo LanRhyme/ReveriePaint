@@ -5,10 +5,6 @@
 package com.reverie.paint.ui.painting
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
@@ -19,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -47,7 +44,7 @@ internal fun BoxScope.PaintingQuickWindows(
     var quickWindowsRevealed by remember {
         mutableStateOf(chromeRevealed && Motion.currentSpeed == com.reverie.paint.model.UiAnimationSpeed.OFF)
     }
-    LaunchedEffect(chromeRevealed) {
+    LaunchedEffect(chromeRevealed, Motion.currentSpeed) {
         if (!chromeRevealed) {
             quickWindowsRevealed = false
         } else if (!quickWindowsRevealed) {
@@ -200,8 +197,8 @@ internal fun BoxScope.PaintingQuickWindows(
         vm.quickLayerWindowWasOpen = vm.quickLayerWindowOpen
     }
 
-    val panelEnter = fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.92f)
-    val panelExit = fadeOut(Motion.exitTween(150)) + scaleOut(Motion.exitTween(150), targetScale = 0.92f)
+    val panelEnter = Motion.popupEnterTransition(TransformOrigin.Center)
+    val panelExit = Motion.popupExitTransition(TransformOrigin.Center)
     AnimatedVisibility(
         visible = vm.mixingPaletteOpen && quickWindowsRevealed,
         enter = panelEnter,
@@ -233,8 +230,8 @@ internal fun BoxScope.PaintingQuickWindows(
     // ---- Persistent Floating Quick Action Window (常驻悬浮快捷操作小窗) ----
     AnimatedVisibility(
         visible = vm.quickActionWindowOpen && quickWindowsRevealed,
-        enter = fadeIn(Motion.enterSpring()) + androidx.compose.animation.scaleIn(Motion.enterSpring(), initialScale = 0.92f),
-        exit = fadeOut(Motion.exitTween(150)) + androidx.compose.animation.scaleOut(Motion.exitTween(150), targetScale = 0.92f),
+        enter = panelEnter,
+        exit = panelExit,
         modifier = Modifier.zIndex(75f),
     ) {
         com.reverie.paint.ui.painting.quickaction.QuickActionWindow(
@@ -251,8 +248,8 @@ internal fun BoxScope.PaintingQuickWindows(
     // ---- Persistent Floating Quick Brush Window (常驻悬浮快捷笔刷小窗) ----
     AnimatedVisibility(
         visible = vm.quickBrushWindowOpen && quickWindowsRevealed,
-        enter = fadeIn(Motion.enterSpring()) + androidx.compose.animation.scaleIn(Motion.enterSpring(), initialScale = 0.92f),
-        exit = fadeOut(Motion.exitTween(150)) + androidx.compose.animation.scaleOut(Motion.exitTween(150), targetScale = 0.92f),
+        enter = panelEnter,
+        exit = panelExit,
         modifier = Modifier.zIndex(76f),
     ) {
         com.reverie.paint.ui.painting.quickbrush.QuickBrushWindow(
@@ -269,8 +266,8 @@ internal fun BoxScope.PaintingQuickWindows(
     // ---- Persistent Floating Quick Color Window (常驻悬浮快捷颜色小窗) ----
     AnimatedVisibility(
         visible = vm.quickColorWindowOpen && quickWindowsRevealed,
-        enter = fadeIn(Motion.enterSpring()) + androidx.compose.animation.scaleIn(Motion.enterSpring(), initialScale = 0.92f),
-        exit = fadeOut(Motion.exitTween(150)) + androidx.compose.animation.scaleOut(Motion.exitTween(150), targetScale = 0.92f),
+        enter = panelEnter,
+        exit = panelExit,
         modifier = Modifier.zIndex(77f),
     ) {
         com.reverie.paint.ui.painting.quickcolor.QuickColorWindow(
@@ -287,8 +284,8 @@ internal fun BoxScope.PaintingQuickWindows(
     // ---- Persistent Floating Quick OKLCH Window (常驻悬浮 OKLCH 调色小窗) ----
     AnimatedVisibility(
         visible = vm.quickOklchWindowOpen && quickWindowsRevealed,
-        enter = fadeIn(Motion.enterSpring()) + androidx.compose.animation.scaleIn(Motion.enterSpring(), initialScale = 0.92f),
-        exit = fadeOut(Motion.exitTween(150)) + androidx.compose.animation.scaleOut(Motion.exitTween(150), targetScale = 0.92f),
+        enter = panelEnter,
+        exit = panelExit,
         modifier = Modifier.zIndex(77.5f),
     ) {
         com.reverie.paint.ui.painting.quickoklch.QuickOklchWindow(
@@ -305,8 +302,8 @@ internal fun BoxScope.PaintingQuickWindows(
     // ---- Persistent Floating Quick Layer Window (常驻悬浮快捷图层小窗) ----
     AnimatedVisibility(
         visible = vm.quickLayerWindowOpen && quickWindowsRevealed,
-        enter = fadeIn(Motion.enterSpring()) + androidx.compose.animation.scaleIn(Motion.enterSpring(), initialScale = 0.92f),
-        exit = fadeOut(Motion.exitTween(150)) + androidx.compose.animation.scaleOut(Motion.exitTween(150), targetScale = 0.92f),
+        enter = panelEnter,
+        exit = panelExit,
         modifier = Modifier.zIndex(78f),
     ) {
         com.reverie.paint.ui.painting.quicklayer.QuickLayerWindow(
@@ -334,8 +331,8 @@ internal fun BoxScope.PaintingQuickWindows(
     // ---- Persistent Floating Plugin Window (常驻悬浮插件快捷小窗) ----
     AnimatedVisibility(
         visible = vm.pluginWindowOpen && quickWindowsRevealed,
-        enter = fadeIn(Motion.enterSpring()) + androidx.compose.animation.scaleIn(Motion.enterSpring(), initialScale = 0.92f),
-        exit = fadeOut(Motion.exitTween(150)) + androidx.compose.animation.scaleOut(Motion.exitTween(150), targetScale = 0.92f),
+        enter = panelEnter,
+        exit = panelExit,
         modifier = Modifier.zIndex(80f),
     ) {
         com.reverie.paint.ui.painting.plugin.PluginWindow(

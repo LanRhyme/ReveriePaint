@@ -6,6 +6,7 @@ package com.reverie.paint.ui.home
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
@@ -17,16 +18,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,8 +80,8 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.projectDir
 import java.io.File
-import com.reverie.paint.model.Project
 import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.ui.components.transition.PanelContent
 import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.painting.collab.CollabStatusButton
 import com.reverie.paint.ui.theme.AppColors
@@ -100,6 +93,7 @@ import dev.chrisbanes.haze.HazeState
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoSwap
 import top.reverienook.revo.ui.liquidHighlight
 import top.reverienook.revo.ui.pressScale
 
@@ -240,12 +234,12 @@ internal fun GalleryHeaderIconButton(
     val highlightColor = if (colors.isDarkTheme()) Color.White else colors.accent
     val bgColor by animateColorAsState(
         targetValue = if (expanded) colors.accent.copy(alpha = 0.14f) else Color.Transparent,
-        animationSpec = Motion.exitTween(160),
+        animationSpec = Motion.colorSpec(),
         label = "GalleryHeaderIconBg",
     )
     val effectiveTint by animateColorAsState(
         targetValue = if (expanded) colors.accent else tint,
-        animationSpec = Motion.exitTween(160),
+        animationSpec = Motion.colorSpec(),
         label = "GalleryHeaderIconTint",
     )
     Box(
@@ -276,7 +270,7 @@ internal fun GalleryFloatingHeader(
     vm: PaintViewModel,
     colors: AppColors,
     hazeState: HazeState?,
-    currentFolder: Project?,
+    folderPath: String?,
     itemCount: Int,
     isSelectMode: Boolean,
     selectedCount: Int,
@@ -309,6 +303,9 @@ internal fun GalleryFloatingHeader(
     holiday: HolidayScene? = null,
 ) {
     val isWide = LocalConfiguration.current.screenWidthDp >= 600
+    val count = if (isSelectMode) selectedCount else itemCount
+    val title = remember(folderPath, isSelectMode, count) { GalleryTitle(folderPath, isSelectMode, count) }
+    val searchingGallery = isSearchActive && !isSelectMode
     val horizontalPad = 16.dp
     val scrimTopAlpha by animateFloatAsState(
         targetValue = when {
@@ -317,7 +314,7 @@ internal fun GalleryFloatingHeader(
             isScrolled -> 0.52f
             else -> 0f
         },
-        animationSpec = Motion.exitTween(220),
+        animationSpec = Motion.effects(180),
         label = "GalleryTopScrimTop",
     )
     val scrimMidAlpha by animateFloatAsState(
@@ -327,7 +324,7 @@ internal fun GalleryFloatingHeader(
             isScrolled -> 0.18f
             else -> 0f
         },
-        animationSpec = Motion.exitTween(220),
+        animationSpec = Motion.effects(180),
         label = "GalleryTopScrimMid",
     )
     val scrimColor = if (hasCustomBg) Color.Black else colors.bg
@@ -352,17 +349,11 @@ internal fun GalleryFloatingHeader(
                 .padding(horizontal = horizontalPad, vertical = 10.dp),
         ) {
             AnimatedContent(
-                targetState = isSearchActive && !isSelectMode,
-                transitionSpec = {
-                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else {
-                        (fadeIn(Motion.exitTween(180)) + scaleIn(Motion.enterSpring(), initialScale = 0.92f, transformOrigin = TransformOrigin(0.92f, 0.5f)))
-                            .togetherWith(fadeOut(Motion.exitTween(110)) + scaleOut(Motion.exitTween(130), targetScale = 0.94f, transformOrigin = TransformOrigin(0.92f, 0.5f)))
-                    }
-                },
+                targetState = searchingGallery,
+                transitionSpec = { galleryHeaderTransition(0.92f) },
                 label = "GalleryHeaderSearchSwitch",
             ) { searching ->
+                if (!Motion.enabled && searching != searchingGallery) return@AnimatedContent
                 if (searching) {
                     Box(
                         modifier = Modifier.fillMaxWidth(),
@@ -389,176 +380,27 @@ internal fun GalleryFloatingHeader(
                             modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.CenterStart,
                         ) {
-                            AnimatedContent(
-                                targetState = when {
-                                    isSelectMode -> "SELECT"
-                                    currentFolder != null -> "FOLDER"
-                                    else -> "GALLERY"
-                                },
-                                transitionSpec = {
-                                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                                        EnterTransition.None togetherWith ExitTransition.None
-                                    } else if (targetState == "FOLDER") {
-                                        (slideInHorizontally(Motion.enterSpring()) { it / 3 } + fadeIn(Motion.exitTween(200)))
-                                            .togetherWith(
-                                                slideOutHorizontally(Motion.exitTween(170)) { -it / 3 } +
-                                                    fadeOut(Motion.exitTween(150)),
-                                            )
-                                    } else if (initialState == "FOLDER") {
-                                        (slideInHorizontally(Motion.enterSpring()) { -it / 3 } + fadeIn(Motion.exitTween(200)))
-                                            .togetherWith(
-                                                slideOutHorizontally(Motion.exitTween(170)) { it / 3 } +
-                                                    fadeOut(Motion.exitTween(150)),
-                                            )
-                                    } else {
-                                        fadeIn(Motion.exitTween(180)).togetherWith(fadeOut(Motion.exitTween(140)))
-                                    }
-                                },
-                                label = "GalleryHeaderTitleState",
-                            ) { state ->
-                            when (state) {
-                                "FOLDER" -> {
-                                    val folder = currentFolder
-                                    if (folder != null) {
-                                        FolderBackPill(
-                                            folderName = remember(folder.filePath) {
-                                                File(folder.filePath).relativeTo(vm.projectDir())
-                                                    .invariantSeparatorsPath.replace("/", " / ")
-                                            },
-                                            itemCount = itemCount,
-                                            isDragging = isDragging,
-                                            isExitDrop = isHoveringExitFolder,
-                                            colors = colors,
-                                            hazeState = hazeState,
-                                            onExitFolder = onExitFolder,
-                                            onBounds = onFolderHeaderBounds,
-                                        )
-                                    }
-                                }
-
-                                "SELECT" -> {
-                                    Row(
-                                        modifier = Modifier
-                                            .height(42.dp)
-                                            .homeLiquidGlassSurface(
-                                                colors = colors,
-                                                shape = CircleShape,
-                                                hazeState = hazeState,
-                                            )
-                                            .padding(horizontal = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(CircleShape)
-                                                .background(colors.accent),
-                                        )
-                                        AnimatedContent(
-                                            targetState = selectedCount,
-                                            transitionSpec = {
-                                                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                                                    EnterTransition.None togetherWith ExitTransition.None
-                                                } else if (targetState > initialState) {
-                                                    (slideInVertically(Motion.exitTween(170)) { -it / 2 } + fadeIn(Motion.exitTween(170)))
-                                                        .togetherWith(slideOutVertically(Motion.exitTween(130)) { it / 2 } + fadeOut(Motion.exitTween(130)))
-                                                } else {
-                                                    (slideInVertically(Motion.exitTween(170)) { it / 2 } + fadeIn(Motion.exitTween(170)))
-                                                        .togetherWith(slideOutVertically(Motion.exitTween(130)) { -it / 2 } + fadeOut(Motion.exitTween(130)))
-                                                }
-                                            },
-                                            label = "GallerySelectedCountAnim",
-                                        ) { count ->
-                                            Text(
-                                                text = stringResource(R.string.gallery_selected_count, count),
-                                                color = colors.text,
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                style = TextStyle(fontFeatureSettings = "tnum"),
-                                            )
-                                        }
-                                    }
-                                }
-
-                                else -> {
-                                    Row(
-                                        modifier = Modifier
-                                            .height(42.dp)
-                                            .homeLiquidGlassSurface(
-                                                colors = colors,
-                                                shape = CircleShape,
-                                                hazeState = hazeState,
-                                            )
-                                            .padding(horizontal = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                    ) {
-                                        if (holiday != null) {
-                                            HolidayPalette(vm, colors, holiday, HolidayAnchor.GALLERY)
-                                        } else {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_reverie_logo),
-                                                contentDescription = null,
-                                                tint = colors.accent,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                        Text(
-                                            text = stringResource(R.string.gallery_title),
-                                            color = colors.text,
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = (-0.2).sp,
-                                            maxLines = 1,
-                                        )
-                                        AnimatedContent(
-                                            targetState = itemCount,
-                                            transitionSpec = {
-                                                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                                                    EnterTransition.None togetherWith ExitTransition.None
-                                                } else {
-                                                    fadeIn(Motion.exitTween(200))
-                                                        .togetherWith(fadeOut(Motion.exitTween(130)))
-                                                }
-                                            },
-                                            label = "GalleryItemCountAnim",
-                                        ) { count ->
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(CircleShape)
-                                                    .background(colors.panelHi.copy(alpha = 0.82f))
-                                                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                                            ) {
-                                                Text(
-                                                    text = "$count",
-                                                    color = colors.subText,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    style = TextStyle(fontFeatureSettings = "tnum"),
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                            GalleryHeaderTitle(
+                                title = title,
+                                vm = vm,
+                                colors = colors,
+                                holiday = holiday,
+                                hazeState = hazeState,
+                                isDragging = isDragging,
+                                isExitDrop = isHoveringExitFolder,
+                                onExitFolder = onExitFolder,
+                                onBounds = onFolderHeaderBounds,
+                            )
                         }
 
                         Spacer(Modifier.width(12.dp))
 
                         AnimatedContent(
                             targetState = isSelectMode,
-                            transitionSpec = {
-                                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                                    EnterTransition.None togetherWith ExitTransition.None
-                                } else {
-                                    (fadeIn(Motion.exitTween(180)) + scaleIn(Motion.enterSpring(), initialScale = 0.90f, transformOrigin = TransformOrigin(1f, 0.5f)))
-                                        .togetherWith(fadeOut(Motion.exitTween(120)) + scaleOut(Motion.exitTween(140), targetScale = 0.92f, transformOrigin = TransformOrigin(1f, 0.5f)))
-                                }
-                            },
+                            transitionSpec = { galleryHeaderTransition(1f) },
                             label = "GalleryHeaderRightActionSwitch",
-                        ) { selecting ->
+                        ) actions@{ selecting ->
+                            if (!Motion.enabled && selecting != isSelectMode) return@actions
                             if (selecting) {
                                 SelectModeHeaderCapsule(
                                     colors = colors,
@@ -629,21 +471,12 @@ internal fun GalleryFloatingHeader(
                                             compact = !vm.collab.isActive,
                                         )
 
-                                        GalleryHeaderIconButton(
-                                            iconRes = R.drawable.ic_search,
-                                            contentDescription = stringResource(R.string.common_search),
+                                        GallerySearchActions(
                                             colors = colors,
-                                            onClick = onOpenSearch,
+                                            showBook = folderPath != null,
+                                            onSearch = onOpenSearch,
+                                            onOpenBook = onOpenBook3d,
                                         )
-
-                                        if (currentFolder != null) {
-                                            GalleryHeaderIconButton(
-                                                iconRes = R.drawable.ic_book_3d,
-                                                contentDescription = stringResource(R.string.book3d_open),
-                                                colors = colors,
-                                                onClick = onOpenBook3d,
-                                            )
-                                        }
 
                                         Box {
                                             GalleryHeaderIconButton(
@@ -826,9 +659,172 @@ private fun GalleryCardSizeSelector(
 }
 
 @Composable
+private fun GallerySearchActions(
+    colors: AppColors,
+    showBook: Boolean,
+    onSearch: () -> Unit,
+    onOpenBook: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        GalleryHeaderIconButton(
+            iconRes = R.drawable.ic_search,
+            contentDescription = stringResource(R.string.common_search),
+            colors = colors,
+            onClick = onSearch,
+        )
+        AnimatedVisibility(
+            visible = showBook,
+            enter = if (Motion.enabled) {
+                expandHorizontally(Motion.spatial(245), Alignment.End) + Motion.fadeEnter()
+            } else EnterTransition.None,
+            exit = if (Motion.enabled) {
+                shrinkHorizontally(Motion.spatial(205), Alignment.End) + Motion.fadeExit()
+            } else ExitTransition.None,
+            label = "GalleryBookAction",
+        ) {
+            if (!Motion.enabled && !showBook) return@AnimatedVisibility
+            GalleryHeaderIconButton(
+                iconRes = R.drawable.ic_book_3d,
+                contentDescription = stringResource(R.string.book3d_open),
+                colors = colors,
+                onClick = { if (showBook) onOpenBook() },
+                modifier = Modifier.padding(start = 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GalleryHeaderTitle(
+    title: GalleryTitle,
+    vm: PaintViewModel,
+    colors: AppColors,
+    holiday: HolidayScene?,
+    hazeState: HazeState?,
+    isDragging: Boolean,
+    isExitDrop: Boolean,
+    onExitFolder: () -> Unit,
+    onBounds: (Rect) -> Unit,
+) {
+    PanelContent(
+        targetState = title,
+        contentKey = { it.key },
+        depth = { it.depth },
+        label = "GalleryHeaderTitleState",
+    ) { state ->
+        when {
+            state.selecting -> {
+                Row(
+                    modifier = Modifier
+                        .height(42.dp)
+                        .homeLiquidGlassSurface(
+                            colors = colors,
+                            shape = CircleShape,
+                            hazeState = hazeState,
+                        )
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(colors.accent),
+                    )
+                    AnimatedContent(
+                        targetState = state.count,
+                        transitionSpec = { galleryCountTransition() },
+                        label = "GallerySelectedCountAnim",
+                    ) { count ->
+                        if (!Motion.enabled && count != state.count) return@AnimatedContent
+                        Text(
+                            text = stringResource(R.string.gallery_selected_count, count),
+                            color = colors.text,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                        )
+                    }
+                }
+            }
+
+            state.folderPath != null -> {
+                val active = !title.selecting && state.folderPath == title.folderPath &&
+                    state.folderPath == vm.currentFolder?.filePath
+                FolderBackPill(
+                    folderName = remember(state.folderPath) {
+                        File(state.folderPath).relativeTo(vm.projectDir()).invariantSeparatorsPath.replace("/", " / ")
+                    },
+                    itemCount = state.count,
+                    enabled = active,
+                    isDragging = active && isDragging,
+                    isExitDrop = active && isExitDrop,
+                    colors = colors,
+                    hazeState = hazeState,
+                    onExitFolder = onExitFolder,
+                    onBounds = onBounds,
+                )
+            }
+
+            else -> {
+                Row(
+                    modifier = Modifier
+                        .height(42.dp)
+                        .homeLiquidGlassSurface(
+                            colors = colors,
+                            shape = CircleShape,
+                            hazeState = hazeState,
+                        )
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    if (holiday != null) {
+                        HolidayPalette(vm, colors, holiday, HolidayAnchor.GALLERY)
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_reverie_logo),
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.gallery_title),
+                        color = colors.text,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.2).sp,
+                        maxLines = 1,
+                    )
+                    RevoSwap(targetState = state.count, distance = 6.dp) { count ->
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(colors.panelHi.copy(alpha = 0.82f))
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = "$count",
+                                color = colors.subText,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun FolderBackPill(
     folderName: String,
     itemCount: Int,
+    enabled: Boolean,
     isDragging: Boolean,
     isExitDrop: Boolean,
     colors: AppColors,
@@ -842,7 +838,7 @@ private fun FolderBackPill(
         animationSpec = Motion.snapBouncy,
         label = "FolderPillDropScale",
     )
-    val dragHintAlpha = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+    val dragHintAlpha = if (!isDragging || isExitDrop || !Motion.enabled) {
         0.85f
     } else {
         val pulseTransition = rememberInfiniteTransition(label = "FolderExitHintPulse")
@@ -876,14 +872,14 @@ private fun FolderBackPill(
 
     val fgColor by animateColorAsState(
         targetValue = if (isExitDrop) colors.onAccent else colors.text,
-        animationSpec = Motion.exitTween(150),
+        animationSpec = Motion.colorSpec(),
         label = "FolderPillFg",
     )
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .onGloballyPositioned { onBounds(it.boundsInRoot()) }
+            .onGloballyPositioned { if (enabled) onBounds(it.boundsInRoot()) }
             .graphicsLayer {
                 scaleX = pillScale
                 scaleY = pillScale
@@ -894,6 +890,7 @@ private fun FolderBackPill(
             .clickable(
                 interactionSource = interaction,
                 indication = null,
+                enabled = enabled,
                 onClick = onExitFolder,
             )
             .padding(horizontal = 12.dp),

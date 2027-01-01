@@ -10,7 +10,6 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,6 +63,7 @@ import com.reverie.paint.core.updateHomePaletteMode
 import com.reverie.paint.model.CreationStatsSummary
 import com.reverie.paint.model.Project
 import com.reverie.paint.ui.theme.AppColors
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.hslToColor
@@ -514,7 +514,7 @@ internal fun ColorInspirationCard(
                     }
                     val animColor by animateColorAsState(
                         targetValue = targetColor,
-                        animationSpec = tween(durationMillis = 360),
+                        animationSpec = Motion.effects(245),
                         label = "SwatchAnim",
                     )
                     val labelColor = remember(targetColor) {
