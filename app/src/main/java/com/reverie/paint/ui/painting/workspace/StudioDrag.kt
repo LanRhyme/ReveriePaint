@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -26,6 +27,7 @@ import androidx.compose.ui.zIndex
 import com.reverie.paint.R
 import com.reverie.paint.model.workspace.*
 import com.reverie.paint.ui.theme.PaintCornerShape
+import top.reverienook.revo.ui.RevoSwap
 import top.reverienook.revo.ui.RevoTheme
 
 internal class StudioDrag(
@@ -141,24 +143,27 @@ internal class StudioDrag(
         val colors = RevoTheme.colors
         val rect: DockRect
         val modifier: Modifier
+        val target = state?.target
+        val fill = colors.accent.copy(alpha = .19f)
         if (state == null) {
             // A detached tab has no independent display list. Read its moving origin only in placement.
             if (g.cells.any { it.node == moving } || g.floating.any { it.node == moving }) return
             rect = remember(moving) { frame.travel }
             modifier = Modifier.absoluteOffset { frame.origin(frame.travel) }.size(rect.w.dp, rect.h.dp).zIndex(90f)
+                .clipToBounds().background(fill)
         } else {
             rect = state.bounds
-            modifier = Modifier.studioAt(frame, rect, 90f)
+            val tint = if (rect.w <= GUTTER || rect.h <= GUTTER) colors.accent.copy(alpha = .86f) else fill
+            modifier = if (target != null) {
+                Modifier.dockHighlight(frame, rect, 90f, tint)
+            } else {
+                Modifier.studioAt(frame, rect, 90f).clipToBounds().background(tint)
+            }
         }
-        val target = state?.target
-        val alpha = if (rect.w <= GUTTER || rect.h <= GUTTER) .86f else .19f
-        Box(
-            modifier.clipToBounds().background(colors.accent.copy(alpha = alpha)),
-            contentAlignment = Alignment.Center,
-        ) {
+        Box(modifier, contentAlignment = Alignment.Center) {
             val edge = when (target?.side) {
-                Side.LEFT -> Modifier.align(Alignment.CenterStart).width(3.dp).fillMaxHeight()
-                Side.RIGHT -> Modifier.align(Alignment.CenterEnd).width(3.dp).fillMaxHeight()
+                Side.LEFT -> Modifier.align(AbsoluteAlignment.CenterLeft).width(3.dp).fillMaxHeight()
+                Side.RIGHT -> Modifier.align(AbsoluteAlignment.CenterRight).width(3.dp).fillMaxHeight()
                 Side.ABOVE -> Modifier.align(Alignment.TopCenter).height(3.dp).fillMaxWidth()
                 Side.BELOW -> Modifier.align(Alignment.BottomCenter).height(3.dp).fillMaxWidth()
                 else -> null
@@ -174,16 +179,20 @@ internal class StudioDrag(
                     moving.items.size > 1 -> stringResource(R.string.studio_move)
                     else -> studioTitle(moving.items.first())
                 }
-                Text(
+                RevoSwap(
                     label,
-                    Modifier.background(colors.accent, PaintCornerShape(RevoTheme.corners.card))
-                        .padding(12.dp, 5.dp),
-                    color = colors.onAccent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
+                    Modifier.background(colors.accent, PaintCornerShape(RevoTheme.corners.card)).padding(12.dp, 5.dp),
+                    distance = 4.dp,
+                    contentAlignment = Alignment.Center,
+                ) { hint ->
+                    Text(
+                        hint, color = colors.onAccent, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         state?.tabMarker?.let { marker ->
-            Box(Modifier.studioAt(frame, marker, 91f).background(colors.accent.copy(alpha = .30f))) {
+            Box(Modifier.dockHighlight(frame, marker, 91f, colors.accent.copy(alpha = .30f))) {
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(colors.accent))
             }
         }

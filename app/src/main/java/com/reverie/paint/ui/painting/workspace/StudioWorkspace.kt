@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.ui.painting.workspace
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.rounded.OpenInFull
@@ -23,6 +26,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -35,7 +39,9 @@ import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.quickcolor.QuickColorWindow
 import com.reverie.paint.ui.painting.quickbrush.QuickBrushWindow
 import com.reverie.paint.ui.theme.PaintCornerShape
+import top.reverienook.revo.ui.RevoFlightHost
 import top.reverienook.revo.ui.RevoIconButton
+import top.reverienook.revo.ui.RevoSelectionTrack
 import top.reverienook.revo.ui.RevoTheme
 
 internal fun Modifier.studioTap(label: String? = null, action: () -> Unit) = composed {
@@ -156,12 +162,17 @@ internal fun StudioWorkspace(
                     }
                 }
             } else {
-                key("header", node.items) { StudioTabs(vm, drag, node, placement, files) }
+                // 同组重排保留标题图层，面板内容只在切换活动标签时移动。
+                val members = remember(node.items) { node.items.toSet() }
+                val arrival = key("header", members) {
+                    StudioTabs(vm, drag, node, placement, files)
+                    key(node.items) { Modifier.studioTabArrival(node) }
+                }
                 if (node.active != DockItem.CANVAS) key("panel", node.active) {
                     val body = box.copy(y = box.y + HANDLE_HEIGHT, h = (box.h - HANDLE_HEIGHT).coerceAtLeast(0f))
                     Box(
                         Modifier.studioAt(frame, body, z).followDrag(frame, node, win, body)
-                            .clipToBounds().background(colors.panel).panelInput(vm, win),
+                            .clipToBounds().background(colors.panel).panelInput(vm, win).then(arrival),
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         val density = LocalDensity.current
@@ -270,20 +281,29 @@ private fun StudioTabs(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StudioGrip(vm, drag, tabs, rect, files, Modifier.size(TAB_GRIP.dp))
-        for (item in tabs.items) {
-            val selected = item == tabs.active
-            val title = studioTitle(item)
-            Box(
-                with(drag) { Modifier.weight(1f).fillMaxHeight().move(item.single(), rect) }
-                    .studioTap { vm.setStudioWorkspace(frame.layout.focus(item)) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    title, fontSize = 12.sp, color = if (selected) colors.accent else colors.subText,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                if (selected) {
-                    Box(Modifier.align(Alignment.BottomCenter).width(28.dp).height(2.dp).background(colors.accent))
+        RevoSelectionTrack(
+            selectedKey = tabs.active,
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            color = colors.accent,
+            cornerRadius = 1.dp,
+            durationMillis = StudioTabPeriod,
+        ) {
+            RevoFlightHost(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxSize().selectableGroup()) {
+                    tabs.items.forEachIndexed { index, item ->
+                        key(item) {
+                            val title = if (tabs.items.size > 1) {
+                                Modifier.flightItem(item, index, durationMillis = StudioTabPeriod, arcHeight = 6.dp)
+                            } else Modifier
+                            StudioTab(
+                                item, item == tabs.active,
+                                modifier = with(drag) { Modifier.weight(1f).fillMaxHeight().move(item.single(), rect) },
+                                title = title,
+                                underline = Modifier.selectionTarget(item),
+                                onSelect = { vm.setStudioWorkspace(frame.layout.focus(item)) },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -294,5 +314,37 @@ private fun StudioTabs(
                 size = TAB_CLOSE.dp, iconSize = 14.dp,
             ) { tint, size -> Icon(painterResource(R.drawable.ic_x), null, Modifier.size(size), tint) }
         } else Spacer(Modifier.width(TAB_CLOSE.dp))
+    }
+}
+
+/** 只让文字跨槽移动，拖动手柄和读屏焦点始终使用落下后的标签位置。 */
+@Composable
+private fun StudioTab(
+    item: DockItem,
+    selected: Boolean,
+    modifier: Modifier,
+    title: Modifier,
+    underline: Modifier,
+    onSelect: () -> Unit,
+) {
+    val colors = RevoTheme.colors
+    val tint by animateColorAsState(
+        if (selected) colors.accent else colors.subText, RevoTheme.motion.effects(), label = "studioTabTitle",
+    )
+    Box(
+        modifier.selectable(
+            selected = selected,
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            role = Role.Tab,
+            onClick = onSelect,
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            studioTitle(item), modifier = title, fontSize = 12.sp, color = tint,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.align(Alignment.BottomCenter).then(underline).size(width = 28.dp, height = 2.dp))
     }
 }

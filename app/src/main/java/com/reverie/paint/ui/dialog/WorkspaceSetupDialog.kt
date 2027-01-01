@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.ui.dialog
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
@@ -120,19 +121,26 @@ fun WorkspaceSetupDialog(
                 ) {
                     // Leave the three choices visible together in a short landscape window.
                     if (showHeading) SetupHeading(upgrade)
-                    LayoutChoices(wide, layout, floating, vm.leftHandMode) { layout = it }
-                    val adjust: @Composable () -> Unit = {
-                        if (layout == WorkspaceMode.FLOATING) {
+                    val adjust: @Composable (Dp) -> Unit = { gap ->
+                        AnimatedVisibility(
+                            visible = layout == WorkspaceMode.FLOATING,
+                            enter = RevoTheme.motion.expandEnter(),
+                            exit = RevoTheme.motion.collapseExit(),
+                        ) {
                             RevoSettingNavigation(
                                 title = stringResource(R.string.panel_dock_dialog_title),
-                                onClick = { editing = true },
-                                modifier = Modifier.clip(PaintCornerShape(RevoTheme.corners.card))
+                                onClick = { if (layout == WorkspaceMode.FLOATING) editing = true },
+                                modifier = Modifier.padding(top = gap).clip(PaintCornerShape(RevoTheme.corners.card))
                                     .background(colors.panelHi),
                             )
                         }
                     }
+                    // 把入口和它前面的间距一起收起，避免最后一帧少一整段间距。
+                    Column {
+                        LayoutChoices(wide, layout, floating, vm.leftHandMode) { layout = it }
+                        if (!wide) adjust(16.dp)
+                    }
                     if (!wide) {
-                        adjust()
                         SetupHint(showGuide = !upgrade && layout == WorkspaceMode.STUDIO)
                     }
                     val startup: @Composable () -> Unit = {
@@ -150,9 +158,9 @@ fun WorkspaceSetupDialog(
                     val group = Modifier.fillMaxWidth().padding(top = 6.dp)
                     if (wide) {
                         Row(group, horizontalArrangement = Arrangement.spacedBy(30.dp)) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                            Column(Modifier.weight(1f)) {
                                 startup()
-                                adjust()
+                                adjust(18.dp)
                             }
                             Box(Modifier.weight(1f)) { display() }
                         }
@@ -219,10 +227,9 @@ private fun SetupHeading(upgrade: Boolean) {
 private fun SetupHint(showGuide: Boolean, modifier: Modifier = Modifier) {
     val hint = if (showGuide) R.string.workspace_setup_studio_guide
     else R.string.workspace_setup_footer_hint
-    Text(
-        stringResource(hint),
-        modifier = modifier, fontSize = 12.sp, lineHeight = 17.sp, color = RevoTheme.colors.subText,
-    )
+    RevoSwap(hint, modifier = modifier, distance = 5.dp) { label ->
+        Text(stringResource(label), fontSize = 12.sp, lineHeight = 17.sp, color = RevoTheme.colors.subText)
+    }
 }
 
 @Composable
@@ -233,22 +240,33 @@ private fun LayoutChoices(
     leftHand: Boolean,
     onSelect: (WorkspaceMode) -> Unit,
 ) {
-    val choice: @Composable (WorkspaceMode, Modifier) -> Unit = { mode, modifier ->
-        LayoutChoice(mode, selected == mode, wide, modifier, { onSelect(mode) }) { size ->
-            WorkspaceStylePreview(mode, floating, leftHand, size.aspectRatio(1.5f))
-        }
-    }
-    val group = Modifier.fillMaxWidth().selectableGroup()
-    if (wide) {
-        Row(group.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            WorkspaceMode.entries.forEach { mode ->
-                choice(mode, Modifier.weight(1f).fillMaxHeight())
+    val colors = RevoTheme.colors
+    RevoSelectionTrack(
+        selectedKey = selected,
+        color = lerp(colors.panel, colors.accent, .17f),
+        itemColor = colors.panelHi,
+        cornerRadius = RevoTheme.corners.card,
+        durationMillis = 285,
+    ) {
+        val choice: @Composable (WorkspaceMode, Modifier) -> Unit = { mode, modifier ->
+            LayoutChoice(
+                mode, selected == mode, wide, modifier.selectionTarget(mode), { onSelect(mode) },
+            ) { size ->
+                WorkspaceStylePreview(mode, floating, leftHand, size.aspectRatio(1.5f))
             }
         }
-    } else {
-        Column(group, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            WorkspaceMode.entries.forEach { mode ->
-                choice(mode, Modifier.fillMaxWidth())
+        val group = Modifier.fillMaxWidth().selectableGroup()
+        if (wide) {
+            Row(group.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                WorkspaceMode.entries.forEach { mode ->
+                    choice(mode, Modifier.weight(1f).fillMaxHeight())
+                }
+            }
+        } else {
+            Column(group, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                WorkspaceMode.entries.forEach { mode ->
+                    choice(mode, Modifier.fillMaxWidth())
+                }
             }
         }
     }
@@ -266,11 +284,10 @@ private fun LayoutChoice(
     val colors = RevoTheme.colors
     val shape = PaintCornerShape(RevoTheme.corners.card)
     val source = remember { MutableInteractionSource() }
-    val surface by animateColorAsState(
-        if (selected) lerp(colors.panel, colors.accent, .17f) else colors.panelHi,
-        RevoTheme.motion.colorSpec(), label = "workspaceSelection",
+    val heading by animateColorAsState(
+        if (selected) colors.accent else colors.text, RevoTheme.motion.effects(), label = "workspaceTitle",
     )
-    val card = modifier.pressScale(source, .98f).clip(shape).background(surface).revoHover(shape = shape)
+    val card = modifier.pressScale(source, .98f).clip(shape).revoHover(shape = shape)
         .selectable(selected, source, indication = null, role = Role.RadioButton, onClick = onClick)
         .padding(10.dp)
     val title = stringResource(
@@ -292,7 +309,7 @@ private fun LayoutChoice(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title, Modifier.weight(1f).padding(end = 6.dp), fontWeight = FontWeight.SemiBold,
-                    color = if (selected) colors.accent else colors.text, fontSize = 14.sp, lineHeight = 19.sp,
+                    color = heading, fontSize = 14.sp, lineHeight = 19.sp,
                 )
                 RevoRadioButton(selected, onClick = null)
             }
@@ -342,10 +359,10 @@ private fun StartupOptions(
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(
-            stringResource(if (home) R.string.workspace_setup_home_desc_on else R.string.workspace_setup_home_desc_off),
-            fontSize = 12.sp, lineHeight = 17.sp, color = colors.subText,
-        )
+        RevoSwap(home, distance = 5.dp) { enabled ->
+            val hint = if (enabled) R.string.workspace_setup_home_desc_on else R.string.workspace_setup_home_desc_off
+            Text(stringResource(hint), fontSize = 12.sp, lineHeight = 17.sp, color = colors.subText)
+        }
         Row(
             Modifier.fillMaxWidth().padding(top = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -375,19 +392,22 @@ private fun DisplayOptions(
 ) {
     val colors = RevoTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        var uiTracking by remember { mutableStateOf(false) }
+        var fontTracking by remember { mutableStateOf(false) }
         SectionTitle(stringResource(R.string.workspace_setup_size))
         ScaleControl(
             stringResource(R.string.workspace_setup_ui_scale), ui, AppScaleConfig.UI_MIN..AppScaleConfig.UI_MAX,
+            onTracking = { uiTracking = it },
         ) { onUi(AppScaleConfig.sanitizeUiScale(it)) }
         ScaleControl(
             stringResource(R.string.layout_app_font_scale_title), font,
             AppScaleConfig.FONT_MIN..AppScaleConfig.FONT_MAX,
+            onTracking = { fontTracking = it },
         ) { onFont(AppScaleConfig.sanitizeFontScale(it)) }
         // Only this sample receives the new density. The controls stay under the user's finger.
         val density = LocalDensity.current
-        val motion = RevoTheme.motion
-        val uiRatio by animateFloatAsState(ui / vm.appUiScale, motion.springSoft, label = "previewUi")
-        val fontRatio by animateFloatAsState(font / vm.appFontScale, motion.springSoft, label = "previewFont")
+        val uiRatio by rememberRevoPosition(ui / vm.appUiScale, uiTracking, label = "previewUi")
+        val fontRatio by rememberRevoPosition(font / vm.appFontScale, fontTracking, label = "previewFont")
         val sample = Density(density.density * uiRatio, density.fontScale * fontRatio)
         Row(
             Modifier.fillMaxWidth().heightIn(min = 68.dp)
@@ -419,7 +439,13 @@ private fun DisplayOptions(
 }
 
 @Composable
-private fun ScaleControl(title: String, value: Float, range: ClosedFloatingPointRange<Float>, change: (Float) -> Unit) {
+private fun ScaleControl(
+    title: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onTracking: (Boolean) -> Unit,
+    change: (Float) -> Unit,
+) {
     val colors = RevoTheme.colors
     Column {
         val minHeight = with(LocalDensity.current) { 16.sp.toDp() } + 20.dp
@@ -429,8 +455,15 @@ private fun ScaleControl(title: String, value: Float, range: ClosedFloatingPoint
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, Modifier.weight(1f), fontSize = 13.sp, color = colors.text)
-            if (value != 1f) {
-                RevoTextButton(onClick = { change(1f) }) {
+            AnimatedVisibility(
+                visible = value != 1f,
+                enter = RevoTheme.motion.popupEnterTransition(),
+                exit = RevoTheme.motion.popupExitTransition(),
+            ) {
+                RevoTextButton(onClick = {
+                    onTracking(false)
+                    change(1f)
+                }) {
                     Text(stringResource(R.string.workspace_setup_reset_scale), fontSize = 12.sp, lineHeight = 16.sp)
                 }
             }
@@ -440,7 +473,13 @@ private fun ScaleControl(title: String, value: Float, range: ClosedFloatingPoint
             )
         }
         RevoSlider(
-            value = value, onValueChange = change, valueRange = range,
+            value = value,
+            onValueChange = {
+                onTracking(true)
+                change(it)
+            },
+            onValueChangeFinished = { onTracking(false) },
+            valueRange = range,
             modifier = Modifier.fillMaxWidth().height(28.dp),
         )
     }

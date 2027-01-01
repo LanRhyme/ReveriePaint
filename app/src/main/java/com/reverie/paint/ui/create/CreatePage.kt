@@ -11,7 +11,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -48,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.LargeBitmapTilingPolicy
+import com.reverie.paint.ui.components.transition.reorderableRowMotion
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.PaintRevoTheme
 import com.reverie.paint.ui.theme.optimalTextColor
@@ -62,11 +66,14 @@ import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoEmptyState
 import top.reverienook.revo.ui.RevoIconButton
 import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoSelectionTrack
+import top.reverienook.revo.ui.RevoSwap
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTextInput
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import top.reverienook.revo.ui.pressScale
+import top.reverienook.revo.ui.revoResize
 
 
 @Composable
@@ -81,13 +88,6 @@ fun CreatePage(vm: PaintViewModel) {
             )
         }
     }
-}
-
-private enum class CreateSection(val title: Int) {
-    System(R.string.create_tab_system_presets),
-    Saved(R.string.create_tab_my_presets),
-    Custom(R.string.create_custom_badge),
-    Templates(R.string.create_mode_templates),
 }
 
 @Composable
@@ -194,7 +194,9 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
         stringResource(R.string.create_pixel_size_format, widthVal, heightVal)
     }
 
+    var preferredPaper by rememberSaveable { mutableStateOf<String?>(null) }
     val applyPreset: (CanvasPresetItem) -> Unit = { item ->
+        preferredPaper = item.id
         canvasMode = canvasMode.select(item)
         customPpi = item.defaultPpi.toString()
         if (selectedUnit == CanvasUnit.PX) {
@@ -337,6 +339,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                                 isCustom = true,
                                 isInfinite = useInfiniteCanvas,
                             )
+                            preferredPaper = newItem.id
                             customPresets.add(0, newItem)
                             CustomPresetManager.savePresets(context, customPresets)
                             showSavePresetDialog = false
@@ -670,72 +673,73 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
             }
         }
 
-        if (current == CreateSection.Templates) {
-            TemplateStudioSection(vm, modifier = Modifier.weight(1f), isWide = wide)
-        } else {
-            val showInspector = wide || current == CreateSection.Custom
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                if (wide || !showInspector) {
-                    val saved = current == CreateSection.Saved
-                    CanvasPresetList(
-                        presets = if (saved) customPresets else systemPresets,
-                        state = if (saved) savedScroll else systemScroll,
-                        width = widthVal,
-                        height = heightVal,
-                        ppi = ppiVal,
-                        infinite = useInfiniteCanvas,
-                        onSelect = applyPreset,
-                        onDelete = { presetToDelete = it },
-                        modifier = Modifier.weight(0.92f),
-                    )
-                }
-                if (showInspector) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.fillMaxWidth().weight(1f)) {
-                            Column(
-                                modifier = Modifier.fillMaxSize().verticalScroll(inspectorScroll),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                PaperCanvasPreview(
-                                    widthVal, heightVal, maxLayers, onOrientationChange, useInfiniteCanvas,
-                                )
-                                CanvasDimensionsCard(
-                                    unit = selectedUnit,
-                                    onUnitChange = onUnitChange,
-                                    width = customW,
-                                    onWidthChange = { customW = it },
-                                    height = customH,
-                                    onHeightChange = { customH = it },
-                                    ppi = customPpi,
-                                    onPpiChange = { customPpi = it },
-                                    convertedHint = convertedHint,
-                                    onSwap = onSwapDimensions,
-                                )
-                                AnimatedVisibility(
-                                    visible = isLargeCanvas,
-                                    enter = RevoTheme.motion.expandEnter(),
-                                    exit = RevoTheme.motion.collapseExit(),
-                                ) {
-                                    CanvasPerformanceWarningBanner(singleLayerMb)
-                                }
-                                CanvasOptions(
-                                    pigmentMixing, { pigmentMixing = it },
-                                    animationCanvas, onAnimationChange,
-                                )
-                            }
-                            RevoTopRightScrollIndicator(scrollState = inspectorScroll)
+        val collection = if (lastPresetSection == CreateSection.Saved) customPresets else systemPresets
+        val paper = collection.paperForPreview(preferredPaper, widthVal, heightVal, ppiVal, useInfiniteCanvas)
+        CreatePages(
+            current = current,
+            presetSection = lastPresetSection,
+            wide = wide,
+            hasSelectedPaper = paper != null,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            templates = { TemplateStudioSection(vm, isWide = wide) },
+            presets = { tab, paperModifier ->
+                val saved = tab == CreateSection.Saved
+                CanvasPresetList(
+                    presets = if (saved) customPresets else systemPresets,
+                    state = if (saved) savedScroll else systemScroll,
+                    width = widthVal,
+                    height = heightVal,
+                    onSelect = applyPreset,
+                    onDelete = { presetToDelete = it },
+                    selectedPaper = paper,
+                    paperModifier = paperModifier,
+                )
+            },
+            inspector = { paperModifier ->
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().verticalScroll(inspectorScroll),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        PaperCanvasPreview(
+                            widthVal, heightVal, maxLayers, onOrientationChange, useInfiniteCanvas,
+                            paperModifier = paperModifier,
+                        )
+                        CanvasDimensionsCard(
+                            unit = selectedUnit,
+                            onUnitChange = onUnitChange,
+                            width = customW,
+                            onWidthChange = { customW = it },
+                            height = customH,
+                            onHeightChange = { customH = it },
+                            ppi = customPpi,
+                            onPpiChange = { customPpi = it },
+                            convertedHint = convertedHint,
+                            onSwap = onSwapDimensions,
+                        )
+                        AnimatedVisibility(
+                            visible = isLargeCanvas,
+                            enter = RevoTheme.motion.expandEnter(),
+                            exit = RevoTheme.motion.collapseExit(),
+                        ) {
+                            CanvasPerformanceWarningBanner(singleLayerMb)
                         }
-                        CreateCanvasActions(
-                            onSavePreset = {
-                                newPresetName = defaultPresetName
-                                showSavePresetDialog = true
-                            },
-                            onCreate = onStartPainting,
+                        CanvasOptions(
+                            pigmentMixing, { pigmentMixing = it },
+                            animationCanvas, onAnimationChange,
                         )
                     }
+                    RevoTopRightScrollIndicator(scrollState = inspectorScroll)
                 }
-            }
-            if (!showInspector) {
+                CreateCanvasActions(
+                    onSavePreset = {
+                        newPresetName = defaultPresetName
+                        showSavePresetDialog = true
+                    },
+                    onCreate = onStartPainting,
+                )
+            },
+            compactActions = {
                 CanvasOptions(
                     pigmentMixing, { pigmentMixing = it },
                     animationCanvas, onAnimationChange,
@@ -747,8 +751,8 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                     onCustomize = { section = CreateSection.Custom },
                     onCreate = onStartPainting,
                 )
-            }
-        }
+            },
+        )
     }
 }
 
@@ -758,18 +762,18 @@ private fun CanvasPresetList(
     state: LazyListState,
     width: Int,
     height: Int,
-    ppi: Int,
-    infinite: Boolean,
     onSelect: (CanvasPresetItem) -> Unit,
     onDelete: (CanvasPresetItem) -> Unit,
+    selectedPaper: CanvasPresetItem?,
     modifier: Modifier = Modifier,
+    paperModifier: Modifier = Modifier,
 ) {
     if (presets.isEmpty()) {
         SavedPresetsEmptyState(modifier.fillMaxHeight())
         return
     }
     val context = LocalContext.current
-    Box(modifier.fillMaxHeight()) {
+    Box(modifier.fillMaxSize()) {
         LazyColumn(
             state = state,
             modifier = Modifier.fillMaxSize(),
@@ -777,10 +781,12 @@ private fun CanvasPresetList(
             contentPadding = PaddingValues(bottom = 8.dp),
         ) {
             items(presets, key = { it.id }) { item ->
-                val selected = item.matches(width, height, ppi, infinite)
+                val selected = item == selectedPaper
                 CanvasPresetCard(
                     item = item,
                     isSelected = selected,
+                    modifier = Modifier.reorderableRowMotion(this),
+                    paperModifier = if (selected) paperModifier else Modifier,
                     frameWidth = if (selected) width else item.width,
                     frameHeight = if (selected) height else item.height,
                     maxLayers = remember(item.width, item.height) {
@@ -825,12 +831,14 @@ private fun PaperCanvasPreview(
     maxLayers: Int,
     onOrientationChange: (Boolean) -> Unit,
     infinite: Boolean,
+    modifier: Modifier = Modifier,
+    paperModifier: Modifier = Modifier,
 ) {
     val colors = RevoTheme.colors
     val context = LocalContext.current
     val ratioLabel = remember(widthVal, heightVal, context) { getAspectRatioLabel(widthVal, heightVal, context) }
     Row(
-        Modifier.fillMaxWidth().background(colors.panel, PaintCornerShape(RevoTheme.corners.card))
+        modifier.fillMaxWidth().background(colors.panel, PaintCornerShape(RevoTheme.corners.card))
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -841,6 +849,8 @@ private fun PaperCanvasPreview(
                 .background(colors.panelHi, PaintCornerShape(RevoTheme.corners.md)).padding(14.dp),
             highlighted = true,
             infinite = infinite,
+            paperModifier = paperModifier,
+            preview = true,
         )
         Column(Modifier.weight(0.62f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
@@ -887,29 +897,41 @@ private fun PaperCanvasPreview(
 }
 
 @Composable
-private fun PaperThumbnail(width: Int, height: Int, modifier: Modifier, highlighted: Boolean, infinite: Boolean) {
+private fun PaperThumbnail(
+    width: Int,
+    height: Int,
+    modifier: Modifier,
+    highlighted: Boolean,
+    infinite: Boolean,
+    paperModifier: Modifier,
+    preview: Boolean = false,
+) {
     val colors = RevoTheme.colors
-    val ink = if (highlighted) colors.accent else colors.subText
-    if (infinite) {
-        Box(modifier, contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_infinity), null, Modifier.fillMaxSize(), tint = ink)
-        }
-        return
-    }
+    val ink by animateColorAsState(
+        if (highlighted) colors.accent else colors.subText, RevoTheme.motion.effects(), label = "presetInk",
+    )
     val ratio = width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val paperWidth by animateDpAsState(
-            minOf(maxWidth, maxHeight * ratio), RevoTheme.motion.enterSpring(), label = "paperWidth",
-        )
-        val paperHeight by animateDpAsState(
-            minOf(maxHeight, maxWidth / ratio), RevoTheme.motion.enterSpring(), label = "paperHeight",
-        )
-        val shape = PaintCornerShape(RevoTheme.corners.xs)
-        Box(
-            Modifier.size(paperWidth.coerceAtLeast(2.dp), paperHeight.coerceAtLeast(2.dp))
-                .background(ink.copy(alpha = if (highlighted) 0.18f else 0.08f), shape)
-                .border(1.dp, ink.copy(alpha = if (highlighted) 0.9f else 0.5f), shape),
-        )
+        if (infinite) {
+            Icon(
+                painterResource(R.drawable.ic_infinity), null,
+                paperModifier.size(minOf(maxWidth, maxHeight)), tint = ink,
+            )
+        } else {
+            // 小图可用高度为 28dp，预览为 82dp。交接时图层会整体缩放，描边和圆角也要按比例匹配。
+            val shape = PaintCornerShape(if (preview) RevoTheme.corners.md else RevoTheme.corners.xs)
+            val stroke = if (preview) 1.5.dp else .5.dp
+            Box(
+                paperModifier
+                    .background(ink.copy(alpha = if (highlighted) 0.18f else 0.08f), shape)
+                    .border(stroke, ink.copy(alpha = if (highlighted) 0.9f else 0.5f), shape)
+                    .revoResize(Alignment.Center, durationMillis = 255, enabled = preview)
+                    .size(
+                        minOf(maxWidth, maxHeight * ratio).coerceAtLeast(2.dp),
+                        minOf(maxHeight, maxWidth / ratio).coerceAtLeast(2.dp),
+                    ),
+            )
+        }
     }
 }
 
@@ -1041,28 +1063,40 @@ private fun CanvasDimensionsCard(
 
         Spacer(Modifier.height(8.dp))
 
-        // DPI Quick Preset Chips: 72, 150, 300, 350, 600
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        // 高亮经过中间档位时，被覆盖的数字也要清晰。手输其他 DPI 时不显示高亮。
+        RevoSelectionTrack(
+            selectedKey = ppi,
+            color = lerp(colors.panelHi, colors.accent, .24f),
+            itemColor = colors.panelHi,
+            cornerRadius = RevoTheme.corners.sm,
+            durationMillis = 245,
         ) {
-            listOf(72, 150, 300, 350, 600).forEach { ppiOption ->
-                val isSelected = ppi == ppiOption.toString()
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(PaintCornerShape(RevoTheme.corners.sm))
-                        .background(if (isSelected) colors.accent else colors.panelHi)
-                        .clickable { onPpiChange(ppiOption.toString()) }
-                        .padding(vertical = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "$ppiOption",
-                        color = if (isSelected) colors.onAccent else colors.text,
-                        fontSize = 11.sp,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+            Row(
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (option in listOf("72", "150", "300", "350", "600")) {
+                    val active = ppi == option
+                    val press = remember { MutableInteractionSource() }
+                    val text by animateColorAsState(
+                        if (active) lerp(colors.text, colors.accent, .4f) else colors.text,
+                        RevoTheme.motion.effects(), label = "ppiText",
                     )
+                    Box(
+                        modifier = Modifier.weight(1f).selectionTarget(option)
+                            .pressScale(press)
+                            .clip(PaintCornerShape(RevoTheme.corners.sm))
+                            .selectable(active, press, LocalIndication.current, role = Role.RadioButton) {
+                                onPpiChange(option)
+                            }
+                            .padding(vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            option, color = text, fontSize = 11.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        )
+                    }
                 }
             }
         }
@@ -1091,12 +1125,10 @@ private fun PresetActions(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(
-                        if (infinite) stringResource(R.string.infinite_canvas_name) else "$width × $height",
-                        color = colors.text,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    val size = if (infinite) stringResource(R.string.infinite_canvas_name) else "$width × $height"
+                    RevoSwap(size, distance = 5.dp) { label ->
+                        Text(label, color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    }
                     Text(
                         if (infinite) "$width × $height px"
                         else pluralStringResource(R.plurals.create_preset_stat_format, maxLayers, ppi, maxLayers),
@@ -1195,11 +1227,19 @@ private fun CanvasPresetCard(
     frameHeight: Int,
     maxLayers: Int,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    paperModifier: Modifier = Modifier,
     onDelete: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
 ) {
     val colors = RevoTheme.colors
     val itemSource = remember { MutableInteractionSource() }
+    val surface by animateColorAsState(
+        if (isSelected) colors.accent.copy(alpha = 0.12f) else colors.panel,
+        RevoTheme.motion.effects(), label = "presetSurface",
+    )
+    val title by animateColorAsState(
+        if (isSelected) colors.accent else colors.text, RevoTheme.motion.effects(), label = "presetTitle",
+    )
 
     Row(
         modifier = modifier
@@ -1207,7 +1247,7 @@ private fun CanvasPresetCard(
             .semantics { selected = isSelected }
             .pressScale(itemSource, pressedScale = 0.98f)
             .clip(PaintCornerShape(RevoTheme.corners.lg))
-            .background(if (isSelected) colors.accent.copy(alpha = 0.12f) else colors.panel)
+            .background(surface)
             .clickable(interactionSource = itemSource, indication = LocalIndication.current) { onClick() }
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1218,6 +1258,7 @@ private fun CanvasPresetCard(
                 .background(colors.panelHi, PaintCornerShape(RevoTheme.corners.md)).padding(8.dp),
             highlighted = isSelected,
             infinite = item.isInfinite,
+            paperModifier = paperModifier,
         )
         Spacer(Modifier.width(12.dp))
 
@@ -1231,7 +1272,7 @@ private fun CanvasPresetCard(
                     modifier = Modifier.weight(1f, fill = false),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = if (isSelected) colors.accent else colors.text,
+                    color = title,
                     fontSize = 15.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold
                 )

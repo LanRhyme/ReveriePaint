@@ -6,12 +6,11 @@ package com.reverie.paint.ui.create
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
@@ -45,6 +44,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -59,12 +60,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,28 +77,33 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.core.PsdMetadataReader
 import com.reverie.paint.core.TemplateManager
 import com.reverie.paint.core.loadProject
 import com.reverie.paint.model.CanvasTemplate
+import com.reverie.paint.ui.components.CardSelectionBadge
+import com.reverie.paint.ui.components.transition.RowPlacementMillis
+import com.reverie.paint.ui.home.rememberThumbnail
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.PaintCornerShape
 import java.io.File
-import java.io.FileOutputStream
-import java.util.zip.ZipFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.reverienook.revo.ui.RevoCheckIcon
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoEmptyState
+import top.reverienook.revo.ui.RevoLoadingDots
 import top.reverienook.revo.ui.RevoSearchBar
+import top.reverienook.revo.ui.RevoSwap
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTextInput
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import top.reverienook.revo.ui.pressScale
+import top.reverienook.revo.ui.revoTraceBorder
 
 /**
  * 模板工程浏览与管理主视图 (支持左侧标签分类、右侧网格浏览、批量管理、卡片快捷操作与外部导入)。
@@ -107,8 +117,7 @@ fun TemplateStudioSection(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    var categories by remember { mutableStateOf(emptyList<String>()) }
-    var templates by remember { mutableStateOf(emptyList<CanvasTemplate>()) }
+    var data by remember(context) { mutableStateOf<Pair<List<String>, List<CanvasTemplate>>?>(null) }
     var selectedCategory by remember { mutableStateOf(TemplateManager.CATEGORY_ALL) }
     var searchQuery by remember { mutableStateOf("") }
 
@@ -127,15 +136,14 @@ fun TemplateStudioSection(
     var showBatchMoveDialog by remember { mutableStateOf(false) }
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
 
-    // 重新从持久化元数据刷新
     fun refreshData() {
-        val (cats, tmpls) = TemplateManager.loadTemplateData(context)
-        categories = cats
-        templates = tmpls
+        data = TemplateManager.loadTemplateData(context)
     }
 
-    LaunchedEffect(Unit) {
-        refreshData()
+    // 首次读取可能从工程中提取预览图，避开切页动画，也不覆盖导入回调刚刷新的列表。
+    LaunchedEffect(context) {
+        val initial = withContext(Dispatchers.IO) { TemplateManager.loadTemplateData(context) }
+        if (data == null) data = initial
     }
 
     // 外部模板导入文件选择器 (.revp, .kra, .psd)
@@ -154,6 +162,11 @@ fun TemplateStudioSection(
                 }
             }
         }
+    }
+
+    val (categories, templates) = data ?: run {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { RevoLoadingDots() }
+        return
     }
 
     // 过滤后的模板列表
@@ -206,12 +219,9 @@ fun TemplateStudioSection(
             }
         }
 
-        Column(
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        Column(Modifier.weight(1f).fillMaxHeight()) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -239,11 +249,14 @@ fun TemplateStudioSection(
                     contentColor = if (isBatchMode) colors.onAccent else colors.text,
                 ) {
                     val label = if (isBatchMode) R.string.template_batch_done else R.string.template_batch_mode
-                    Text(stringResource(label), fontSize = 13.sp)
+                    RevoSwap(label, distance = 4.dp, contentAlignment = Alignment.Center) { text ->
+                        Text(stringResource(text), fontSize = 13.sp)
+                    }
                 }
             }
             if (!isWide) {
                 Row(
+                    modifier = Modifier.padding(bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -284,6 +297,13 @@ fun TemplateStudioSection(
                             val isSelected = selectedIds.contains(template.id)
                             TemplateCardItem(
                                 template = template,
+                                modifier = if (Motion.enabled) {
+                                    Modifier.animateItem(
+                                        fadeInSpec = Motion.effects(125),
+                                        placementSpec = Motion.spatial(RowPlacementMillis),
+                                        fadeOutSpec = Motion.effects(105),
+                                    )
+                                } else Modifier,
                                 isBatchMode = isBatchMode,
                                 isSelected = isSelected,
                                 onClick = {
@@ -317,8 +337,8 @@ fun TemplateStudioSection(
                 }
             }
 
-            // 操作栏独立占位，避免覆盖最后一行模板
-            androidx.compose.animation.AnimatedVisibility(
+            // 间距随底栏一起展开，最后一行不会在动画首尾跳动。
+            AnimatedVisibility(
                 visible = isBatchMode,
                 enter = RevoTheme.motion.expandEnter(),
                 exit = RevoTheme.motion.collapseExit(),
@@ -544,7 +564,7 @@ private fun CategoryTagItem(
                 isSelected -> RevoTheme.colors.accent.copy(alpha = 0.18f)
                 else -> Color.Transparent
             },
-            animationSpec = RevoTheme.motion.exitTween(160),
+            animationSpec = RevoTheme.motion.effects(145),
             label = "TemplateCatBg",
         )
         Row(
@@ -613,78 +633,10 @@ private fun CategoryTagItem(
     }
 }
 
-private object TemplateThumbCache {
-    private val lruCache = object : android.util.LruCache<String, Bitmap>(32) {
-        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
-    }
-
-    fun peek(key: String): Bitmap? = lruCache.get(key)?.takeIf { !it.isRecycled }
-
-    fun put(key: String, bitmap: Bitmap) {
-        lruCache.put(key, bitmap)
-    }
-}
-
-@Composable
-private fun rememberTemplateThumbnail(template: CanvasTemplate): Bitmap? {
-    val file = File(template.filePath)
-    val key = "${template.id}:${template.previewPath}:${if (file.exists()) file.lastModified() else 0L}"
-    val cached = remember(key) { TemplateThumbCache.peek(key) }
-    if (cached != null) return cached
-
-    var bmp by remember(key) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(key) {
-        val loaded = withContext(Dispatchers.IO) {
-            var path = template.previewPath
-            if (path.isEmpty() || !File(path).exists()) {
-                if (file.exists()) {
-                    val cand = File(file.parentFile, "${file.nameWithoutExtension}_thumb.png")
-                    if (cand.exists() && cand.length() > 0) {
-                        path = cand.absolutePath
-                    } else if (file.extension.lowercase() == "revp" || file.extension.lowercase() == "kra") {
-                        try {
-                            ZipFile(file).use { zf ->
-                                val entry = zf.getEntry("thumbnail.png")
-                                    ?: zf.getEntry("preview.png")
-                                    ?: zf.getEntry("mergedimage.png")
-                                if (entry != null) {
-                                    zf.getInputStream(entry).use { input ->
-                                        FileOutputStream(cand).use { output -> input.copyTo(output) }
-                                    }
-                                    if (cand.exists() && cand.length() > 0) {
-                                        path = cand.absolutePath
-                                    }
-                                }
-                            }
-                        } catch (_: Exception) {}
-                    } else if (file.extension.lowercase() == "psd") {
-                        if (PsdMetadataReader.extractThumbnail(file, cand)) {
-                            path = cand.absolutePath
-                        }
-                    }
-                }
-            }
-            if (path.isNotEmpty() && File(path).exists()) {
-                try {
-                    val b = BitmapFactory.decodeFile(path)
-                    if (b != null) TemplateThumbCache.put(key, b)
-                    b
-                } catch (_: Exception) {
-                    null
-                }
-            } else {
-                null
-            }
-        }
-        bmp = loaded
-    }
-    return bmp
-}
-
-/** 单个模板卡片 */
 @Composable
 private fun TemplateCardItem(
     template: CanvasTemplate,
+    modifier: Modifier,
     isBatchMode: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
@@ -693,21 +645,22 @@ private fun TemplateCardItem(
     onExport: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    var showMenu by remember { mutableStateOf(false) }
-    val thumbBitmap = rememberTemplateThumbnail(template)
+    var showMenu by remember(isBatchMode) { mutableStateOf(false) }
+    // 模板保存或导入时分配独立文件，改名和移动分类不改变图像。筛选返回可直接命中画集的缓存。
+    val thumbBitmap = rememberThumbnail(template.previewPath, template.createdAt)
 
     val cardShape = PaintCornerShape(RevoTheme.corners.md)
+    val press = remember { MutableInteractionSource() }
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .semantics { if (isBatchMode) selected = isSelected }
+            .pressScale(press, pressedScale = .98f)
             .clip(cardShape)
             .background(RevoTheme.colors.panelHi)
-            .border(
-                width = if (isSelected) 1.5.dp else 0.8.dp,
-                color = if (isSelected) RevoTheme.colors.accent else RevoTheme.colors.hairline,
-                shape = cardShape
-            )
-            .clickable(onClick = onClick)
+            .border(.8.dp, RevoTheme.colors.hairline, cardShape)
+            .revoTraceBorder(visible = isSelected, shape = cardShape)
+            .clickable(press, LocalIndication.current, onClick = onClick)
             .padding(10.dp),
     ) {
         Column(
@@ -723,44 +676,32 @@ private fun TemplateCardItem(
                     .background(Color(0xFF141518)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (thumbBitmap != null) {
-                    androidx.compose.foundation.Image(
-                        bitmap = thumbBitmap.asImageBitmap(),
-                        contentDescription = template.name,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_layers),
-                        contentDescription = null,
-                        tint = RevoTheme.colors.subText.copy(alpha = 0.35f),
-                        modifier = Modifier.size(36.dp),
-                    )
-                }
-
-                // 批量选择勾选框
-                if (isBatchMode) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(if (isSelected) RevoTheme.colors.accent else Color.Black.copy(alpha = 0.5f))
-                            .border(1.dp, Color.White, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (isSelected) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_check),
-                                contentDescription = null,
-                                tint = RevoTheme.colors.onAccent,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
+                RevoSwap(thumbBitmap, Modifier.fillMaxSize(), distance = 4.dp, contentAlignment = Alignment.Center) {
+                    if (it != null) {
+                        androidx.compose.foundation.Image(
+                            bitmap = it.asImageBitmap(),
+                            contentDescription = template.name,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_layers),
+                            contentDescription = null,
+                            tint = RevoTheme.colors.subText.copy(alpha = 0.35f),
+                            modifier = Modifier.size(36.dp),
+                        )
                     }
                 }
+
+                CardSelectionBadge(
+                    isSelectMode = isBatchMode,
+                    isSelected = isSelected,
+                    accent = RevoTheme.colors.accent,
+                    onAccent = RevoTheme.colors.onAccent,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                    size = 22.dp,
+                )
             }
 
             // 标题与分类标签
@@ -792,9 +733,9 @@ private fun TemplateCardItem(
                 }
             }
 
-            // 规格参数说明与快捷菜单按钮
+            // 批量模式收起菜单时保留按钮高度，网格行不会一起跳动。
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -807,16 +748,20 @@ private fun TemplateCardItem(
                     modifier = Modifier.weight(1f),
                 )
 
-                if (!isBatchMode) {
+                AnimatedVisibility(
+                    visible = !isBatchMode,
+                    enter = RevoTheme.motion.popupEnterTransition(TransformOrigin.Center),
+                    exit = RevoTheme.motion.popupExitTransition(TransformOrigin.Center),
+                ) {
                     val menuInteraction = remember { MutableInteractionSource() }
                     val menuBg by animateColorAsState(
                         targetValue = if (showMenu) RevoTheme.colors.accent.copy(alpha = 0.14f) else Color.Transparent,
-                        animationSpec = RevoTheme.motion.exitTween(160),
+                        animationSpec = RevoTheme.motion.effects(145),
                         label = "TemplateMenuBg",
                     )
                     val menuTint by animateColorAsState(
                         targetValue = if (showMenu) RevoTheme.colors.accent else RevoTheme.colors.subText,
-                        animationSpec = RevoTheme.motion.exitTween(160),
+                        animationSpec = RevoTheme.motion.effects(145),
                         label = "TemplateMenuTint",
                     )
                     Box {
@@ -827,6 +772,7 @@ private fun TemplateCardItem(
                                 .clip(CircleShape)
                                 .background(menuBg)
                                 .clickable(
+                                    enabled = !isBatchMode,
                                     interactionSource = menuInteraction,
                                     indication = LocalIndication.current,
                                 ) { showMenu = true },
@@ -914,7 +860,8 @@ private fun BatchActionsBar(
 ) {
     val colors = RevoTheme.colors
     BoxWithConstraints(
-        Modifier.fillMaxWidth().background(colors.panel, PaintCornerShape(RevoTheme.corners.lg))
+        Modifier.fillMaxWidth().padding(top = 12.dp)
+            .background(colors.panel, PaintCornerShape(RevoTheme.corners.lg))
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         val compact = maxWidth < 580.dp
@@ -923,19 +870,22 @@ private fun BatchActionsBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                stringResource(R.string.template_batch_selected_count, selectedCount),
-                modifier = Modifier.weight(1f),
-                color = colors.text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
+            RevoSwap(selectedCount, modifier = Modifier.weight(1f), distance = 5.dp) { count ->
+                Text(
+                    stringResource(R.string.template_batch_selected_count, count),
+                    color = colors.text,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
             val all = selectedCount == totalCount && totalCount > 0
             val label = if (all) R.string.template_batch_deselect_all else R.string.template_batch_select_all
-            Text(
-                stringResource(label), color = colors.accent, fontSize = 13.sp,
+            RevoSwap(
+                label, distance = 4.dp,
                 modifier = Modifier.clickable(enabled = totalCount > 0, onClick = onSelectAll).padding(4.dp),
-            )
+            ) { value ->
+                Text(stringResource(value), color = colors.accent, fontSize = 13.sp)
+            }
             val enabled = selectedCount > 0
             if (compact) {
                 CreateIconAction(
@@ -1060,36 +1010,33 @@ private fun CategoryPickerRadioDialog(
             )
 
             LazyColumn(
-                modifier = Modifier.heightIn(max = 240.dp),
+                modifier = Modifier.heightIn(max = 240.dp).selectableGroup(),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(categories) { cat ->
+                items(categories, key = { it }) { cat ->
+                    val active = selected == cat
+                    val surface by animateColorAsState(
+                        if (active) RevoTheme.colors.accent.copy(alpha = .16f) else Color.Transparent,
+                        RevoTheme.motion.effects(), label = "templateCategory",
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(PaintCornerShape(RevoTheme.corners.sm))
-                            .background(
-                                if (selected == cat) RevoTheme.colors.accent.copy(alpha = 0.16f) else Color.Transparent,
-                            )
-                            .clickable { selected = cat }
+                            .background(surface)
+                            .selectable(active, role = Role.RadioButton) { selected = cat }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
                             text = cat,
-                            color = if (selected == cat) RevoTheme.colors.accent else RevoTheme.colors.text,
+                            modifier = Modifier.weight(1f).padding(end = 6.dp),
+                            color = if (active) RevoTheme.colors.accent else RevoTheme.colors.text,
                             fontSize = 13.sp,
-                            fontWeight = if (selected == cat) FontWeight.SemiBold else FontWeight.Normal,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         )
-                        if (selected == cat) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_check),
-                                contentDescription = null,
-                                tint = RevoTheme.colors.accent,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
+                        RevoCheckIcon(checked = active)
                     }
                 }
             }

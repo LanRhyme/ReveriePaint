@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.ui.components.CardSelectionBadge
 import com.reverie.paint.ui.components.surfaceRim
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
@@ -351,7 +352,8 @@ internal fun ArtworkThumbnailBox(
             CardSelectionBadge(
                 isSelectMode = isSelectMode,
                 isSelected = isSelected,
-                colors = colors,
+                accent = colors.accent,
+                onAccent = colors.onAccent,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(7.dp),
@@ -649,7 +651,8 @@ internal fun FolderThumbnailBox(
             CardSelectionBadge(
                 isSelectMode = isSelectMode,
                 isSelected = isSelected,
-                colors = colors,
+                accent = colors.accent,
+                onAccent = colors.onAccent,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(6.dp),
