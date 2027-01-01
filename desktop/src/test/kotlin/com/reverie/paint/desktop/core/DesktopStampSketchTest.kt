@@ -47,6 +47,23 @@ class DesktopStampSketchTest {
 
     private fun pixels() = IntArray(width * height) { Core.pick(it % width, it / width) }
 
+    @Test fun hardLinesUseTheRequestedPixelWidthOnEitherSideOfAHalfPixelBoundary() {
+        for (vertical in listOf(false, true)) for (start in listOf(10f, 10.5f, 10.25f, 10.75f)) {
+            for (size in 1..12) {
+                val tip = preset.copy(sketch = settings.copy(lineWidth = size, probability = 0f))
+                assertTrue(Core.beginStampStroke(
+                    start, start, 1f, ink, tip.diameter, 3, 3, ByteArray(9) { -1 }, 1f, 0f, false, floatArrayOf(),
+                    sizeMinimum = 1f, opacityMinimum = 1f, flowMinimum = 1f, variation = tip.stampPacket(),
+                ))
+                val end = if (vertical) floatArrayOf(start, 31f, 1f) else floatArrayOf(31f, start, 1f)
+                assertTrue(Core.moveStroke(end, 1))
+                val painted = (0..20).count { if (vertical) Core.pick(it, 21) == ink else Core.pick(21, it) == ink }
+                assertEquals(size, painted, "start=$start vertical=$vertical")
+                Core.cancelStroke()
+            }
+        }
+    }
+
     @Test fun segmentsUseRecentPointerSamplesRatherThanRepeatedDabsAndCommitOnce() {
         assertTrue(start(mirror = true))
         assertEquals(ink, Core.pick(4, 4))

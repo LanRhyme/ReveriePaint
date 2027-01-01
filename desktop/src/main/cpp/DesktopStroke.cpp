@@ -262,13 +262,17 @@ void DesktopRaster::sketchLine(Point a, Point b, float width, float opacity, Dab
 {
     const bool smooth = m_stamp->response.sketch.antialias;
     const bool textured = m_surface && m_surface->pressureTexture();
-    const float radius = std::max(width, 1.f) * .5f;
-    if (!smooth && width <= 1) {
-        // A one-pixel hard pencil centered between two rows must land on just one of them.
-        a.x = std::floor(a.x) + .5f;
-        a.y = std::floor(a.y) + .5f;
-        b.x = std::floor(b.x) + .5f;
-        b.y = std::floor(b.y) + .5f;
+    const float diameter = std::max(1.f, smooth ? width : std::round(width));
+    const float radius = diameter * .5f;
+    if (!smooth) {
+        // Odd widths center on a pixel, even widths between pixels. Otherwise a hard
+        // edge through two pixel centers can turn a 2 px pencil into a 3 px stroke.
+        const float center = int(diameter) % 2 ? .5f : 0.f;
+        const auto snap = [center](float value) { return std::floor(value + (.5f - center)) + center; };
+        a.x = snap(a.x);
+        a.y = snap(a.y);
+        b.x = snap(b.x);
+        b.y = snap(b.y);
     }
     const auto rgb = StampColorField::Sample::rgb(color);
     const auto paint = [&](int x, int y, float distance, float) {
