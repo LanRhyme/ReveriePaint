@@ -4,8 +4,6 @@
 
 package com.reverie.paint.document.kpp
 
-import java.io.ByteArrayOutputStream
-
 object KppHelper {
     /**
      * Reads the preset XML text from a .kpp file (a PNG with a preset text chunk; see [PngChunks]).
@@ -21,108 +19,17 @@ object KppHelper {
      * Write paths (dedupe / update / thumbnail rewrite) MUST keep the default `false`,
      * otherwise the embedded tip would be dropped from the rewritten preset.
      */
-    fun readPresetXml(kppBytes: ByteArray, stripEmbeddedResources: Boolean = false): String? {
-        val payload = PngChunks.readText(kppBytes, "preset") ?: return null
-        return presetPayloadText(payload, stripEmbeddedResources)
-    }
+    fun readPresetXml(kppBytes: ByteArray, stripEmbeddedResources: Boolean = false): String? =
+        KppPayload.read(kppBytes)?.xml(stripEmbeddedResources)
 
-    /** Materializes the preset chunk payload as UTF-8 text, optionally dropping embedded payloads. */
-    private fun presetPayloadText(raw: ByteArray, strip: Boolean): String =
-        String(if (strip) stripEmbeddedResourcePayloads(raw) else raw, Charsets.UTF_8)
+    fun hasEmbeddedResources(kppBytes: ByteArray): Boolean = KppPayload.read(kppBytes)?.hasResources() == true
 
-    private val CDATA_OPEN = "<![CDATA[".toByteArray(Charsets.US_ASCII)
-    private val CDATA_CLOSE = "]]>".toByteArray(Charsets.US_ASCII)
-    private val RESOURCE_OPEN = "<resource".toByteArray(Charsets.US_ASCII)
-    private val TAG_END = ">".toByteArray(Charsets.US_ASCII)
-
-    private fun indexOfBytes(hay: ByteArray, from: Int, needle: ByteArray): Int {
-        if (needle.isEmpty() || from < 0) return -1
-        val last = hay.size - needle.size
-        if (last < 0) return -1
-        outer@ for (i in from..last) {
-            for (j in needle.indices) {
-                if (hay[i + j] != needle[j]) continue@outer
-            }
-            return i
-        }
-        return -1
-    }
-
-    /**
-     * Drops the base64 body of every `<resource ...><![CDATA[...]]></resource>` element while
-     * keeping the element and its attributes (including `filename=`, which callers read).
-     *
-     * Krita presets may embed the brush tip and textures directly in the .kpp; a single
-     * "memileo Impasto" preset carries a ~24 MB animated .gih, so the inflated preset XML
-     * reaches ~27 MB of which only ~12 KB is actual settings. Nothing in attribute
-     * extraction reads those bodies, and copying them into a String is what made selecting
-     * such a preset freeze the UI.
-     */
-    private fun stripEmbeddedResourcePayloads(src: ByteArray): ByteArray {
-        var searchFrom = indexOfBytes(src, 0, RESOURCE_OPEN)
-        if (searchFrom < 0) return src
-        val out = ByteArrayOutputStream(minOf(src.size, 64 * 1024))
-        var copiedUpTo = 0
-        while (searchFrom >= 0) {
-            val tagEnd = indexOfBytes(src, searchFrom, TAG_END)
-            if (tagEnd < 0) break
-            var payloadStart = tagEnd + 1
-            while (payloadStart < src.size && isXmlSpace(src[payloadStart])) payloadStart++
-            if (indexOfBytes(src, payloadStart, CDATA_OPEN) == payloadStart) {
-                val bodyStart = payloadStart + CDATA_OPEN.size
-                val bodyEnd = indexOfBytes(src, bodyStart, CDATA_CLOSE)
-                if (bodyEnd > bodyStart) {
-                    out.write(src, copiedUpTo, payloadStart - copiedUpTo)
-                    out.write(CDATA_OPEN)
-                    out.write(CDATA_CLOSE)
-                    copiedUpTo = bodyEnd + CDATA_CLOSE.size
-                    searchFrom = indexOfBytes(src, copiedUpTo, RESOURCE_OPEN)
-                    continue
-                }
-            }
-            searchFrom = indexOfBytes(src, tagEnd + 1, RESOURCE_OPEN)
-        }
-        if (copiedUpTo == 0) return src
-        out.write(src, copiedUpTo, src.size - copiedUpTo)
-        return out.toByteArray()
-    }
-
-    private fun hasEmbeddedPayload(src: ByteArray): Boolean {
-        var searchFrom = indexOfBytes(src, 0, RESOURCE_OPEN)
-        while (searchFrom >= 0) {
-            val tagEnd = indexOfBytes(src, searchFrom, TAG_END)
-            if (tagEnd < 0) break
-            var payloadStart = tagEnd + 1
-            while (payloadStart < src.size && isXmlSpace(src[payloadStart])) payloadStart++
-            if (indexOfBytes(src, payloadStart, CDATA_OPEN) == payloadStart) {
-                val bodyStart = payloadStart + CDATA_OPEN.size
-                val bodyEnd = indexOfBytes(src, bodyStart, CDATA_CLOSE)
-                if (bodyEnd > bodyStart) return true
-            }
-            searchFrom = indexOfBytes(src, tagEnd + 1, RESOURCE_OPEN)
-        }
-        return false
-    }
-
-    /** Checks if the preset chunk contains non-empty embedded resource payloads (<resource ...><![CDATA[...]]></resource>). */
-    fun hasEmbeddedResources(kppBytes: ByteArray): Boolean {
-        val payload = PngChunks.readText(kppBytes, "preset") ?: return false
-        return hasEmbeddedPayload(payload)
-    }
-
-    /**
-     * Strips base64 payload from embedded resources inside the preset XML chunk.
-     * If the preset doesn't contain embedded resources, returns [kppBytes] directly with 0 copy.
-     */
+    /** Keep the original bytes for presets without embedded images. */
     fun stripKpp(kppBytes: ByteArray): ByteArray {
-        val payload = PngChunks.readText(kppBytes, "preset") ?: return kppBytes
-        if (!hasEmbeddedPayload(payload)) return kppBytes
-        val strippedXml = presetPayloadText(payload, strip = true)
-        return replacePresetXml(kppBytes, strippedXml)
+        val payload = KppPayload.read(kppBytes) ?: return kppBytes
+        if (!payload.hasResources()) return kppBytes
+        return replacePresetXml(kppBytes, payload.xml())
     }
-
-    private fun isXmlSpace(b: Byte): Boolean =
-        b == 0x20.toByte() || b == 0x09.toByte() || b == 0x0A.toByte() || b == 0x0D.toByte()
 
     /**
      * Extracts tip asset filename (e.g. "mooncake.png", "brush.gbr") from .kpp bytes.

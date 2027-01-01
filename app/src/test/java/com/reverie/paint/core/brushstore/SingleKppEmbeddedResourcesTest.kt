@@ -163,6 +163,25 @@ class SingleKppEmbeddedResourcesTest {
     }
 
     @Test
+    fun `embedded Unicode names and relative references bind to their installed files after a restart`() {
+        val root = tempFolder.root
+        val main = "钢笔's 叶片.png"
+        val texture = "格子 🖌.png"
+        val xml = kppXml().replace("Emb_Tip.png", "纸笔/$main").replace("Emb_Pat.png", texture)
+        val bytes = KppHelper.replacePresetXml(minimalPng(), xml)
+        val item = BrushImportPipeline.importFile("中文.kpp", bytes, presetDir).imported.single()
+        AtomicFiles.flushPending()
+        BrushStoreBootstrap.resetForTest()
+        BrushStoreBootstrap.openStores(File(root, "brush_store"))
+        val effective = checkNotNull(EffectivePresetBuilder.buildFor(checkNotNull(item.id)))
+        val params = PresetPropertyMap.readParams(KppHelper.readPresetXml(effective))
+        assertEquals(main, params.tipAsset)
+        assertEquals(texture, params.texturePattern)
+        assertTrue(tipBytes.contentEquals(File(ResourceDirs.tips(root), main).readBytes()))
+        assertTrue(patternBytes.contentEquals(File(ResourceDirs.patterns(root), texture).readBytes()))
+    }
+
+    @Test
     fun `parseEmbeddedResources 解析 CDATA 换行 base64 并跳过未知类型与空载荷`() {
         val wrappedB64 = tipB64.chunked(76).joinToString("\n")
         val xml = """<Preset><resources>""" +
