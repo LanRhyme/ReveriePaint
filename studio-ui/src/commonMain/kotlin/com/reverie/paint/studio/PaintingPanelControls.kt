@@ -36,11 +36,10 @@ fun PaintingColorHeader(
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f), RevoTheme.colors.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        val shape = RevoSmoothCornerShape(RevoTheme.corners.xs)
-        Box(Modifier.size(34.dp, 24.dp).then(swap)) {
-            Box(Modifier.size(18.dp).align(Alignment.BottomEnd).clip(shape).background(secondary))
-            Box(Modifier.size(18.dp).align(Alignment.TopStart).clip(shape).background(foreground))
-        }
+        BrushColorPair(
+            foreground, secondary, 18.dp, RevoSmoothCornerShape(RevoTheme.corners.xs),
+            modifier = Modifier.size(34.dp, 24.dp).then(swap),
+        )
     }
 }
 

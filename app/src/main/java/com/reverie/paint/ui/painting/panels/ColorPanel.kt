@@ -33,6 +33,9 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.R
@@ -415,11 +418,18 @@ private fun ColorPanelHeader(
     onColorDropEnd: ((Offset) -> Unit)? = null,
     onColorDropCancel: (() -> Unit)? = null,
 ) {
+    val swapLabel = stringResource(R.string.quick_color_swap)
     PaintingColorHeader(
         title = colorTabLabel(StudioColorTab.entries.getOrElse(activeTab) { StudioColorTab.Sliders }),
-        foreground = Color(android.graphics.Color.parseColor(brushColor)),
-        secondary = Color(android.graphics.Color.parseColor(secondaryColor)),
-        swap = Modifier.tapOrDragGesture(
+        foreground = remember(brushColor) { parseColorHexOrDefault(brushColor) },
+        secondary = remember(secondaryColor) { parseColorHexOrDefault(secondaryColor, Color.White) },
+        swap = Modifier.semantics {
+            contentDescription = swapLabel
+            onClick {
+                onSwapColors()
+                true
+            }
+        }.tapOrDragGesture(
             onTap = onSwapColors,
             onDragStart = onColorDropStart,
             onDragMove = onColorDropMove,

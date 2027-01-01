@@ -82,7 +82,6 @@ import dev.chrisbanes.haze.HazeState
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoPanelTransition
-import top.reverienook.revo.ui.RevoMotion
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.pressScale
 
@@ -436,7 +435,7 @@ fun QuickColorWindow(
                                 PaintingQuickColorSwap(
                                     parsedCurrentColor, parsedSecondaryColor,
                                     stringResource(R.string.shortcut_def_swap_colors), Morandi.hairline,
-                                    motion = RevoMotion.Smooth,
+
                                 ) {
                                     val targetHex = vm.brushSecondaryColor
                                     try {

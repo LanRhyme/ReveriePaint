@@ -28,6 +28,56 @@ import org.jetbrains.compose.resources.getString
 import kotlin.test.*
 
 class StudioColorSwapSceneTest {
+    @Test fun quickSwapKeepsItsHitAreaAndCurrentInkAfterAnInterruptedFlight() {
+        val state = StudioState().apply {
+            appearance.speed = UiAnimationSpeed.NORMAL
+            color = Color.Blue
+            secondaryColor = Color.Red
+        }
+        val scene = ImageComposeScene(32, 22, coroutineContext = Dispatchers.Unconfined) {
+            StudioTheme(state, painting = true) {
+                PaintingQuickColorSwap(state.color, state.secondaryColor, "exchange", onSwap = state::swapColors)
+            }
+        }
+        var time = 0L
+        fun frame() {
+            Snapshot.sendApplyNotifications()
+            scene.render(time++ * 16_000_000L).close()
+        }
+        fun atRest() {
+            repeat(3) { frame() }
+            scene.render(time++ * 16_000_000L).use {
+                val pixels = it.toComposeImageBitmap().toPixelMap()
+                assertEquals(state.color, pixels[8, 8])
+                assertEquals(state.secondaryColor, pixels[24, 14])
+            }
+        }
+        try {
+            atRest()
+            state.swapColors()
+            repeat(4) { frame() }
+            for (type in listOf(PointerEventType.Press, PointerEventType.Release)) {
+                scene.sendPointerEvent(
+                    type, Offset(16f, 11f), type = PointerType.Mouse, timeMillis = time * 16,
+                    buttons = PointerButtons(isPrimaryPressed = type == PointerEventType.Press),
+                    button = PointerButton.Primary,
+                )
+                frame()
+            }
+            assertEquals(Color.Blue, state.color)
+            state.appearance.speed = UiAnimationSpeed.OFF
+            atRest()
+            state.appearance.speed = UiAnimationSpeed.NORMAL
+            state.selectColor(Color.Green)
+            atRest()
+            state.swapColors()
+            repeat(65) { frame() }
+            atRest()
+        } finally {
+            scene.close()
+        }
+    }
+
     @Test fun oklchFooterCopiesTheSwappedInkAndLeavesBothColorsAlone() {
         val state = StudioState().apply { color = Color.Blue; secondaryColor = Color(0xFF123456) }
         var copied: String? = null
