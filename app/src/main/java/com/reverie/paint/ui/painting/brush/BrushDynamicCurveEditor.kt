@@ -4,52 +4,47 @@
 
 package com.reverie.paint.ui.painting.brush
 
-import com.reverie.paint.ui.components.SliderReadout
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.model.BrushSensor
-import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.CurvePreset
 import com.reverie.paint.model.DynamicOptionConfig
+import com.reverie.paint.ui.components.SliderReadout
 import com.reverie.paint.ui.components.noRippleClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.theme.PaintCornerShape
-import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoSwap
 import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
@@ -60,7 +55,7 @@ import top.reverienook.revo.ui.pressScale
  *
  * 规范采用「紧凑微缩胶囊预览 + 全功能大尺寸弹窗调校」架构：
  * 1. 卡片内仅展示紧凑微缩预览与传感器徽标，消除纵向过度堆叠
- * 2. 点击唤起专属大尺寸调校弹窗，采用单手势 awaitEachGesture 内核，彻底解决坐标系错位与拖拽手势冲突
+ * 2. 点击打开曲线编辑弹窗，控制点手势由 RevoCurveEditor 处理
  * 3. 弹窗内集成硬件压感试笔条与预设切换，支持所见即所得调校
  */
 @Composable
@@ -88,7 +83,6 @@ fun BrushDynamicCurveEditor(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         // 顶栏：左侧标题与传感器药丸，右侧重置按钮与开关 (完全对齐 Studio 统一交互与尺度)
         Row(
@@ -113,14 +107,16 @@ fun BrushDynamicCurveEditor(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Normal,
                 )
-                if (config.enabled) {
+                BrushInlineReveal(config.enabled) {
                     val pillInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
                             .pressScale(pillInteraction, pressedScale = 0.94f)
-                            .clip(Theme.cornerShape(6.dp))
+                            .clip(PaintCornerShape(RevoTheme.corners.xs))
                             .background(colors.accent.copy(alpha = 0.16f))
-                            .clickable(interactionSource = pillInteraction, indication = null) { showDialog = true }
+                            .clickable(
+                                enabled = config.enabled, interactionSource = pillInteraction, indication = null,
+                            ) { showDialog = true }
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
                         Row(
@@ -148,7 +144,7 @@ fun BrushDynamicCurveEditor(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (config.enabled) {
+                BrushInlineReveal(config.enabled) {
                     PaintingIconButton(
                         icon = R.drawable.ic_refresh,
                         description = stringResource(R.string.brush_dynamics_reset),
@@ -176,16 +172,22 @@ fun BrushDynamicCurveEditor(
             }
         }
 
-        // 启用状态下：微缩曲线条目
-        if (config.enabled) {
+        AnimatedVisibility(
+            visible = config.enabled,
+            enter = RevoTheme.motion.expandEnter(),
+            exit = RevoTheme.motion.collapseExit(),
+        ) {
+            if (!config.enabled && RevoTheme.motion == RevoMotion.Off) return@AnimatedVisibility
             val previewInteraction = remember { MutableInteractionSource() }
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxWidth().padding(top = 6.dp)
                     .pressScale(previewInteraction, pressedScale = 0.985f)
-                    .clip(Theme.cornerShape(10.dp))
+                    .clip(PaintCornerShape(RevoTheme.corners.sm))
                     .background(colors.panelHi)
-                    .clickable(interactionSource = previewInteraction, indication = null) { showDialog = true }
+                    .clickable(
+                        enabled = config.enabled, interactionSource = previewInteraction, indication = null,
+                    ) { showDialog = true }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -197,6 +199,7 @@ fun BrushDynamicCurveEditor(
                         .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(colors.bg),
                 ) {
+                    val path = remember { Path() }
                     Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
                         val w = size.width
                         val h = size.height
@@ -205,7 +208,7 @@ fun BrushDynamicCurveEditor(
                         drawLine(gridCol, Offset(w * 0.5f, 0f), Offset(w * 0.5f, h), 0.8f)
                         drawLine(gridCol, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), 0.8f)
 
-                        val path = Path()
+                        path.rewind()
                         val step = 40
                         for (s in 0..step) {
                             val xVal = s / step.toFloat()
@@ -230,12 +233,12 @@ fun BrushDynamicCurveEditor(
 
                 // 中间信息
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = stringResource(currentSensor.titleRes),
-                        color = textMain,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
+                    RevoSwap(currentSensor, distance = 3.dp) { sensor ->
+                        Text(
+                            stringResource(sensor.titleRes), color = textMain, fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     Text(
                         text = "${(config.strength * 100).toInt()}% · ${stringResource(R.string.brush_studio_curve_edit)}",
                         color = textSub,
@@ -401,61 +404,9 @@ internal fun BrushDynamicCurveDialog(
                     }
 
                     // 2. 快捷预设切换栏 (水平可滑动)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CurvePreset.entries.forEach { preset ->
-                            Box(
-                                modifier = Modifier
-                                    .clip(PaintCornerShape(RevoTheme.corners.sm))
-                                    .background(colors.panelHi.copy(alpha = 0.8f))
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onConfigChange(config.copy(points = preset.createPoints()))
-                                    }
-                                    .padding(horizontal = 9.dp, vertical = 5.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(preset.titleRes),
-                                    color = textMain,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                        }
-
-                        // 水平反转
-                        Box(
-                            modifier = Modifier
-                                .clip(PaintCornerShape(RevoTheme.corners.sm))
-                                .background(colors.panelHi.copy(alpha = 0.8f))
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val inverted = config.points.map { CurvePoint.of(1f - it.x, it.y) }.sortedBy { it.x }
-                                    onConfigChange(config.copy(points = inverted))
-                                }
-                                .padding(horizontal = 9.dp, vertical = 5.dp),
-                        ) {
-                            Text(stringResource(R.string.brush_dynamics_invert_h), color = textSub, fontSize = 11.sp)
-                        }
-
-                        // 垂直反转
-                        Box(
-                            modifier = Modifier
-                                .clip(PaintCornerShape(RevoTheme.corners.sm))
-                                .background(colors.panelHi.copy(alpha = 0.8f))
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val inverted = config.points.map { CurvePoint.of(it.x, 1f - it.y) }
-                                    onConfigChange(config.copy(points = inverted))
-                                }
-                                .padding(horizontal = 9.dp, vertical = 5.dp),
-                        ) {
-                            Text(stringResource(R.string.brush_dynamics_invert_v), color = textSub, fontSize = 11.sp)
-                        }
+                    BrushCurvePresets(config.points, textMain, textSub) { next ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onConfigChange(config.copy(points = next))
                     }
 
                     // 3. 核心大尺寸曲线交互网格 (单手势引擎内核)
@@ -516,108 +467,6 @@ internal fun BrushDynamicCurveDialog(
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-/**
- * 实时硬件压感试笔条：用笔轻重划线，实时体验当前曲线映射过渡
- */
-private data class TestStrokePoint(val x: Float, val y: Float, val pressure: Float)
-
-@Composable
-private fun DynamicTestStrokeCanvas(
-    config: DynamicOptionConfig,
-    modifier: Modifier = Modifier,
-) {
-    val colors = RevoTheme.colors
-    var strokes by remember { mutableStateOf(listOf<List<TestStrokePoint>>()) }
-    var activeStroke by remember { mutableStateOf<List<TestStrokePoint>?>(null) }
-
-    Box(
-        modifier = modifier
-            .clip(Theme.cornerShape(10.dp))
-            .background(colors.panelHi),
-    ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(config) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        down.consume()
-                        val initP = if (down.pressure > 0f) down.pressure else 0.5f
-                        val active = mutableListOf(TestStrokePoint(down.position.x, down.position.y, initP))
-                        activeStroke = active.toList()
-
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) break
-                            change.consume()
-
-                            val p = if (change.pressure > 0f) change.pressure else 0.5f
-                            active.add(TestStrokePoint(change.position.x, change.position.y, p))
-                            activeStroke = active.toList()
-                        }
-
-                        strokes = strokes + listOf(active.toList())
-                        activeStroke = null
-                    }
-                },
-        ) {
-            val all = strokes + (activeStroke?.let { listOf(it) } ?: emptyList())
-            for (stroke in all) {
-                if (stroke.size == 1) {
-                    val p = stroke[0]
-                    val mappedP = config.evaluate(p.pressure)
-                    val r = 2.dp.toPx() + mappedP * 8.dp.toPx()
-                    drawCircle(colors.text, radius = r, center = Offset(p.x, p.y))
-                } else {
-                    for (i in 0 until stroke.size - 1) {
-                        val p0 = stroke[i]
-                        val p1 = stroke[i + 1]
-                        val mappedP = config.evaluate((p0.pressure + p1.pressure) * 0.5f)
-                        val strokeW = 1.5.dp.toPx() + mappedP * 14.dp.toPx()
-                        drawLine(
-                            color = colors.text,
-                            start = Offset(p0.x, p0.y),
-                            end = Offset(p1.x, p1.y),
-                            strokeWidth = strokeW,
-                            cap = StrokeCap.Round,
-                        )
-                    }
-                }
-            }
-        }
-
-        // 提示文案与清空按钮
-        if (strokes.isEmpty() && activeStroke == null) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(
-                    text = stringResource(R.string.brush_studio_curve_test_hint),
-                    color = colors.subText.copy(alpha = 0.45f),
-                    fontSize = 11.sp,
-                )
-            }
-        } else {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(colors.panel.copy(alpha = 0.8f))
-                    .clickable { strokes = emptyList() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_trash),
-                    contentDescription = null,
-                    tint = colors.subText,
-                    modifier = Modifier.size(12.dp),
-                )
             }
         }
     }

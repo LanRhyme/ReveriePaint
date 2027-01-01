@@ -4,79 +4,50 @@
 
 package com.reverie.paint.ui.painting.brush
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
-import com.reverie.paint.ui.painting.TextInputGuard
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
-import com.reverie.paint.ui.theme.PaintCornerShape
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.noRippleClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.ui.unit.TextUnit
+import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.systemHoverIcon
-import dev.chrisbanes.haze.HazeState
-import java.io.File
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.math.*
 import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoSwap
 import top.reverienook.revo.ui.RevoSwitch
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.pressScale
+import top.reverienook.revo.ui.rememberRevoAngle
+import top.reverienook.revo.ui.rememberRevoPosition
 @Composable
 
 internal fun StudioGroupCard(
@@ -301,19 +272,43 @@ internal fun StudioSliderItem(
     )
 }
 
+/** 观察几何区里的滑块与转盘，只在拖动时跟手。不能消费子控件和纵向滚动的事件。 */
+internal fun Modifier.observeTipDrag(onDrag: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var tracking = false
+        try {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!pointer.pressed) break
+                if (!tracking && (pointer.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                    tracking = true
+                    onDrag(true)
+                }
+            }
+        } finally {
+            if (tracking) onDrag(false)
+        }
+    }
+}
+
 @Composable
 internal fun StudioAngleDial(
     angle: Float,
     ratio: Float,
     onAngleChange: (Float) -> Unit,
-    cardBg: Color,
-    borderCol: Color,
+    tracking: Boolean,
     modifier: Modifier = Modifier,
     tipShape: Int = 0,
 ) {
     val colors = RevoTheme.colors
-    val safeRatio = ratio.coerceIn(0.08f, 1f)
-    val normAngle = ((angle % 360f) + 360f) % 360f
+    val safeRatio = if (ratio.isFinite()) ratio.coerceIn(.08f, 1f) else 1f
+    val normAngle = if (angle.isFinite()) ((angle % 360f) + 360f) % 360f else 0f
+    val changeAngle by rememberUpdatedState(onAngleChange)
+    val rotation by rememberRevoAngle(normAngle, tracking, durationMillis = 220)
+    val aspect by rememberRevoPosition(safeRatio, tracking, durationMillis = 190)
+    val square by rememberRevoPosition(if (tipShape == 1) 1f else 0f, tracking = false, durationMillis = 225)
 
     Box(
         modifier = modifier
@@ -325,9 +320,9 @@ internal fun StudioAngleDial(
                     val center = Offset(size.width / 2f, size.height / 2f)
                     val dx = change.position.x - center.x
                     val dy = change.position.y - center.y
-                    var deg = (atan2(dy, dx) * 180f / Math.PI.toFloat())
-                    if (deg < 0f) deg += 360f
-                    onAngleChange(deg)
+                    if (dx * dx + dy * dy < 1f) return@detectDragGestures
+                    val deg = atan2(dy, dx) * 180f / PI.toFloat()
+                    changeAngle(if (deg < 0f) deg + 360f else deg)
                 }
             },
         contentAlignment = Alignment.Center,
@@ -335,6 +330,8 @@ internal fun StudioAngleDial(
         Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val radius = size.minDimension / 2f
+
+            if (radius <= 0f) return@Canvas
 
             // Outer dial ring
             drawCircle(
@@ -358,44 +355,22 @@ internal fun StudioAngleDial(
 
             // Rotated tip silhouette (ellipse or rounded rect scaled by aspect ratio)
             val tipMaxW = radius * 1.18f
-            val tipH = (tipMaxW * safeRatio).coerceAtLeast(3.dp.toPx())
+            val tipH = (tipMaxW * aspect.coerceIn(.08f, 1f)).coerceAtLeast(3.dp.toPx())
             val tipTopLeft = Offset(center.x - tipMaxW / 2f, center.y - tipH / 2f)
             val tipSize = Size(tipMaxW, tipH)
-            rotate(degrees = normAngle, pivot = center) {
-                if (tipShape == 1) {
-                    val cr = CornerRadius(3.dp.toPx(), 3.dp.toPx())
-                    drawRoundRect(
-                        color = colors.accent.copy(alpha = 0.22f),
-                        topLeft = tipTopLeft,
-                        size = tipSize,
-                        cornerRadius = cr,
-                        style = Fill,
-                    )
-                    drawRoundRect(
-                        color = colors.accent.copy(alpha = 0.72f),
-                        topLeft = tipTopLeft,
-                        size = tipSize,
-                        cornerRadius = cr,
-                        style = Stroke(width = 1.2.dp.toPx()),
-                    )
-                } else {
-                    drawOval(
-                        color = colors.accent.copy(alpha = 0.22f),
-                        topLeft = tipTopLeft,
-                        size = tipSize,
-                        style = Fill,
-                    )
-                    drawOval(
-                        color = colors.accent.copy(alpha = 0.72f),
-                        topLeft = tipTopLeft,
-                        size = tipSize,
-                        style = Stroke(width = 1.2.dp.toPx()),
-                    )
-                }
+            val corner = min(3.dp.toPx(), tipH / 2f)
+            val fraction = square.coerceIn(0f, 1f)
+            val cr = CornerRadius(lerp(tipMaxW / 2f, corner, fraction), lerp(tipH / 2f, corner, fraction))
+            rotate(degrees = rotation, pivot = center) {
+                drawRoundRect(colors.accent.copy(alpha = .22f), tipTopLeft, tipSize, cr)
+                drawRoundRect(
+                    colors.accent.copy(alpha = .72f), tipTopLeft, tipSize, cr,
+                    style = Stroke(width = 1.2.dp.toPx()),
+                )
             }
 
-            // Direction indicator needle
-            val rad = normAngle * (Math.PI.toFloat() / 180f)
+            // 针与笔尖共用沿最短方向变化的角度，数值始终显示真实参数。
+            val rad = rotation * (PI.toFloat() / 180f)
             val needleX = center.x + cos(rad) * (radius - 4.dp.toPx())
             val needleY = center.y + sin(rad) * (radius - 4.dp.toPx())
             drawLine(
@@ -412,14 +387,14 @@ internal fun StudioAngleDial(
             )
         }
         Text(
-            text = "${normAngle.roundToInt()}°",
+            text = "${normAngle.roundToInt() % 360}°",
             color = colors.text,
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 3.dp)
-                .clip(Theme.cornerShape(6.dp))
+                .clip(PaintCornerShape(RevoTheme.corners.xs))
                 .background(colors.panel.copy(alpha = 0.88f))
                 .padding(horizontal = 5.dp, vertical = 1.dp),
         )
@@ -538,14 +513,16 @@ internal fun StudioSelectorRow(
                     .background(pillBg)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
-                Text(
-                    text = valueText,
-                    color = if (enabled) RevoTheme.colors.accent else textSub.copy(alpha = 0.55f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                RevoSwap(valueText, distance = 4.dp) { value ->
+                    Text(
+                        text = value,
+                        color = if (enabled) RevoTheme.colors.accent else textSub.copy(alpha = 0.55f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Icon(
                     painter = painterResource(R.drawable.ic_chevron),
                     contentDescription = null,

@@ -4,7 +4,6 @@
 
 package com.reverie.paint.ui.painting.quickaction
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -22,11 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -38,6 +35,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -68,10 +66,11 @@ import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.FloatingPillCollapseTransition
+import com.reverie.paint.ui.painting.FloatingQuickFeedback
 import com.reverie.paint.ui.painting.OnFloatingPanelSettled
 import com.reverie.paint.ui.painting.panels.CustomIconGlyph
+import com.reverie.paint.ui.painting.rememberQuickFeedback
 import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
@@ -105,35 +104,25 @@ fun QuickActionWindow(
 
     var showEditDialog by remember { mutableStateOf(false) }
 
-    var actionToastText by remember { mutableStateOf<String?>(null) }
-    var actionToastIcon by remember { mutableIntStateOf(0) }
-    var actionToastRevision by remember { mutableLongStateOf(0L) }
-
-    LaunchedEffect(actionToastRevision) {
-        if (actionToastRevision > 0L) {
-            kotlinx.coroutines.delay(1000)
-            actionToastText = null
-        }
-    }
+    val toast = rememberQuickFeedback(1000)
 
     fun onTriggerAction(actionId: String) {
         // 清空由图层操作按实际执行结果提示，避免预览期间被拦截仍提示清空。
         if (QuickActionCatalog.isClearLayer(actionId)) {
-            actionToastText = null
+            toast.dismiss()
             vm.executeQuickActionById(actionId)
             return
         }
         val builtIn = QuickAction.fromId(actionId)
         if (builtIn != null) {
             val (toastText, toastIcon) = getActionToastInfo(builtIn, vm, context)
-            actionToastText = toastText
-            actionToastIcon = toastIcon
+            toast.show(toastText, toastIcon)
         } else {
             val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
-            actionToastText = if (titleRes != null) resources.getString(titleRes) else (QuickActionCatalog.dynamicAction(actionId)?.title ?: actionId)
-            actionToastIcon = R.drawable.ic_shortcut
+            val label = if (titleRes != null) resources.getString(titleRes)
+            else QuickActionCatalog.dynamicAction(actionId)?.title ?: actionId
+            toast.show(label, R.drawable.ic_shortcut)
         }
-        actionToastRevision++
         vm.executeQuickActionById(actionId)
     }
 
@@ -158,7 +147,7 @@ fun QuickActionWindow(
             cell = ((if (config.showLabels) 52f else 38f) * uiScale).dp,
             editLabel = stringResource(R.string.quick_action_edit),
             onEdit = { showEditDialog = true },
-            feedback = actionToastText,
+            feedback = toast.label.takeIf { toast.visible },
         ) { index ->
             val id = activeActions[index]
             QuickActionButton(vm, id, config.showLabels, uiScale) { onTriggerAction(id) }
@@ -612,72 +601,14 @@ fun QuickActionWindow(
             }
         }
 
-        // ---- 就近微型 Toast 提示 ----
-        val toastText = actionToastText
-        val toastIcon = actionToastIcon
-        val densityDpi = density.density
-        val spacingPx = with(density) { 10.dp.roundToPx() }
-
-        Box(
-            modifier = Modifier.layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints)
-                layout(0, 0) {
-                    val isCol = layoutMode == QuickActionLayoutMode.COLUMN
-                    val isRight = vm.quickActionWindowX > screenWidthPx / 2f
-                    val isNearTop = vm.quickActionWindowY < 90f * densityDpi
-
-                    val px = if (isCol) {
-                        if (isRight) -placeable.width - spacingPx else windowSize.width + spacingPx
-                    } else {
-                        (windowSize.width - placeable.width) / 2
-                    }
-
-                    val py = if (isCol) {
-                        (windowSize.height - placeable.height) / 2
-                    } else {
-                        if (isNearTop) windowSize.height + spacingPx else -placeable.height - spacingPx
-                    }
-
-                    placeable.placeRelative(px, py)
-                }
-            },
+        FloatingQuickFeedback(
+            feedback = toast,
+            vertical = layoutMode == QuickActionLayoutMode.COLUMN,
+            host = DpSize(hostWidthDp.dp, hostHeightDp.dp),
+            spacing = 10.dp,
+            fontSize = 11.sp,
         ) {
-            AnimatedVisibility(
-                visible = toastText != null,
-                enter = Motion.popupEnterTransition(TransformOrigin.Center),
-                exit = Motion.popupExitTransition(TransformOrigin.Center),
-            ) {
-                if (toastText != null) {
-                    Box(
-                        modifier = Modifier
-                            .clip(Theme.cornerShape(10.dp))
-                            .background(Morandi.panelHi.copy(alpha = 0.96f))
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (toastIcon != 0) {
-                                Icon(
-                                    painter = painterResource(toastIcon),
-                                    contentDescription = null,
-                                    tint = Morandi.accent,
-                                    modifier = Modifier.size(13.dp),
-                                )
-                            }
-                            Text(
-                                text = toastText,
-                                color = Morandi.text,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
+            IntOffset(vm.quickActionWindowX.roundToInt(), vm.quickActionWindowY.roundToInt())
         }
     }
 

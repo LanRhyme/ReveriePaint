@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,11 +31,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.*
-import com.reverie.paint.ui.painting.panels.BrushSmoothingSettings
 import com.reverie.paint.core.brushstore.BrushCompositeIds
 import com.reverie.paint.core.brushstore.ControlId
 import com.reverie.paint.ui.components.noRippleClickable
+import com.reverie.paint.ui.components.transition.reorderableGridMotion
 import com.reverie.paint.ui.painting.PaintingIconButton
+import com.reverie.paint.ui.painting.panels.BrushSmoothingSettings
 import com.reverie.paint.ui.theme.PaintCornerShape
 import com.reverie.paint.ui.theme.Theme
 import top.reverienook.revo.ui.RevoSegmentedBar
@@ -425,38 +427,7 @@ internal fun TipTabContent(
                         fontSize = 13.sp,
                         modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
                     )
-                    appOptions.chunked(2).forEach { row ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            row.forEach { (id, res) ->
-                                val sel = vm.brushApplication == id
-                                val optInteraction = remember(id) { MutableInteractionSource() }
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .pressScale(optInteraction, pressedScale = 0.96f)
-                                        .clip(Theme.cornerShape(10.dp))
-                                        .background(if (sel) colors.accent.copy(alpha = 0.16f) else colors.panelHi)
-                                        .clickable(interactionSource = optInteraction, indication = null) {
-                                            vm.updateBrushApplication(id)
-                                        }
-                                        .padding(vertical = 8.dp, horizontal = 6.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = stringResource(res),
-                                        color = if (sel) colors.accent else textSub,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    StudioOptionGrid(appOptions, vm.brushApplication) { vm.updateBrushApplication(it) }
 
                     StudioSliderItem(
                         label = stringResource(R.string.brush_studio_lightness_strength),
@@ -484,7 +455,11 @@ internal fun TipTabContent(
     }
 
     // 2. 几何形态与罗盘旋转
-    StudioGroupCard(stringResource(R.string.brush_studio_geo_title)) {
+    var followingPointer by remember { mutableStateOf(false) }
+    StudioGroupCard(
+        stringResource(R.string.brush_studio_geo_title),
+        modifier = Modifier.observeTipDrag { followingPointer = it },
+    ) {
         Box(
             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
             contentAlignment = Alignment.Center,
@@ -493,8 +468,7 @@ internal fun TipTabContent(
                 angle = vm.brushAngle.toFloat(),
                 ratio = vm.brushRatio.toFloat(),
                 onAngleChange = { vm.updateBrushAngle(it.toDouble()) },
-                cardBg = cardBg,
-                borderCol = borderCol,
+                tracking = followingPointer,
                 modifier = Modifier.size(104.dp),
                 tipShape = if (isAutoBrush) vm.brushTipShape else 0,
             )
@@ -704,7 +678,6 @@ internal fun DynamicsTabContent(
     textMain: Color,
     textSub: Color,
 ) {
-    val colors = RevoTheme.colors
     // 1. 全局压感校准
     StudioGroupCard(stringResource(R.string.brush_studio_pressure_calibration)) {
         StudioSwitchItem(
@@ -720,45 +693,18 @@ internal fun DynamicsTabContent(
             lineHeight = 14.sp,
         )
 
-        if (vm.brushPressureEnabled) {
+        AnimatedVisibility(
+            visible = vm.brushPressureEnabled,
+            enter = RevoTheme.motion.expandEnter(),
+            exit = RevoTheme.motion.collapseExit(),
+        ) {
             val curves = listOf(
                 0 to R.string.brush_studio_press_linear,
                 1 to R.string.brush_studio_press_soft,
                 2 to R.string.brush_studio_press_hard,
                 3 to R.string.brush_studio_press_scurve,
             )
-            curves.chunked(2).forEach { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    row.forEach { (idx, curveRes) ->
-                        val sel = vm.brushPressureCurve == idx
-                        val interaction = remember { MutableInteractionSource() }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .pressScale(interaction)
-                                .clip(Theme.cornerShape(10.dp))
-                                .background(if (sel) colors.accent.copy(alpha = 0.16f) else colors.panelHi)
-                                .clickable(interactionSource = interaction, indication = null) {
-                                    vm.updateBrushPressureCurve(idx)
-                                }
-                                .padding(vertical = 9.dp, horizontal = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(curveRes),
-                                color = if (sel) colors.accent else textSub,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
+            StudioOptionGrid(curves, vm.brushPressureCurve) { vm.updateBrushPressureCurve(it) }
         }
     }
 
@@ -1009,9 +955,9 @@ internal fun BrushTipPickerModal(
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier
+                                modifier = Modifier.reorderableGridMotion(this)
                                     .pressScale(itemInteraction)
-                                    .clip(Theme.cornerShape(10.dp))
+                                    .clip(PaintCornerShape(RevoTheme.corners.sm))
                                     .background(if (isSelected) colors.accent.copy(alpha = 0.18f) else colors.panelHi)
                                     .clickable(interactionSource = itemInteraction, indication = null) {
                                         onSelectTip(item.filename)
@@ -1021,11 +967,11 @@ internal fun BrushTipPickerModal(
                                 Box(
                                     modifier = Modifier
                                         .size(56.dp)
-                                        .clip(Theme.cornerShape(6.dp))
+                                        .clip(PaintCornerShape(RevoTheme.corners.xs))
                                         .background(colors.panel),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(Theme.cornerShape(6.dp)))
+                                    CheckerboardBackground(modifier = Modifier.fillMaxSize())
                                     if (item.bitmap != null) {
                                         Image(
                                             bitmap = item.bitmap.asImageBitmap(),

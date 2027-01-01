@@ -6,7 +6,11 @@ package com.reverie.paint.core
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.reverie.paint.core.brushstore.BrushIdentity
+import com.reverie.paint.core.brushstore.ResourceDirs
 import java.io.File
+import java.io.FileNotFoundException
+import java.io.InputStream
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -44,26 +48,40 @@ object BrushThumbCache {
 
     fun isMarkedEmpty(key: String): Boolean = key.isNotBlank() && emptyKeys.contains(key)
 
-    fun getFromFile(key: String, filePath: String, maxPx: Int = DEFAULT_MAX_PX): Bitmap? {
-        if (key.isBlank() || filePath.isBlank()) return null
+    /** 探测尺寸和实际解码各开一次流。内置 .myb 的独立预览只随 APK 分发，磁盘图优先。 */
+    internal fun thumbnailReader(
+        key: String,
+        preset: File,
+        openAsset: ((String) -> InputStream)?,
+    ): (() -> InputStream)? {
+        val myPaint = preset.extension.equals("myb", ignoreCase = true)
+        val image = if (myPaint) File(preset.parentFile, "${preset.nameWithoutExtension}_prev.png") else preset
+        if (image.isFile && image.length() > 0L) return { image.inputStream() }
+        if (!myPaint || openAsset == null) return null
+        val name = preset.nameWithoutExtension
+        if (name.isBlank() || key != BrushIdentity.builtinId(name)) return null
+        val path = "${ResourceDirs.PRESETS_DIR_NAME}/${image.name}"
+        return { openAsset(path) }
+    }
+
+    fun getFromFile(
+        key: String,
+        filePath: String,
+        maxPx: Int = DEFAULT_MAX_PX,
+        openAsset: ((String) -> InputStream)? = null,
+    ): Bitmap? {
+        if (key.isBlank() || filePath.isBlank() || maxPx <= 0) return null
         getFast(key)?.let { return it }
         if (emptyKeys.contains(key)) return null
-
-        val ext = filePath.substringAfterLast('.', "")
-        val targetPath = if (ext.equals("myb", ignoreCase = true)) {
-            "${filePath.dropLast(4)}_prev.png"
-        } else {
-            filePath
-        }
-        val file = File(targetPath)
-        if (!file.isFile || file.length() <= 0L) {
+        val open = thumbnailReader(key, File(filePath), openAsset)
+        if (open == null) {
             emptyKeys.add(key)
             return null
         }
 
         return try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(targetPath, bounds)
+            open().use { BitmapFactory.decodeStream(it, null, bounds) }
             val w = bounds.outWidth
             val h = bounds.outHeight
             if (w <= 0 || h <= 0) {
@@ -82,7 +100,7 @@ object BrushThumbCache {
                 inSampleSize = sample
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
-            val decoded = BitmapFactory.decodeFile(targetPath, opts)
+            val decoded = open().use { BitmapFactory.decodeStream(it, null, opts) }
             if (decoded == null || decoded.isRecycled) {
                 emptyKeys.add(key)
                 return null
@@ -101,6 +119,9 @@ object BrushThumbCache {
 
             put(key, finalBmp)
             finalBmp
+        } catch (_: FileNotFoundException) {
+            emptyKeys.add(key)
+            null
         } catch (_: Throwable) {
             null
         }

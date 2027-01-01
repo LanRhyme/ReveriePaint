@@ -13,11 +13,7 @@ import android.view.MotionEvent
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,7 +29,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
@@ -49,7 +44,6 @@ import com.reverie.paint.model.StrokeStreamline
 import com.reverie.paint.ui.painting.PaintingIconButton
 import com.reverie.paint.ui.theme.PaintCornerShape
 import top.reverienook.revo.ui.RevoTheme
-import top.reverienook.revo.ui.pressScale
 
 data class ScratchPoint(
     val x: Float,
@@ -935,31 +929,37 @@ internal fun BrushStudioScratchpadPanel(
 
         Spacer(Modifier.height(6.dp))
 
+        // 控制区的布局高度随画纸可见区域移动。指针和缓冲始终共用完整画纸的坐标系。
+        val paper = if (isCollapsible) {
+            Modifier.fillMaxWidth().scratchpadViewport(isExpanded)
+        } else Modifier.fillMaxSize()
+        val drawingArea = paper
+            .onSizeChanged { size ->
+                if (size.width > 0 && size.height > 0 &&
+                    (size.width != canvasSize.width || size.height != canvasSize.height)
+                ) {
+                    canvasSize = size
+                    val newBufs = ScratchpadRenderBuffers(size.width, size.height)
+                    renderBuffers = newBufs
+                    publishedBitmap = null
+                    vm.runCore(render = false) {
+                        ReverieCoreBridge.scratchpadStart(size.width, size.height)
+                    }
+                    replayStrokesOnEngine(newBufs)
+                }
+            }
+
         // ---- 画布区域 ----
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .weight(1f, fill = !isCollapsible)
                 .clip(PaintCornerShape(RevoTheme.corners.md))
-                .background(if (session.bgMode == 2) Color(0xFF24262B) else Color.White)
-                .onSizeChanged { size ->
-                    if (size.width > 0 && size.height > 0 &&
-                        (size.width != canvasSize.width || size.height != canvasSize.height)
-                    ) {
-                        canvasSize = size
-                        val newBufs = ScratchpadRenderBuffers(size.width, size.height)
-                        renderBuffers = newBufs
-                        publishedBitmap = null
-                        vm.runCore(render = false) {
-                            ReverieCoreBridge.scratchpadStart(size.width, size.height)
-                        }
-                        replayStrokesOnEngine(newBufs)
-                    }
-                },
+                .background(if (session.bgMode == 2) Color(0xFF24262B) else Color.White),
         ) {
             if (session.bgMode == 0) {
                 CheckerboardBackground(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.matchParentSize(),
                     color1 = Color(0xFFFFFFFF),
                     color2 = Color(0xFFE8E8EC),
                     gridSize = 12.dp,
@@ -1059,7 +1059,7 @@ internal fun BrushStudioScratchpadPanel(
                         replayStrokesOnEngine(bufs)
                     }
                 },
-                modifier = Modifier.fillMaxSize(),
+                modifier = drawingArea,
             )
 
             // 空白提示文字
@@ -1086,32 +1086,10 @@ internal fun BrushStudioScratchpadPanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-            ) {
-                quickColors.forEach { hex ->
-                    val swatchCol = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.Black)
-                    val isSel = session.scratchColor.equals(hex, ignoreCase = true)
-                    val swatchInteraction = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .size(if (isSel) 20.dp else 18.dp)
-                            .pressScale(swatchInteraction, pressedScale = 0.90f)
-                            .clip(CircleShape)
-                            .background(swatchCol)
-                            .border(
-                                width = if (isSel) 2.dp else 0.8.dp,
-                                color = if (isSel) colors.accent else colors.text.copy(alpha = 0.18f),
-                                shape = CircleShape,
-                            )
-                            .clickable(interactionSource = swatchInteraction, indication = null) {
-                                session.scratchColor = hex
-                                vm.runCore(render = false) {
-                                    runCatching { ReverieCoreBridge.setBrushColor(hex) }
-                                }
-                            },
-                    )
+            ScratchpadSwatches(quickColors, session.scratchColor) { hex ->
+                session.scratchColor = hex
+                vm.runCore(render = false) {
+                    runCatching { ReverieCoreBridge.setBrushColor(hex) }
                 }
             }
 

@@ -4,29 +4,14 @@
 
 package com.reverie.paint.ui.painting.brush
 
-import com.reverie.paint.core.brushstore.ResourceDirs
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
-import com.reverie.paint.ui.painting.PaintingIconButton
-import com.reverie.paint.ui.painting.TextInputGuard
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -37,44 +22,31 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import com.reverie.paint.ui.theme.PaintCornerShape
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.core.brushstore.ResourceDirs
 import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.systemHoverIcon
-import dev.chrisbanes.haze.HazeState
+import com.reverie.paint.ui.components.transition.reorderableGridMotion
+import com.reverie.paint.ui.painting.PaintingIconButton
+import com.reverie.paint.ui.theme.PaintCornerShape
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.pressScale
@@ -92,6 +64,9 @@ internal object BrushTipDecoder {
             trim(aggressive)
         }
     }
+
+    fun cachedThumb(filename: String): Bitmap? =
+        cache.get("$filename@$TIP_THUMB_MAX")?.takeUnless { it.isRecycled }
 
     fun trim(aggressive: Boolean) {
         if (aggressive) cache.evictAll() else cache.trimToSize(MAX_CACHE_BYTES / 3)
@@ -244,33 +219,48 @@ internal fun buildTipItems(context: Context): List<BrushTipItem> {
     return list
 }
 
-/**
- * 笔尖网格项的缩略图: 可见时才异步解码, 且按 192px 下采样。
- * 与 [com.reverie.paint.ui.painting.brush.rememberPresetThumb] 同一套模式 ——
- * 缓存命中时同步返回, 未命中后台解码后触发一次重组。
- */
+// 冷缓存时只让少量解码并行，快速滚动离屏的条目在排队时即可取消。
+private val thumbnailDispatcher = Dispatchers.IO.limitedParallelism(2)
+
 @Composable
 internal fun TipThumb(filename: String, contentDescription: String?) {
+    StudioAssetThumb(filename, contentDescription, pattern = false)
+}
+
+@Composable
+internal fun PatternThumb(filename: String, contentDescription: String?) {
+    StudioAssetThumb(filename, contentDescription, pattern = true)
+}
+
+/** 组合时只读内存。完整的文件查找、解码与缩放均在后台完成。 */
+@Composable
+private fun StudioAssetThumb(filename: String, description: String?, pattern: Boolean) {
     val context = LocalContext.current
-    if (filename.isBlank()) {
-        Box(Modifier.size(24.dp).clip(CircleShape).background(Color.White))
-        return
+    var bitmap by remember(filename, pattern) {
+        val cached = if (pattern) BrushPatternDecoder.cachedThumb(filename) else BrushTipDecoder.cachedThumb(filename)
+        mutableStateOf(cached)
     }
-    val cached = remember(filename) { BrushTipDecoder.loadTip(context, filename, TIP_THUMB_MAX) }
-    var bmp by remember(filename) { mutableStateOf(cached) }
-    LaunchedEffect(filename) {
-        if (bmp == null) {
-            bmp = withContext(Dispatchers.IO) { BrushTipDecoder.loadTip(context, filename, TIP_THUMB_MAX) }
+    if (filename.isNotBlank() && bitmap == null) {
+        LaunchedEffect(filename, pattern) {
+            bitmap = withContext(thumbnailDispatcher) {
+                if (pattern) BrushPatternDecoder.loadPattern(context, filename, TIP_THUMB_MAX)
+                else BrushTipDecoder.loadTip(context, filename, TIP_THUMB_MAX)
+            }
         }
     }
-    if (bmp != null) {
+    val image = bitmap
+    val opacity by animateFloatAsState(
+        if (image != null) 1f else 0f, RevoTheme.motion.effects(125), label = "studioThumbnail",
+    )
+    if (image != null) {
         Image(
-            bitmap = bmp!!.asImageBitmap(),
-            contentDescription = contentDescription,
-            modifier = Modifier.fillMaxSize().padding(2.dp),
+            bitmap = remember(image) { image.asImageBitmap() },
+            contentDescription = description,
+            modifier = Modifier.fillMaxSize().padding(2.dp).graphicsLayer { alpha = opacity },
         )
     } else {
-        Box(Modifier.size(24.dp).clip(CircleShape).background(Color.White))
+        val shape = if (pattern) PaintCornerShape(RevoTheme.corners.xs) else CircleShape
+        Box(Modifier.size(24.dp).background(RevoTheme.colors.subText.copy(alpha = .16f), shape))
     }
 }
 
@@ -287,6 +277,9 @@ internal object BrushPatternDecoder {
             trim(aggressive)
         }
     }
+
+    fun cachedThumb(filename: String): Bitmap? =
+        cache.get("$filename@$TIP_THUMB_MAX")?.takeUnless { it.isRecycled }
 
     fun trim(aggressive: Boolean) {
         if (aggressive) cache.evictAll() else cache.trimToSize(MAX_CACHE_BYTES / 3)
@@ -416,31 +409,6 @@ internal fun buildPatternItems(context: Context): List<PatternItem> {
 }
 
 @Composable
-internal fun PatternThumb(filename: String, contentDescription: String?) {
-    val context = LocalContext.current
-    if (filename.isBlank()) {
-        Box(Modifier.size(24.dp).clip(PaintCornerShape(RevoTheme.corners.xs)).background(RevoTheme.colors.panel))
-        return
-    }
-    val cached = remember(filename) { BrushPatternDecoder.loadPattern(context, filename, TIP_THUMB_MAX) }
-    var bmp by remember(filename) { mutableStateOf(cached) }
-    LaunchedEffect(filename) {
-        if (bmp == null) {
-            bmp = withContext(Dispatchers.IO) { BrushPatternDecoder.loadPattern(context, filename, TIP_THUMB_MAX) }
-        }
-    }
-    if (bmp != null) {
-        Image(
-            bitmap = bmp!!.asImageBitmap(),
-            contentDescription = contentDescription,
-            modifier = Modifier.fillMaxSize().padding(2.dp),
-        )
-    } else {
-        Box(Modifier.size(24.dp).clip(PaintCornerShape(RevoTheme.corners.xs)).background(RevoTheme.colors.panel))
-    }
-}
-
-@Composable
 internal fun BrushPatternPickerModal(
     allPatterns: List<PatternItem>,
     currentPattern: String,
@@ -567,9 +535,9 @@ internal fun BrushPatternPickerModal(
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier
+                                modifier = Modifier.reorderableGridMotion(this)
                                     .pressScale(itemInteraction)
-                                    .clip(Theme.cornerShape(10.dp))
+                                    .clip(PaintCornerShape(RevoTheme.corners.sm))
                                     .background(if (isSelected) colors.accent.copy(alpha = 0.18f) else colors.panelHi)
                                     .clickable(interactionSource = itemInteraction, indication = null) {
                                         onSelectPattern(item.filename)
@@ -579,11 +547,11 @@ internal fun BrushPatternPickerModal(
                                 Box(
                                     modifier = Modifier
                                         .size(56.dp)
-                                        .clip(Theme.cornerShape(6.dp))
+                                        .clip(PaintCornerShape(RevoTheme.corners.xs))
                                         .background(colors.panel),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(Theme.cornerShape(6.dp)))
+                                    CheckerboardBackground(modifier = Modifier.fillMaxSize())
                                     PatternThumb(item.filename, item.name)
                                 }
                                 Text(

@@ -16,18 +16,10 @@ import com.reverie.paint.core.brushstore.ResourceStore
 import com.reverie.paint.model.BrushReorderLogic
 import java.io.IOException
 import android.graphics.Bitmap
-import android.os.Handler
-import android.os.HandlerThread
 import android.os.Looper
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
 import java.io.File
@@ -228,14 +220,14 @@ import kotlinx.coroutines.withContext
     }
 
     internal fun PaintViewModel.commitBrushOrderFromView(
-        draggedName: String,
-        reorderedViewNames: List<String>,
+        draggedId: String,
+        reorderedViewIds: List<String>,
     ) {
         val newList = BrushReorderLogic.commitMovedItemByKey(
             fullItems = brushPresets,
-            draggedKey = draggedName,
-            reorderedSubsetKeys = reorderedViewNames,
-            keySelector = { it.name },
+            draggedKey = draggedId,
+            reorderedSubsetKeys = reorderedViewIds,
+            keySelector = { it.id },
         )
         if (newList === brushPresets) return
         brushPresets = newList

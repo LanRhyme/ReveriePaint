@@ -2,6 +2,7 @@
 package com.reverie.paint.ui.components.transition
 
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.grid.LazyGridItemScope
 import androidx.compose.ui.Modifier
 import com.reverie.paint.ui.theme.Motion
 
@@ -19,6 +20,18 @@ internal fun Modifier.reorderableRowMotion(
             fadeInSpec = if (fade) Motion.effects(125) else null,
             placementSpec = Motion.spatial(RowPlacementMillis),
             fadeOutSpec = if (fade) Motion.effects(105) else null,
+        )
+    }
+}
+
+/** 有稳定键的网格在筛选和重排时跟随列表的动效设置。 */
+internal fun Modifier.reorderableGridMotion(scope: LazyGridItemScope): Modifier {
+    if (!Motion.enabled) return this
+    return with(scope) {
+        this@reorderableGridMotion.animateItem(
+            fadeInSpec = Motion.effects(120),
+            placementSpec = Motion.spatial(RowPlacementMillis),
+            fadeOutSpec = Motion.effects(95),
         )
     }
 }

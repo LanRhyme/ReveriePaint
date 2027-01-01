@@ -5,8 +5,6 @@
 package com.reverie.paint.model
 
 import com.reverie.paint.R
-import kotlin.math.max
-import kotlin.math.min
 
 /**
  * 曲线控制点，范围严格归一化于 [0.0, 1.0]
@@ -147,28 +145,59 @@ data class DynamicOptionConfig(
         return sb.toString()
     }
 
-    /**
-     * 对齐 Krita KisCubicCurve / KisCubicSpline 的自然三次样条插值评估
-     * 当只有 2 个控制点时，严格为纯线性插值 (直线)；当 >=3 个点时通过 Thomas 算法求解连续三次样条
-     */
-    fun evaluate(x: Float): Float {
-        val clampedX = x.coerceIn(0f, 1f)
-        if (points.isEmpty()) return clampedX
-        val sorted = points.sortedBy { it.x }
-        if (clampedX <= sorted.first().x) return sorted.first().y
-        if (clampedX >= sorted.last().x) return sorted.last().y
+    // 配置更新通过 copy(points = ...) 产生新实例。仅在预览实际需要采样时求解。
+    private val response by lazy { BrushResponseCurve(points) }
 
-        val n = sorted.size - 1
-        // 2 个点时，严格按纯直线段线性计算，绝不加入人造平滑 / S 弯曲
-        if (n == 1) {
-            val p0 = sorted[0]
-            val p1 = sorted[1]
-            val dx = p1.x - p0.x
-            if (dx <= 0.0001f) return p0.y
-            val t = (clampedX - p0.x) / dx
-            return (p0.y + (p1.y - p0.y) * t).coerceIn(0f, 1f)
+    fun evaluate(x: Float): Float = response.evaluate(x)
+
+    companion object {
+        fun defaultFor(optionKey: String): DynamicOptionConfig {
+            val defSensor = when (optionKey.lowercase()) {
+                "rotation" -> BrushSensor.DRAWING_ANGLE.id
+                "scatter", "h", "s", "v", "hue", "sat", "saturation", "val", "value" -> BrushSensor.FUZZY.id
+                else -> BrushSensor.PRESSURE.id
+            }
+            return DynamicOptionConfig(
+                optionKey = optionKey,
+                enabled = false,
+                sensorId = defSensor,
+                points = CurvePreset.LINEAR.createPoints(),
+                strength = 1.0f,
+            )
         }
 
+        /**
+         * 从 Krita 格式反序列化点列表
+         */
+        fun parseKritaCurve(curveStr: String): List<CurvePoint> {
+            val trimmed = curveStr.trim()
+            if (trimmed.isBlank()) return CurvePreset.LINEAR.createPoints()
+            val tokens = trimmed.split(';').map { it.trim() }.filter { it.isNotEmpty() }
+            val parsed = mutableListOf<CurvePoint>()
+            for (t in tokens) {
+                val parts = t.split(',')
+                if (parts.size == 2) {
+                    val x = parts[0].toFloatOrNull()
+                    val y = parts[1].toFloatOrNull()
+                    if (x != null && y != null) {
+                        parsed.add(CurvePoint.of(x, y))
+                    }
+                }
+            }
+            if (parsed.size < 2) return CurvePreset.LINEAR.createPoints()
+            return parsed.sortedBy { it.x }
+        }
+    }
+}
+
+/** 以控制点快照为单位预计算样条，预览和试笔时不再对每个采样点排序、分配工作数组。 */
+private class BrushResponseCurve(points: List<CurvePoint>) {
+    private val sorted = points.sortedBy { it.x }
+    private val coefficients = if (sorted.size > 2) solve(sorted.size - 1) else null
+
+    private class Coefficients(val a: FloatArray, val b: FloatArray, val c: FloatArray, val d: FloatArray)
+
+    private fun solve(n: Int): Coefficients {
         // >= 3 个点: 求解 Krita 自然三次样条 (自然边界条件 c[0]=0, c[n]=0)
         val h = FloatArray(n)
         val a = FloatArray(n + 1)
@@ -222,7 +251,31 @@ data class DynamicOptionConfig(
             d[i] = (c[i + 1] - c[i]) / h[i]
             b[i] = (a[i + 1] - a[i]) / h[i] - 0.5f * c[i] * h[i] - (1f / 6f) * d[i] * h[i] * h[i]
         }
+        return Coefficients(a, b, c, d)
+    }
 
+    fun evaluate(x: Float): Float {
+        val clampedX = if (x.isNaN()) 0f else x.coerceIn(0f, 1f)
+        if (sorted.isEmpty()) return clampedX
+        if (clampedX <= sorted.first().x) return sorted.first().y
+        if (clampedX >= sorted.last().x) return sorted.last().y
+
+        val n = sorted.size - 1
+        // 2 个点时，严格按纯直线段线性计算，绝不加入人造平滑 / S 弯曲
+        if (n == 1) {
+            val p0 = sorted[0]
+            val p1 = sorted[1]
+            val dx = p1.x - p0.x
+            if (dx <= 0.0001f) return p0.y
+            val t = (clampedX - p0.x) / dx
+            return (p0.y + (p1.y - p0.y) * t).coerceIn(0f, 1f)
+        }
+
+        val curve = checkNotNull(coefficients)
+        val a = curve.a
+        val b = curve.b
+        val c = curve.c
+        val d = curve.d
         var seg = 0
         while (seg < n - 1 && sorted[seg + 1].x < clampedX) {
             seg++
@@ -231,44 +284,5 @@ data class DynamicOptionConfig(
         val dx = clampedX - sorted[seg].x
         val y = a[seg] + b[seg] * dx + 0.5f * c[seg] * dx * dx + (1f / 6f) * d[seg] * dx * dx * dx
         return y.coerceIn(0f, 1f)
-    }
-
-    companion object {
-        fun defaultFor(optionKey: String): DynamicOptionConfig {
-            val defSensor = when (optionKey.lowercase()) {
-                "rotation" -> BrushSensor.DRAWING_ANGLE.id
-                "scatter", "h", "s", "v", "hue", "sat", "saturation", "val", "value" -> BrushSensor.FUZZY.id
-                else -> BrushSensor.PRESSURE.id
-            }
-            return DynamicOptionConfig(
-                optionKey = optionKey,
-                enabled = false,
-                sensorId = defSensor,
-                points = CurvePreset.LINEAR.createPoints(),
-                strength = 1.0f,
-            )
-        }
-
-        /**
-         * 从 Krita 格式反序列化点列表
-         */
-        fun parseKritaCurve(curveStr: String): List<CurvePoint> {
-            val trimmed = curveStr.trim()
-            if (trimmed.isBlank()) return CurvePreset.LINEAR.createPoints()
-            val tokens = trimmed.split(';').map { it.trim() }.filter { it.isNotEmpty() }
-            val parsed = mutableListOf<CurvePoint>()
-            for (t in tokens) {
-                val parts = t.split(',')
-                if (parts.size == 2) {
-                    val x = parts[0].toFloatOrNull()
-                    val y = parts[1].toFloatOrNull()
-                    if (x != null && y != null) {
-                        parsed.add(CurvePoint.of(x, y))
-                    }
-                }
-            }
-            if (parsed.size < 2) return CurvePreset.LINEAR.createPoints()
-            return parsed.sortedBy { it.x }
-        }
     }
 }

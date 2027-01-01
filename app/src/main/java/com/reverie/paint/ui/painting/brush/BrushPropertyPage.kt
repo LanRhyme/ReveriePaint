@@ -6,7 +6,6 @@ package com.reverie.paint.ui.painting.brush
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,8 +38,9 @@ fun BrushPropertyPage(
     onBack: () -> Unit,
     onReset: (BrushPresetInfo) -> Unit,
     onOpenStudio: () -> Unit = {},
+    thumbnail: @Composable (BrushPresetInfo) -> Modifier = { Modifier },
 ) {
-    val preset = vm.brushPresets.firstOrNull { it.index == presetIndex }
+    val preset = vm.brushPresets.brushAtNativeIndex(presetIndex)
     var showBlendPicker by remember { mutableStateOf(false) }
 
     val canonicalOp = BrushCompositeIds.canonical(vm.brushCompositeOp)
@@ -154,7 +154,7 @@ fun BrushPropertyPage(
             ) {
                 val bmp = rememberPresetThumb(preset)
                 Box(
-                    modifier = Modifier
+                    modifier = (if (preset == null) Modifier else thumbnail(preset))
                         .size(44.dp)
                         .clip(Theme.cornerShape(8.dp))
                         .background(Morandi.panel),

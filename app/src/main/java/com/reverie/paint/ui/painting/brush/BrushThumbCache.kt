@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalResources
 import com.reverie.paint.core.BrushPresetInfo
 import com.reverie.paint.core.BrushStrokePreviewCache
 import com.reverie.paint.core.BrushThumbCache
@@ -31,6 +32,7 @@ fun rememberPresetThumb(preset: BrushPresetInfo?): Bitmap? {
 @Composable
 fun rememberPresetThumb(key: String, filePath: String, thumbVersion: Long = 0L): Bitmap? {
     if (key.isBlank()) return null
+    val assets = LocalResources.current.assets
     val cached = BrushThumbCache.getFast(key)
     var bmp by remember(key, filePath, thumbVersion) { mutableStateOf(cached) }
     if (cached != null && bmp !== cached) {
@@ -42,7 +44,7 @@ fun rememberPresetThumb(key: String, filePath: String, thumbVersion: Long = 0L):
             bmp = fast
         } else if (filePath.isNotBlank() && !BrushThumbCache.isMarkedEmpty(key)) {
             val decoded = withContext(Dispatchers.IO) {
-                BrushThumbCache.getFromFile(key, filePath)
+                BrushThumbCache.getFromFile(key, filePath, openAsset = assets::open)
             }
             bmp = decoded
         }

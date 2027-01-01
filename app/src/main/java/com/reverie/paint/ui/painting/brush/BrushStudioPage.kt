@@ -4,27 +4,22 @@
 
 package com.reverie.paint.ui.painting.brush
 
-import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -39,18 +34,16 @@ import com.reverie.paint.ui.painting.PaintingMenuIcon
 import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.PaintCornerShape
-import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.ui.theme.systemHoverIcon
+import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.RevoTopRightScrollIndicator
-import com.reverie.paint.ui.theme.systemHoverIcon
-import dev.chrisbanes.haze.HazeState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import top.reverienook.revo.ui.pressScale
 
 enum class StudioTab(val titleRes: Int, val iconRes: Int) {
@@ -180,6 +173,7 @@ fun BrushStudioPage(
     var scratchpadVisible by remember { mutableStateOf(true) }
     var scratchpadExpanded by remember { mutableStateOf(false) }
     val scratchpadSession = remember { ScratchpadSessionState(vm.brushColor) }
+    val tabScrolls = remember { StudioTab.entries.associateWith { ScrollState(0) } }
 
 
 
@@ -367,33 +361,31 @@ fun BrushStudioPage(
             // ---- 参数面板卡片内容 ----
             @Composable
             fun ParameterCards(modifier: Modifier = Modifier) {
-                val paramScroll = rememberScrollState()
-                Box(modifier = modifier) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(paramScroll)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                    ) {
-                    // W-16：迁移时标 migrated_possibly_modified 的导入笔刷，提示原件可能被旧版改写过
-                    val possiblyModified = preset?.id?.let { com.reverie.paint.core.brushstore.BrushApplicability.possiblyModified(it) } == true
-                    if (possiblyModified) {
-                        Text(
-                            stringResource(R.string.brush_possibly_modified_hint),
-                            color = colors.accent,
-                            fontSize = 11.sp,
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                        )
-                    }
-                    PanelContent(
-                        targetState = selectedTab,
-                        depth = { it.ordinal },
-                        label = "studioTabAnim",
-                    ) { tab ->
+                PanelContent(
+                    targetState = selectedTab,
+                    modifier = modifier,
+                    depth = { it.ordinal },
+                    label = "studioTabAnim",
+                    resize = false,
+                ) { tab ->
+                    val paramScroll = tabScrolls.getValue(tab)
+                    Box(Modifier.fillMaxSize()) {
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
+                            Modifier.fillMaxSize().verticalScroll(paramScroll)
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
+                            // W-16：导入笔刷可能被旧版改写
+                            val possiblyModified = preset?.id?.let {
+                                com.reverie.paint.core.brushstore.BrushApplicability.possiblyModified(it)
+                            } == true
+                            if (possiblyModified) {
+                                Text(
+                                    stringResource(R.string.brush_possibly_modified_hint),
+                                    color = colors.accent,
+                                    fontSize = 11.sp,
+                                )
+                            }
                             when (tab) {
                                 StudioTab.GENERAL -> GeneralTabContent(
                                     vm = vm,
@@ -465,15 +457,14 @@ fun BrushStudioPage(
                                 )
                             }
                         }
+                        RevoTopRightScrollIndicator(
+                            scrollState = paramScroll,
+                            topPadding = 8.dp,
+                            endPadding = 4.dp,
+                            minOverflowRatio = 0.75f,
+                            minOverflowDp = 180.dp,
+                        )
                     }
-                    }
-                    RevoTopRightScrollIndicator(
-                        scrollState = paramScroll,
-                        topPadding = 8.dp,
-                        endPadding = 4.dp,
-                        minOverflowRatio = 0.75f,
-                        minOverflowDp = 180.dp,
-                    )
                 }
             }
 
@@ -486,7 +477,7 @@ fun BrushStudioPage(
                         .fillMaxWidth()
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                         .pressScale(barInteraction)
-                        .clip(Theme.cornerShape(10.dp))
+                        .clip(PaintCornerShape(RevoTheme.corners.sm))
                         .background(colors.panel)
                         .clickable(interactionSource = barInteraction, indication = null) { scratchpadVisible = true }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -507,48 +498,7 @@ fun BrushStudioPage(
                     // 宽屏模式：左侧参数区（内含 148dp 导航导轨 + 参数卡片）+ 右侧全高试画板
                     Row(modifier = Modifier.fillMaxSize()) {
                         Row(modifier = Modifier.weight(1.22f).fillMaxHeight()) {
-                            // 148dp 导轨
-                            Column(
-                                modifier = Modifier
-                                    .width(148.dp)
-                                    .fillMaxHeight()
-                                    .background(panelBg)
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(vertical = 10.dp, horizontal = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                StudioTab.entries.forEach { tab ->
-                                    val sel = tab == selectedTab
-                                    val navInteraction = remember { MutableInteractionSource() }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .pressScale(navInteraction)
-                                            .clip(PaintCornerShape(RevoTheme.corners.md))
-                                            .background(
-                                                if (sel) colors.accent.copy(alpha = 0.14f) else Color.Transparent,
-                                            )
-                                            .clickable(interactionSource = navInteraction, indication = null) { selectedTab = tab }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Icon(
-                                            painterResource(tab.iconRes),
-                                            contentDescription = null,
-                                            tint = if (sel) colors.accent else textSub,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Spacer(Modifier.width(10.dp))
-                                        Text(
-                                            text = stringResource(tab.titleRes),
-                                            color = if (sel) colors.accent else textMain,
-                                            fontSize = 13.5.sp,
-                                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-                            }
+                            BrushStudioNavigation(selectedTab, wide = true, panel = panelBg) { selectedTab = it }
 
                             Box(
                                 modifier = Modifier
@@ -576,73 +526,34 @@ fun BrushStudioPage(
                         )
                     }
                 } else {
-                    // 窄屏/手机模式：顶部自适应居中滚动 Tab 胶囊栏 + 折叠式试画卡片 + 参数区
-                    val tabListState = rememberLazyListState()
-                    LaunchedEffect(selectedTab) {
-                        tabListState.animateScrollToItem(selectedTab.ordinal)
-                    }
+                    // 窄屏可横滑标签，试画板与参数内容分别保持状态。
                     Column(modifier = Modifier.fillMaxSize()) {
-                        LazyRow(
-                            state = tabListState,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(panelBg),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            items(StudioTab.entries) { tab ->
-                                val sel = tab == selectedTab
-                                val tabInteraction = remember { MutableInteractionSource() }
-                                Box(
-                                    modifier = Modifier
-                                        .pressScale(tabInteraction)
-                                        .clip(Theme.cornerShape(10.dp))
-                                        .background(if (sel) colors.accent.copy(alpha = 0.16f) else colors.panelHi)
-                                        .clickable(interactionSource = tabInteraction, indication = null) { selectedTab = tab }
-                                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    ) {
-                                        Icon(
-                                            painterResource(tab.iconRes),
-                                            contentDescription = null,
-                                            tint = if (sel) colors.accent else textSub,
-                                            modifier = Modifier.size(13.dp),
-                                        )
-                                        Text(
-                                            stringResource(tab.titleRes),
-                                            color = if (sel) colors.accent else textMain,
-                                            fontSize = 11.5.sp,
-                                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        BrushStudioNavigation(selectedTab, wide = false, panel = panelBg) { selectedTab = it }
 
                         Box(Modifier.fillMaxWidth().height(0.8.dp).background(colors.text.copy(alpha = 0.06f)))
 
-                        if (scratchpadVisible) {
-                            // 固定档位切换高度，避免 animateDpAsState 每帧触发 onSizeChanged 导致试画板重建/闪烁风暴
-                            val scratchpadHeight = if (scratchpadExpanded) 220.dp else 140.dp
-                            BrushStudioScratchpadPanel(
-                                vm = vm,
-                                session = scratchpadSession,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(scratchpadHeight)
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                isCollapsible = true,
-                                isExpanded = scratchpadExpanded,
-                                onToggleExpanded = { scratchpadExpanded = !scratchpadExpanded },
-                                onClose = { scratchpadVisible = false },
-                                onImportThumbnail = { importThumbnailLauncher.launch("image/*") },
-                            )
-                        } else {
-                            CollapsedScratchpadBar()
+                        PanelContent(
+                            targetState = scratchpadVisible,
+                            label = "studioScratchpadVisibility",
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { visible ->
+                            if (visible) {
+                                BrushStudioScratchpadPanel(
+                                    vm = vm,
+                                    session = scratchpadSession,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 220.dp)
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    isCollapsible = true,
+                                    isExpanded = scratchpadExpanded,
+                                    onToggleExpanded = { scratchpadExpanded = !scratchpadExpanded },
+                                    onClose = { scratchpadVisible = false },
+                                    onImportThumbnail = { importThumbnailLauncher.launch("image/*") },
+                                )
+                            } else {
+                                CollapsedScratchpadBar()
+                            }
                         }
 
                         Box(Modifier.fillMaxWidth().height(0.8.dp).background(colors.text.copy(alpha = 0.06f)))

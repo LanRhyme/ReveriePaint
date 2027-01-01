@@ -115,4 +115,29 @@ class BrushDynamicsTest {
         assertEquals(BrushSensor.DRAWING_ANGLE.id, DynamicOptionConfig.defaultFor("rotation").sensorId)
         assertEquals(BrushSensor.PRESSURE.id, DynamicOptionConfig.defaultFor("size").sensorId)
     }
+
+    @Test
+    fun `sampling an edited copy rebuilds its curve without changing the original`() {
+        val points = listOf(CurvePoint(0f, 0f), CurvePoint(.5f, 1f), CurvePoint(1f, 0f))
+        val original = DynamicOptionConfig("Size", points = points.reversed())
+        assertEquals(.6875f, original.evaluate(.25f), .00001f)
+        val changed = original.copy(points = CurvePreset.LINEAR.createPoints())
+        assertEquals(.25f, changed.evaluate(.25f), 0f)
+        assertEquals(.6875f, original.evaluate(.75f), .00001f)
+        assertEquals(.6875f, original.evaluate(.25f), .00001f)
+    }
+
+    @Test
+    fun `empty single and repeated controls produce bounded previews`() {
+        val empty = DynamicOptionConfig("Flow", points = emptyList())
+        assertEquals(.6f, empty.evaluate(.6f), 0f)
+        assertEquals(0f, empty.evaluate(Float.NaN), 0f)
+        val single = empty.copy(points = listOf(CurvePoint(.2f, .8f)))
+        assertEquals(.8f, single.evaluate(Float.NaN), 0f)
+        assertEquals(.8f, single.evaluate(1f), 0f)
+        val duplicate = single.copy(
+            points = listOf(CurvePoint(0f, 0f), CurvePoint(.4f, .2f), CurvePoint(.4f, .8f), CurvePoint(1f, 1f)),
+        )
+        for (i in -10..110) assertTrue(duplicate.evaluate(i / 100f) in 0f..1f)
+    }
 }
