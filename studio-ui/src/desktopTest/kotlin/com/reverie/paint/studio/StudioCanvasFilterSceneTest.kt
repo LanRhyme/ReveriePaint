@@ -26,6 +26,7 @@ import com.reverie.paint.document.LayerAdjustment
 import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoStyle
 import top.reverienook.revo.ui.RevoTheme
+import com.reverie.paint.model.PenTilt
 import kotlin.test.*
 
 class StudioCanvasFilterSceneTest {
@@ -37,11 +38,17 @@ class StudioCanvasFilterSceneTest {
         }
         val strokes = mutableListOf<Offset>()
         val input = object : CanvasInput {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+            override fun down(
+                x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+                density: Float, isStylus: Boolean, tilt: PenTilt,
+            ) {
                 assertEquals(StudioTool.Brush, tool)
                 strokes.add(Offset(x, y))
             }
-            override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
+            override fun move(
+                x: Float, y: Float, pressure: Float, time: Long,
+                isStylus: Boolean, tilt: PenTilt,
+            ) = Unit
             override fun up() = Unit
             override fun cancel() = Unit
         }

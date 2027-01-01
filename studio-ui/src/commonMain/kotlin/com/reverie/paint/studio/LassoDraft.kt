@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.reverie.paint.model.LassoSubMode
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.studio.resources.*
 import kotlin.math.hypot
@@ -234,10 +235,13 @@ internal class LassoInput(
     private var captured = false
     private var pendingVertex = false
 
-    override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+    override fun down(
+        x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+        density: Float, isStylus: Boolean, tilt: PenTilt,
+    ) {
         captured = tool == StudioTool.SelectPolygon ||
             (tool == StudioTool.Lasso && state.lasso.mode != LassoSubMode.FREEHAND)
-        if (!captured) return input.down(x, y, pressure, tool, time, density, isStylus)
+        if (!captured) return input.down(x, y, pressure, tool, time, density, isStylus, tilt)
         if (state.busy) return
         if (tool == StudioTool.SelectPolygon) {
             pendingVertex = state.lasso.addVertex(state.document, Offset(x, y))
@@ -249,8 +253,11 @@ internal class LassoInput(
         if (state.lasso.active) state.history.dismiss()
     }
 
-    override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
-        if (captured) state.lasso.move(Offset(x, y)) else input.move(x, y, pressure, time, isStylus)
+    override fun move(
+        x: Float, y: Float, pressure: Float, time: Long,
+        isStylus: Boolean, tilt: PenTilt,
+    ) {
+        if (captured) state.lasso.move(Offset(x, y)) else input.move(x, y, pressure, time, isStylus, tilt)
     }
 
     override fun up() {

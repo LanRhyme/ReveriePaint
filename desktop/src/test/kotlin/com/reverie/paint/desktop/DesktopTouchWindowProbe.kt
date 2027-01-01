@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntSize
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.studio.*
 import java.awt.EventQueue
 import java.awt.Point
@@ -63,7 +64,10 @@ object DesktopTouchWindowProbe {
         private var canceled = 0
         private var active = false
 
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+        override fun down(
+            x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+            density: Float, isStylus: Boolean, tilt: PenTilt,
+        ) {
             check(!active && tool == state.tool)
             active = true
             starts += Offset(x, y)
@@ -93,7 +97,10 @@ object DesktopTouchWindowProbe {
             EventQueue.invokeLater { duplicateDelivered = true }
         }
 
-        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
+        override fun move(
+            x: Float, y: Float, pressure: Float, time: Long,
+            isStylus: Boolean, tilt: PenTilt,
+        ) {
             check(active)
             moves += Offset(x, y)
         }

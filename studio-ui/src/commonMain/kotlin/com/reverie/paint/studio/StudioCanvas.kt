@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.isSpecified
 import com.reverie.paint.model.CanvasDecorGeometry
 import com.reverie.paint.model.CanvasEditAction
 import com.reverie.paint.model.DragAction
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.QuickShapeViewportGesture
 import com.reverie.paint.model.computeEyedropperOffsetXDp
 import com.reverie.paint.model.computeEyedropperOffsetYDp
@@ -61,11 +62,17 @@ interface CanvasInput {
     val cursorPressure: Float get() = 1f
     /** The live enclosure belongs to the captured gesture, independently of the selected tool. */
     val enclosePreview: FreehandPath? get() = null
-    fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long = 0L, density: Float = 1f, isStylus: Boolean = false)
+    fun down(
+        x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long = 0L,
+        density: Float = 1f, isStylus: Boolean = false, tilt: PenTilt = PenTilt.Upright,
+    )
     fun longPressPick(x: Float, y: Float) = down(x, y, 1f, StudioTool.Picker)
     fun selectLayerAtPoint(anchor: Offset, x: Float, y: Float) {}
     fun canvasEditCapabilities(result: (available: Boolean, capabilities: Int) -> Unit) = result(false, 0)
-    fun move(x: Float, y: Float, pressure: Float, time: Long = 0L, isStylus: Boolean = false)
+    fun move(
+        x: Float, y: Float, pressure: Float, time: Long = 0L, isStylus: Boolean = false,
+        tilt: PenTilt = PenTilt.Upright,
+    )
     fun up()
     /** Finish immediately. Only hosts that can safely retract this exact tap opt in. */
     fun upForDoubleTap(): CanvasTap? {
@@ -328,8 +335,10 @@ internal class PendingCanvasPress(
     private val slop = sampling.longPressSlopDp * density
     val remaining get() = delay - start.elapsedNow().inWholeMilliseconds
     fun moved(to: Offset) = (to - point).getDistanceSquared() > slop * slop
-    fun draw(input: CanvasInput, doc: FloatArray, penPressure: Float? = null, isStylus: Boolean = false) =
-        input.down(doc[0], doc[1], penPressure ?: pressure, tool, time, density, isStylus)
+    fun draw(
+        input: CanvasInput, doc: FloatArray, penPressure: Float? = null,
+        isStylus: Boolean = false, tilt: PenTilt = PenTilt.Upright,
+    ) = input.down(doc[0], doc[1], penPressure ?: pressure, tool, time, density, isStylus, tilt)
 }
 
 private fun StudioState.canHoldPen() = when (sampling.longPressAction) {
@@ -786,7 +795,9 @@ private fun Modifier.canvasInput(
                             if (state.keyboard.pendingPress != null) {
                                 Gesture.Pending
                             } else {
-                                input.down(doc[0], doc[1], pressure, tool, change.uptimeMillis, density, isPen)
+                                input.down(
+                                    doc[0], doc[1], pressure, tool, change.uptimeMillis, density, isPen, tablet.tilt,
+                                )
                                 if (isPen && canHold && state.canHoldPen()) {
                                     state.keyboard.pendingPress = PendingCanvasPress(
                                         point, tool, pressure, change.uptimeMillis, density, state.sampling,
@@ -819,7 +830,9 @@ private fun Modifier.canvasInput(
                         }
                         state.keyboard.pendingPress = null
                         mapPoint(pending.point)
-                        pending.draw(input, doc, if (tablet.active) pressure else null, tablet.isStylus(change))
+                        pending.draw(
+                            input, doc, if (tablet.active) pressure else null, tablet.isStylus(change), tablet.tilt,
+                        )
                         // The first OS pressure packet may arrive on the first small mouse move.
                         if (tablet.active && state.canHoldPen()) state.keyboard.pendingPress = pending
                         gesture = Gesture.Draw
@@ -861,7 +874,9 @@ private fun Modifier.canvasInput(
                             draft.constrained = constrained
                             // Fill and color selection share the down point until a 12 dp move starts preview.
                             if (!adjusting || drag.visible) {
-                                input.move(doc[0], doc[1], pressure, change.uptimeMillis, tablet.isStylus(change))
+                                input.move(
+                                    doc[0], doc[1], pressure, change.uptimeMillis, tablet.isStylus(change), tablet.tilt,
+                                )
                             }
                         }
                         last = point

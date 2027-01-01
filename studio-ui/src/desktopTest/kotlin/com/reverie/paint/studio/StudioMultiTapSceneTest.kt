@@ -11,6 +11,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.scene.ComposeScenePointer
 import com.reverie.paint.model.GestureAction
 import com.reverie.paint.model.GestureTrigger
+import com.reverie.paint.model.PenTilt
 import kotlin.test.*
 
 class StudioMultiTapSceneTest {
@@ -19,8 +20,14 @@ class StudioMultiTapSceneTest {
     }
     private val commands = mutableListOf<Command>()
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) = Unit
-        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
+        override fun down(
+            x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+            density: Float, isStylus: Boolean, tilt: PenTilt,
+        ) = Unit
+        override fun move(
+            x: Float, y: Float, pressure: Float, time: Long,
+            isStylus: Boolean, tilt: PenTilt,
+        ) = Unit
         override fun cancel() = Unit
         override fun up() = fail("A contact group must not commit a stroke")
     }

@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.*
 import com.reverie.paint.model.GradientHandleId
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
@@ -45,10 +46,16 @@ class StudioGradientPanelSceneTest {
 
     @Test fun everyWorkspaceCanAdjustAcceptAndDiscardThePendingGradient() {
         val input = object : CanvasInput {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+            override fun down(
+                x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+                density: Float, isStylus: Boolean, tilt: PenTilt,
+            ) {
                 fail("A gradient toolbar click reached the canvas")
             }
-            override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
+            override fun move(
+                x: Float, y: Float, pressure: Float, time: Long,
+                isStylus: Boolean, tilt: PenTilt,
+            ) = Unit
             override fun up() = Unit
             override fun cancel() = Unit
         }

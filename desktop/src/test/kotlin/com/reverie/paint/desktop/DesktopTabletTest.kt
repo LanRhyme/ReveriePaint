@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.studio.StudioState
 import com.reverie.paint.studio.home.TabletProtocol
 import com.reverie.paint.studio.home.TabletSettings
@@ -253,16 +254,61 @@ class DesktopTabletTest {
     private fun reader(settings: TabletSettings = TabletSettings(true).apply { readers = 1 }) =
         TabletReaderStatus(settings) { error("Matching must not query native readers") }
 
+    private fun axes(x: Float, y: Float, index: Int = 0) {
+        val offset = TabletSamples.TILT_OFFSET + index * 2
+        samples.buffer[offset] = x
+        samples.buffer[offset + 1] = y
+    }
+
+    @Test fun tiltAndPressureAreMatchedAsOnePacketAcrossPollingTheSamePixelTwice() {
+        packet(40f, .2f, age = 8f)
+        axes(-32f, 74f)
+        packet(40f, .4f, 1, age = 2f)
+        axes(3.25f, -6f, 1)
+        samples.accept(2, 1010L)
+        packet(50f, .75f, age = 0f)
+        axes(Float.NaN, -90f)
+        samples.accept(1, 1012L)
+        assertEquals(.2f, samples.match(40f, 25f, 1002L, 1012L))
+        assertEquals(PenTilt.of(-32f, 60f), samples.matchedTilt)
+        assertEquals(.4f, samples.match(40f, 25f, 1008L, 1012L))
+        assertEquals(PenTilt.of(3.25f, -6f), samples.matchedTilt)
+        assertEquals(.75f, samples.match(50f, 25f, 1012L, 1012L))
+        assertEquals(0f, samples.matchedTilt.x)
+        assertEquals(-60f, samples.matchedTilt.y)
+        assertNull(samples.match(50f, 25f, 1012L, 1012L))
+        assertEquals(PenTilt.Upright, samples.matchedTilt)
+    }
+
+    @Test fun ringWrapDropsTiltAndPressureTogetherAndHandlesTheLastNativeSlot() {
+        for (index in 0 until 64) {
+            packet(index * 10f, .75f, index)
+            axes(-15f, index * .5f, index)
+        }
+        samples.accept(64, 1005L)
+        packet(640f, .5f)
+        axes(42f, 29.5f)
+        samples.accept(1, 1006L)
+        assertNull(samples.match(0f, 25f, 1005L, 1006L))
+        assertEquals(.75f, samples.match(630f, 25f, 1005L, 1006L))
+        assertEquals(PenTilt.of(-15f, 31.5f), samples.matchedTilt)
+        assertEquals(.5f, samples.match(640f, 25f, 1006L, 1006L))
+        assertEquals(PenTilt.of(42f, 29.5f), samples.matchedTilt)
+    }
+
     @Test fun aFourTimesWinTabDragCanLandJustOutsideTheNormalRadius() {
         // The virtual 800 x 600 tablet at (20226, 16917) maps to (247, 155).
         // Windows promotes (246, 154), which JDK 17 rounds down to (61, 38).
         for (protocol in listOf(TabletProtocol.Auto, TabletProtocol.WinTab)) {
             val status = reader(TabletSettings(true).apply { select(protocol); readers = 1 })
             packet(247f, .498f, y = 155f, age = 1f)
+            axes(-2.25f, 20f)
             samples.accept(1, 1010L)
             assertNull(samples.match(244f, 152f, 1009L, 1010L))
             assertEquals(.498f, samples.matchAwt(61, 38, 4.0, 4.0, 1009L, 1010L, status))
+            assertEquals(PenTilt.of(-2.25f, 20f), samples.matchedTilt)
             assertNull(samples.matchAwt(61, 38, 4.0, 4.0, 1009L, 1010L, status))
+            assertEquals(PenTilt.Upright, samples.matchedTilt)
         }
     }
 

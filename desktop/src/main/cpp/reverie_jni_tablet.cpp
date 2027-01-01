@@ -12,6 +12,7 @@
 namespace {
 constexpr int capacity = 64;
 constexpr int stride = 4; // x, y, pressure, age in ms (TabletSamples)
+constexpr int tiltOffset = capacity * stride; // Optional pairs after the legacy sample buffer.
 std::mutex lock;
 std::unique_ptr<desktop::tablet::Source> tablet;
 jlong generation = 0;
@@ -57,15 +58,23 @@ extern "C" JNIEXPORT jint BRIDGE(readTablet)(JNIEnv* env, jobject, jlong token, 
         desktop::tablet::Sample batch[capacity];
         const int count = tablet->read(batch, capacity);
         if (count <= 0 || count > capacity) return count == 0 ? 0 : -1;
-        jfloat buffer[capacity * stride];
+        const bool withTilt = env->GetArrayLength(samples) >= tiltOffset + capacity * 2;
+        jfloat buffer[tiltOffset + capacity * 2];
         for (int i = 0; i < count; ++i) {
             const int at = i * stride;
             buffer[at] = static_cast<float>(batch[i].x);
             buffer[at + 1] = static_cast<float>(batch[i].y);
             buffer[at + 2] = batch[i].pressure;
             buffer[at + 3] = static_cast<float>(batch[i].ageMs);
+            if (withTilt) {
+                buffer[tiltOffset + i * 2] = batch[i].tiltX;
+                buffer[tiltOffset + i * 2 + 1] = batch[i].tiltY;
+            }
         }
         env->SetFloatArrayRegion(samples, 0, count * stride, buffer);
+        if (withTilt && !env->ExceptionCheck()) {
+            env->SetFloatArrayRegion(samples, tiltOffset, count * 2, buffer + tiltOffset);
+        }
         return count;
     } catch (...) {
         return -1;

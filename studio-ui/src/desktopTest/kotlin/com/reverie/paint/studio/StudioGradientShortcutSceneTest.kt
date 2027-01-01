@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.unit.Density
 import com.reverie.paint.model.GradientHandleId
+import com.reverie.paint.model.PenTilt
 import kotlin.test.*
 
 class StudioGradientShortcutSceneTest {
@@ -30,11 +31,17 @@ class StudioGradientShortcutSceneTest {
     }
     private val draft = state.gradientDraft
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+        override fun down(
+            x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+            density: Float, isStylus: Boolean, tilt: PenTilt,
+        ) {
             assertEquals(StudioTool.LinearGradient, tool)
             draft.begin(Offset(x, y), GradientHandleId.NONE)
         }
-        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = draft.move(Offset(x, y))
+        override fun move(
+            x: Float, y: Float, pressure: Float, time: Long,
+            isStylus: Boolean, tilt: PenTilt,
+        ) = draft.move(Offset(x, y))
         override fun up() = draft.release(cancel = false)
         override fun cancel() = draft.release(cancel = true)
     }

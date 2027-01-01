@@ -35,6 +35,7 @@ struct Message {
     bool valid = false;
     bool hasPressure = false;
     UINT32 pressure = 0;
+    INT32 tiltX = 0, tiltY = 0;
 };
 
 template<typename T>
@@ -224,6 +225,10 @@ inline Message currentMessage(const UserApi &user, HWND window, UINT code, WPARA
             (detail.penMask & PEN_MASK_PRESSURE)) {
             message.hasPressure = true;
             message.pressure = detail.pressure;
+            if ((detail.penMask & PEN_MASK_TILT_X) && detail.tiltX >= -90 && detail.tiltX <= 90)
+                message.tiltX = detail.tiltX;
+            if ((detail.penMask & PEN_MASK_TILT_Y) && detail.tiltY >= -90 && detail.tiltY <= 90)
+                message.tiltY = detail.tiltY;
         }
     }
     if (IS_POINTER_CANCELED_WPARAM(wParam)) p.pointerFlags |= POINTER_FLAG_CANCELED;

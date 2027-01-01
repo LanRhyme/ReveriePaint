@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
 import com.reverie.paint.model.CanvasEditAction
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.QuickAction
 import com.reverie.paint.studio.resources.*
 import kotlin.test.*
@@ -29,10 +30,16 @@ class StudioCanvasMenuTest {
     private val queries = mutableListOf<(Boolean, Int) -> Unit>()
     private var strokes = 0
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+        override fun down(
+            x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+            density: Float, isStylus: Boolean, tilt: PenTilt,
+        ) {
             strokes++
         }
-        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {}
+        override fun move(
+            x: Float, y: Float, pressure: Float, time: Long,
+            isStylus: Boolean, tilt: PenTilt,
+        ) {}
         override fun up() {}
         override fun cancel() {}
         override fun canvasEditCapabilities(result: (Boolean, Int) -> Unit) { queries += result }

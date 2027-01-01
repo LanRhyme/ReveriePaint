@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.TransformMode
 import kotlin.test.*
 import top.reverienook.revo.ui.RevoStyle
@@ -34,10 +35,16 @@ class TransformContrastSceneTest {
         }
 
         private val input = object : CanvasInput {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+            override fun down(
+                x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+                density: Float, isStylus: Boolean, tilt: PenTilt,
+            ) {
                 fail("Unexpected brush stroke")
             }
-            override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
+            override fun move(
+                x: Float, y: Float, pressure: Float, time: Long,
+                isStylus: Boolean, tilt: PenTilt,
+            ) = Unit
             override fun up() = Unit
             override fun cancel() = Unit
         }

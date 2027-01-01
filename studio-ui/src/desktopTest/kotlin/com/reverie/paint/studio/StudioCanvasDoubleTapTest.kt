@@ -11,6 +11,7 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.scene.ComposeScenePointer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.workspace.DockItem
 import kotlin.test.*
 
@@ -27,8 +28,14 @@ class StudioCanvasDoubleTapTest {
     private var anchor: Offset? = null
     private var sample: Offset? = null
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) { downs++ }
-        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {}
+        override fun down(
+            x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+            density: Float, isStylus: Boolean, tilt: PenTilt,
+        ) { downs++ }
+        override fun move(
+            x: Float, y: Float, pressure: Float, time: Long,
+            isStylus: Boolean, tilt: PenTilt,
+        ) {}
         override fun up() { ups++ }
         override fun cancel() {}
         override fun upForDoubleTap(): CanvasTap {

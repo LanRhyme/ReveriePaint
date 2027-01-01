@@ -7,6 +7,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.studio.CanvasInput
 import com.reverie.paint.studio.LocalTabletPressureSource
 import com.reverie.paint.studio.StudioCanvas
@@ -43,12 +44,18 @@ object DesktopTabletWindowProbe {
             document = StudioDocument(480, 320, listOf(StudioLayer(1, "Ink", true, false, 255)), 0, false, false, false)
         }
         val input = object : CanvasInput {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+            override fun down(
+                x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+                density: Float, isStylus: Boolean, tilt: PenTilt,
+            ) {
                 check(!ink)
                 ink = true
                 downs.add(pressure)
             }
-            override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
+            override fun move(
+                x: Float, y: Float, pressure: Float, time: Long,
+                isStylus: Boolean, tilt: PenTilt,
+            ) = Unit
             override fun up() {
                 ink = false
                 releases++

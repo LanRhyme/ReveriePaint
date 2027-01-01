@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.semantics.*
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.ShapePivot
 import com.reverie.paint.model.ShapeType
 import com.reverie.paint.model.UiAnimationSpeed
@@ -44,9 +45,13 @@ class StudioShapePanelSceneTest {
     @Test fun everyWorkspaceCanDuplicateCancelAndCommitWithoutDrawingUnderThePanel() {
         val input = object : CanvasInput {
             override fun down(
-                x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean,
+                x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+                density: Float, isStylus: Boolean, tilt: PenTilt,
             ) = fail("Shape panel click reached the canvas")
-            override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
+            override fun move(
+                x: Float, y: Float, pressure: Float, time: Long,
+                isStylus: Boolean, tilt: PenTilt,
+            ) = Unit
             override fun up() = Unit
             override fun cancel() = Unit
         }

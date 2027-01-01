@@ -16,6 +16,7 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.scene.ComposeScenePointer
 import androidx.compose.ui.semantics.*
 import com.reverie.paint.document.*
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.Point2D
 import com.reverie.paint.studio.PaintingPanelSceneTest.Panel
 import com.reverie.paint.studio.resources.*
@@ -51,12 +52,16 @@ class StudioShiftTraceSceneTest {
     private val strokes = mutableListOf<StudioTool>()
     private val input = object : CanvasInput {
         override fun down(
-            x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean,
+            x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+            density: Float, isStylus: Boolean, tilt: PenTilt,
         ) {
             strokes.add(tool)
         }
 
-        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
+        override fun move(
+            x: Float, y: Float, pressure: Float, time: Long,
+            isStylus: Boolean, tilt: PenTilt,
+        ) = Unit
         override fun up() = Unit
         override fun cancel() = Unit
     }

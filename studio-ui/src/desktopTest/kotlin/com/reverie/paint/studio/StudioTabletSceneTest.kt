@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.*
+import com.reverie.paint.model.PenTilt
 import java.awt.Canvas
 import java.awt.event.MouseEvent
 import kotlin.test.*
@@ -24,17 +25,27 @@ class StudioTabletSceneTest {
     private var picked: Offset? = null
     private var reads = 0
     private var eligible = 0
-    private val tablet = TabletPressureSource { event ->
-        reads++
-        assertSame(surface, (event.nativeEvent as MouseEvent).component)
-        current
+    private val tilts = mutableListOf<PenTilt>()
+    private var axes = PenTilt.Upright
+    private val tablet = object : TabletPressureSource {
+        override fun pressure(event: PointerEvent): Float? {
+            reads++
+            assertSame(surface, (event.nativeEvent as MouseEvent).component)
+            return current
+        }
+        override fun matchedTilt() = axes
     }
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+        override fun down(
+            x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+            density: Float, isStylus: Boolean, tilt: PenTilt,
+        ) {
+            tilts += tilt
             stylus += isStylus
             pressures += pressure
         }
-        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
+        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean, tilt: PenTilt) {
+            tilts += tilt
             stylus += isStylus
             pressures += pressure
         }
@@ -94,6 +105,25 @@ class StudioTabletSceneTest {
             render(System.nanoTime() - start).close()
         }
         assertFalse(state.awaitingPick)
+    }
+
+    @Test fun tiltTracksTheMatchedSampleThroughAPendingPressButNeverCrossesToANewMouseStroke() = scene {
+        val first = PenTilt.of(-32f, 7f)
+        val second = PenTilt.of(0f, 54f)
+        mouse(PointerEventType.Press, null, 10)
+        axes = first
+        mouse(PointerEventType.Move, .6f, 20, 401)
+        assertEquals(listOf(first, first), tilts)
+        axes = second
+        mouse(PointerEventType.Move, null, 24, 415)
+        mouse(PointerEventType.Move, .2f, 28, 420)
+        mouse(PointerEventType.Release, null, 32, 420)
+        assertEquals(listOf(first, first, first, second), tilts)
+        state.sampling.longPressAction = CanvasLongPress.None
+        mouse(PointerEventType.Press, null, 700)
+        mouse(PointerEventType.Move, null, 710, 450)
+        mouse(PointerEventType.Release, null, 720, 450)
+        assertEquals(listOf(PenTilt.Upright, PenTilt.Upright), tilts.drop(4))
     }
 
     @Test fun matchedPenStartsInkImmediatelyThenCancelsOnlyThatStrokeBeforeSampling() = scene {

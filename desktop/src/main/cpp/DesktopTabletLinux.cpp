@@ -83,6 +83,11 @@ struct Coordinate {
     }
 };
 
+struct TiltAxis {
+    int number = -1;
+    float degrees = 0;
+};
+
 struct Pen {
     uint16_t id, axis;
     double min, range;
@@ -92,6 +97,7 @@ struct Pen {
     double previous = 0;
     bool aligned = false;
     uint32_t lastTick = 0;
+    TiltAxis tiltX{}, tiltY{};
 
     void timestamp(Sample& sample, uint32_t tick, uint32_t now, uint32_t interval, bool verified) {
         const uint32_t age = now - tick; // XI2 time wraps through zero every 2^32 ms.
@@ -106,6 +112,7 @@ struct Pen {
             // A future or backwards stamp invalidates the pending contact, not just this point.
             aligned = false;
             pressure = 0;
+            tiltX.degrees = tiltY.degrees = 0;
             sample = {};
             return;
         }
@@ -119,6 +126,7 @@ enum class Tool : uint8_t { Unknown, Pen, NonPen };
 struct Devices {
     uint32_t pressure = 0, x = 0, y = 0;
     int width = 0, height = 0;
+    uint32_t tiltX = 0, tiltY = 0;
     std::array<Tool, 256> type{};
 };
 
@@ -142,7 +150,7 @@ Devices describe(Xcb& xcb, uint32_t root) {
     auto* c = xcb.connection;
     struct Atom { const char* name; Tool type = Tool::Unknown; };
     constexpr Atom names[] = {
-        {"Abs Pressure"}, {"Abs X"}, {"Abs Y"},
+        {"Abs Pressure"}, {"Abs X"}, {"Abs Y"}, {"Abs Tilt X"}, {"Abs Tilt Y"},
         {"TABLET", Tool::Pen}, {"STYLUS", Tool::Pen}, {"ERASER", Tool::Pen}, {"PEN", Tool::Pen},
         {"TOUCHPAD", Tool::NonPen}, {"TOUCHSCREEN", Tool::NonPen}, {"TOUCH", Tool::NonPen},
         {"MOUSE", Tool::NonPen}, {"TRACKBALL", Tool::NonPen},
@@ -159,6 +167,8 @@ Devices describe(Xcb& xcb, uint32_t root) {
         if (reply) atoms[i] = reply->atom;
     }
     Devices devices{atoms[0], atoms[1], atoms[2]};
+    devices.tiltX = atoms[3];
+    devices.tiltY = atoms[4];
     if (geometry) {
         const auto* bytes = reinterpret_cast<const uint8_t*>(geometry.get());
         devices.width = unpack<uint16_t>(bytes + 16);
@@ -231,6 +241,10 @@ bool parseDevices(const uint8_t* bytes, size_t length, uint16_t count, const Dev
                 pen.x = {axis.number, min, max, labels.width};
             } else if (axis.label == labels.y) {
                 pen.y = {axis.number, min, max, labels.height};
+            } else if (axis.label == labels.tiltX) {
+                pen.tiltX.number = axis.number;
+            } else if (axis.label == labels.tiltY) {
+                pen.tiltY.number = axis.number;
             }
         }
         if (candidate && pen.id) pens.push_back(pen);
@@ -263,6 +277,16 @@ struct Values {
         }
         return static_cast<int>(std::floor(window / 65536.0));
     }
+
+    // XInput2 uses signed degrees and can omit unchanged axes. Only keep values within this contact.
+    float tilt(TiltAxis& axis, bool contact) const {
+        double raw = 0;
+        if (!contact) axis.degrees = 0;
+        else if (axis.number >= 0 && get(uint16_t(axis.number), raw)) {
+            axis.degrees = raw >= -90 && raw <= 90 ? float(raw) : 0;
+        }
+        return axis.degrees;
+    }
 };
 
 bool decode(Pen& pen, const PointerEvent& event, const uint8_t* payload, size_t length, Sample& sample) {
@@ -291,6 +315,8 @@ bool decode(Pen& pen, const PointerEvent& event, const uint8_t* payload, size_t 
     }
     sample = {values.position(pen.x, event.event_x, event.root_x),
               values.position(pen.y, event.event_y, event.root_y), pen.pressure};
+    sample.tiltX = values.tilt(pen.tiltX, pen.pressure > 0);
+    sample.tiltY = values.tilt(pen.tiltY, pen.pressure > 0);
     return true;
 }
 

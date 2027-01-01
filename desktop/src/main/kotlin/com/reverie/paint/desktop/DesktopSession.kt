@@ -60,6 +60,7 @@ import com.reverie.paint.model.BrushGroupIds
 import com.reverie.paint.model.LayerComp
 import com.reverie.paint.model.LayerComps
 import com.reverie.paint.model.LinearGuideStroke
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.Point2D
 import com.reverie.paint.model.PuppetWarpGeometry
 import com.reverie.paint.model.QuickShapeAssistPolicy
@@ -2363,7 +2364,10 @@ internal class DesktopSession(
         gesture.move(x, y)
     }
 
-    override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+    override fun down(
+        x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+        density: Float, isStylus: Boolean, tilt: PenTilt,
+    ) {
         if (!pressure.isFinite() || !density.isFinite() || density <= 0f || !x.isFinite() || !y.isFinite()) return
         val draft = state.quickShape
         if (draft.active) {
@@ -2622,7 +2626,10 @@ internal class DesktopSession(
         next.start()
     }
 
-    override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
+    override fun move(
+        x: Float, y: Float, pressure: Float, time: Long,
+        isStylus: Boolean, tilt: PenTilt,
+    ) {
         if (!x.isFinite() || !y.isFinite() || !pressure.isFinite()) return
         if (draggingShape) return state.shape.move(Offset(x, y))
         if (state.quickShape.active) {

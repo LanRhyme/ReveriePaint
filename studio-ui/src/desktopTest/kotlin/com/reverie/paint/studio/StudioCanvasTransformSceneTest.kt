@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.TransformMode
 import com.reverie.paint.studio.resources.*
 import kotlinx.coroutines.runBlocking
@@ -53,10 +54,16 @@ class StudioCanvasTransformSceneTest {
             viewport.resize(size.width, size.height, document.width, document.height)
         }
         private val input = object : CanvasInput {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+            override fun down(
+                x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+                density: Float, isStylus: Boolean, tilt: PenTilt,
+            ) {
                 fail("Transform press reached the painting tool")
             }
-            override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
+            override fun move(
+                x: Float, y: Float, pressure: Float, time: Long,
+                isStylus: Boolean, tilt: PenTilt,
+            ) {
                 fail("Transform drag reached the painting tool")
             }
             override fun up() = Unit

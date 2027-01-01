@@ -31,6 +31,7 @@ import com.reverie.paint.model.CameraKey
 import com.reverie.paint.model.CompositionGuide
 import com.reverie.paint.model.DragAction
 import com.reverie.paint.model.LassoSubMode
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.SelectionShape
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.studio.home.CursorPreferences
@@ -66,11 +67,17 @@ class StudioCanvasTest {
     private val points = mutableListOf<Offset>()
     private var ended = false
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+        override fun down(
+            x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+            density: Float, isStylus: Boolean, tilt: PenTilt,
+        ) {
             points.add(Offset(x, y))
         }
 
-        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
+        override fun move(
+            x: Float, y: Float, pressure: Float, time: Long,
+            isStylus: Boolean, tilt: PenTilt,
+        ) {
             points.add(Offset(x, y))
         }
 
@@ -270,7 +277,10 @@ class StudioCanvasTest {
     @Test fun holdingSmudgeKeepsTheActiveStrokeUntilLiftThenRestoresBrush() {
         val tools = mutableListOf<StudioTool>()
         val adapter = object : CanvasInput by input {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+            override fun down(
+                x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+                density: Float, isStylus: Boolean, tilt: PenTilt,
+            ) {
                 tools += tool
             }
         }
@@ -298,7 +308,10 @@ class StudioCanvasTest {
     @Test fun dragKeysUseTheInitialActionUntilLiftAndPreserveTheSelectedTool() {
         val tools = mutableListOf<StudioTool>()
         val adapter = object : CanvasInput by input {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+            override fun down(
+                x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+                density: Float, isStylus: Boolean, tilt: PenTilt,
+            ) {
                 tools += tool
             }
         }
@@ -395,9 +408,12 @@ class StudioCanvasTest {
         state.sampling.longPressEnabled = false
         val tools = mutableListOf<StudioTool>()
         val adapter = object : CanvasInput by input {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+            override fun down(
+                x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+                density: Float, isStylus: Boolean, tilt: PenTilt,
+            ) {
                 tools += tool
-                input.down(x, y, pressure, tool, time, density)
+                input.down(x, y, pressure, tool, time, density, isStylus, tilt)
             }
         }
         ImageComposeScene(900, 700, Density(1f)) { StudioCanvas(state, adapter, {}) }.withScene { scene ->
@@ -437,9 +453,12 @@ class StudioCanvasTest {
     @Test fun scrollAndMiddleDragKeepTheirPivotsWithoutCapturingInkOrPickers() {
         val pressed = mutableListOf<StudioTool>()
         val adapter = object : CanvasInput by input {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+            override fun down(
+                x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+                density: Float, isStylus: Boolean, tilt: PenTilt,
+            ) {
                 pressed += tool
-                input.down(x, y, pressure, tool, time, density)
+                input.down(x, y, pressure, tool, time, density, isStylus, tilt)
             }
         }
         ImageComposeScene(900, 700, Density(1f)) {
@@ -1143,7 +1162,10 @@ class StudioCanvasTest {
         val applied = mutableListOf<Int>()
         val cancelled = mutableListOf<Int>()
         val adapter = object : CanvasInput by input {
-            override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
+            override fun move(
+                x: Float, y: Float, pressure: Float, time: Long,
+                isStylus: Boolean, tilt: PenTilt,
+            ) {
                 previews += state.selectionOptions.tolerance
             }
             override fun up() { applied += state.selectionOptions.tolerance }
@@ -1203,12 +1225,18 @@ class StudioCanvasTest {
         override var enclosePreview by mutableStateOf<FreehandPath?>(null)
         var cancelled = false
 
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+        override fun down(
+            x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+            density: Float, isStylus: Boolean, tilt: PenTilt,
+        ) {
             assertEquals(StudioTool.EncloseFill, tool)
             enclosePreview = FreehandPath(state.document).apply { append(x, y) }
         }
 
-        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) {
+        override fun move(
+            x: Float, y: Float, pressure: Float, time: Long,
+            isStylus: Boolean, tilt: PenTilt,
+        ) {
             enclosePreview?.append(x, y)
         }
 

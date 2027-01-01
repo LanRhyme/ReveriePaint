@@ -10,6 +10,7 @@ import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.scene.ComposeScenePointer
 import androidx.compose.ui.unit.Density
+import com.reverie.paint.model.PenTilt
 import kotlin.test.*
 
 class StudioCanvasPinchTest {
@@ -21,10 +22,16 @@ class StudioCanvasPinchTest {
     private val view get() = state.viewport
     private val events = mutableListOf<String>()
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+        override fun down(
+            x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+            density: Float, isStylus: Boolean, tilt: PenTilt,
+        ) {
             events.add("down")
         }
-        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) { events.add("move") }
+        override fun move(
+            x: Float, y: Float, pressure: Float, time: Long,
+            isStylus: Boolean, tilt: PenTilt,
+        ) { events.add("move") }
         override fun up() { events.add("up") }
         override fun cancel() { events.add("cancel") }
     }

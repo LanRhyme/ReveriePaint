@@ -234,6 +234,52 @@ void currentTip() {
     assert(read(bytes) == 0);
 }
 
+void signedTilt() {
+    auto original = stylus();
+    // Axis numbers come from the driver. Tilt Y is in the second mask byte.
+    std::array<uint8_t, 64 + 2 * 44> device{};
+    std::memcpy(device.data(), original.data(), 64);
+    device[6] = 3;
+    for (int i : {0, 1}) {
+        const size_t offset = 64 + i * 44;
+        std::memcpy(device.data() + offset, original.data() + 20, 44);
+        device[offset + 6] = i == 0 ? 3 : 11;
+        device[offset + 8] = 34 + i;
+        put(device.data(), offset + 12, int32_t(-64));
+        put(device.data(), offset + 20, int32_t(63));
+    }
+    Devices labels{31, 32, 33, 800, 600, 34, 35};
+    PacketQueue queue{789, 131, {}};
+    assert(parseDevices(device.data(), device.size(), 1, labels, queue.pens));
+    assert(queue.pens.size() == 1 && queue.pens[0].tiltX.number == 3 && queue.pens[0].tiltY.number == 11);
+    auto base = motion(41, 21, 512);
+    std::array<uint8_t, 132> packet{};
+    std::memcpy(packet.data(), base.data(), base.size());
+    packet[4] = 24;
+    packet[88] |= 8;
+    packet[89] = 8;
+    put(packet.data(), 116, int32_t(-33));
+    put(packet.data(), 120, uint32_t(0x80000000));
+    put(packet.data(), 124, int32_t(41));
+    Sample result{};
+    assert(queue.parse(packet.data(), result));
+    assert(result.pressure == .25f && result.tiltX == -32.5f && result.tiltY == 41);
+    packet[4] = 20;
+    assert(!queue.parse(packet.data(), result)); // Truncated valuators cannot replace the pair.
+    packet[88] = 4; // pressure and tilt Y changed
+    put(packet.data(), 92, int32_t(1024));
+    put(packet.data(), 100, int32_t(-22));
+    assert(queue.parse(packet.data(), result));
+    assert(result.pressure == .5f && result.tiltX == -32.5f && result.tiltY == -22);
+    put(packet.data(), 100, int32_t(512));
+    assert(queue.parse(packet.data(), result) && result.pressure == .5f && result.tiltY == 0);
+    auto release = base;
+    release[8] = 5;
+    release[16] = 1;
+    assert(queue.parse(release.data(), result) && !result.pressure && !result.tiltX && !result.tiltY);
+    assert(queue.parse(base.data(), result) && result.pressure == .25f && !result.tiltX && !result.tiltY);
+}
+
 void packetFiltering() {
     PacketQueue queue{789, 131, {{11, 2, 0, 2048}}};
     Sample result{};
@@ -546,6 +592,7 @@ int main() {
     deviceFiltering();
     toolHints();
     currentTip();
+    signedTilt();
     packetFiltering();
     pressureAndContact();
     coordinatesAndButtonlessPressure();
@@ -556,5 +603,5 @@ int main() {
     delayedCalibration();
     clockDomains();
     singleTimeBasePerRead();
-    std::puts("DesktopTabletLinux: tool types, XI2 pressure, coordinates, hotplug, queue and clock passed");
+    std::puts("DesktopTabletLinux: tool types, XI2 pressure, tilt, coordinates, hotplug, queue and clock passed");
 }

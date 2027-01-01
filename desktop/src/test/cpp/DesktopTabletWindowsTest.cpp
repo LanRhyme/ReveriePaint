@@ -190,6 +190,18 @@ void checkLookup(Checks &check)
     check.expect(!query(false).hasPressure && !penQueries, "touch listener alone never queries pen data");
     auto down = query();
     check.expect(down.valid && down.hasPressure && down.pressure == 768 && penQueries == 1, "SDK pen pressure");
+    penData.tiltX = -30;
+    penData.tiltY = 45;
+    check.expect(!query().tiltX && !query().tiltY, "unmarked axes ignored");
+    penData.penMask |= PEN_MASK_TILT_X;
+    auto tilted = query();
+    check.expect(tilted.tiltX == -30 && !tilted.tiltY, "one axis only");
+    penData.penMask |= PEN_MASK_TILT_Y;
+    tilted = query();
+    check.expect(tilted.hasPressure && tilted.tiltX == -30 && tilted.tiltY == 45, "two signed pen axes");
+    penData.tiltY = INT_MIN;
+    tilted = query();
+    check.expect(tilted.hasPressure && tilted.tiltX == -30 && !tilted.tiltY, "invalid tilt never drops pressure");
     const auto canceled = currentMessage(user, target, WM_POINTERDOWN,
                                          MAKEWPARAM(point.pointerId, POINTER_MESSAGE_FLAG_CANCELED), true);
     check.expect(canceled.info.pointerFlags & POINTER_FLAG_CANCELED, "WPARAM cancellation carried to contact");
@@ -221,6 +233,8 @@ void checkInk(Checks &check)
     Pen queue;
     Sample samples[4]{};
     auto down = stylus(WM_POINTERDOWN, 0xfffffffe, 1);
+    down.tiltX = 16;
+    down.tiltY = -38;
     check.expect(!queue.handle(down) && !queue.handle(stylus(WM_POINTERUPDATE, 0xffffffff, 600)) &&
                  !queue.handle(stylus(WM_POINTERUPDATE, 0, 1024)), "primary messages never consumed");
     check.expect(queue.read(nullptr, 4, 1, 0) == 0 && queue.read(samples, 0, 1, 0) == 0, "invalid read does not drain");
@@ -228,6 +242,8 @@ void checkInk(Checks &check)
     check.sample(samples[0], {260, 135, 1.f / 1024}, "negative monitor coordinates and minimum pressure");
     check.sample(samples[1], {260, 135, 600.f / 1024}, "normalized intermediate pen pressure");
     check.sample(samples[2], {260, 135, 1.f}, "maximum pen pressure");
+    check.expect(samples[0].tiltX == 16 && samples[0].tiltY == -38 && !samples[1].tiltX && !samples[2].tiltY,
+                 "Ink axes travel with their own pressure and do not persist after a vertical sample");
     check.expect(samples[0].ageMs == 3 && samples[1].ageMs == 2 && samples[2].ageMs == 1,
                  "Ink age stays ordered across DWORD wrap");
     check.expect(!queue.read(samples, 4, 2, 1), "no duplicate WinTab samples");
@@ -550,7 +566,7 @@ void checkWinTabNegotiation(Checks &check)
         return false;
     }) && calls == 2, "a failed time negotiation retries once with the unmodified context");
     check.expect(queries == 4 && !nullOutput, "a timed retry reuses the capability query");
-    check.expect(!supportsTime(query, 100) && queries == 4, "out-of-range devices never reach the driver");
+    check.expect(!optionalPacketFields(query, 100) && queries == 4, "out-of-range devices never reach the driver");
     config.pktData = 0x0584;
     config.moveMask = 0x0580;
     check.expect(validPacketLayout(config, true) && !validPacketLayout(config), "confirmed 16-byte record only");
@@ -564,6 +580,91 @@ void checkWinTabNegotiation(Checks &check)
     check.expect(!validPacketLayout(config, true), "unknown fields change timed stride");
     config.pktData = 0x0580;
     check.expect(validPacketLayout(config, true), "silent rejection keeps the 12-byte stride");
+    config.moveMask |= packetTime;
+    check.expect(validPacketLayout(config), "a legacy driver may retain move flags for absent fields");
+}
+
+void checkWinTabTilt(Checks &check)
+{
+    static DWORD mask = 0x1584;
+    static UINT size = 48;
+    static DWORD resolution = 3600u << 16;
+    static bool nullOutput = false;
+    Info query = [](UINT category, UINT index, void *out) -> UINT {
+        if (!out) { nullOutput = true; return 0; }
+        if (category != 103) return 0;
+        if (index == 6) {
+            std::memcpy(out, &mask, sizeof(mask));
+            return sizeof(mask);
+        }
+        if (index == 17) {
+            const Axis axes[3] = {{0, 3599, 3, resolution}, {-900, 900, 3, resolution}, {}};
+            std::memcpy(out, axes, sizeof(axes));
+            return size;
+        }
+        return 0;
+    };
+    auto config = monitor();
+    config.device = 3;
+    check.expect(optionalPacketFields(query, 3) == 0x1004, "optional axes and timestamp");
+    int calls = 0;
+    const DWORD attempts[] = {0x1584, 0x0584, 0x1580, 0x0580};
+    check.expect(openPackets(query, config, [&](LogContext &request) {
+        const int index = calls++;
+        check.expect(index < 4 && request.device == 3 && request.pktData == attempts[index] &&
+                     request.moveMask == (request.pktData & ~packetTime), "clean retry without time-only moves");
+        request.device = 30;
+        return index == 3;
+    }) && calls == 4, "extended layout rejected down to the legacy pressure request");
+    size = 32;
+    check.expect(optionalPacketFields(query, 3) == 4, "partial orientation record ignored");
+    size = 48;
+    resolution = 0;
+    check.expect(optionalPacketFields(query, 3) == 4, "tablet without tilt remains timed");
+    resolution = 3600u << 16;
+    mask = 0x1580;
+    check.expect(optionalPacketFields(query, 3) == 0x1000 && !nullOutput, "safe queries without PK_TIME");
+    config.pktData = 0x1584;
+    config.moveMask = 0x1580;
+    check.expect(validPacketLayout(config, true, true) && !validPacketLayout(config, true),
+                 "only request a confirmed 28-byte layout");
+    config.pktData = 0x1580;
+    check.expect(validPacketLayout(config, false, true) && validPacketLayout(config, true, true),
+                 "driver can omit time and retain tilt");
+    config.pktMode = 0x1000;
+    check.expect(!validPacketLayout(config, false, true), "reject relative orientation");
+    for (bool timed : {false, true}) {
+        PacketBuffer buffer;
+        auto *bytes = static_cast<uint8_t*>(buffer.prepare(2, timed, true));
+        const int raw[] = {4096, 1024, 2048, 900, -450, 0};
+        const size_t stride = timed ? 28 : 24;
+        for (int i = 0; i < 2; ++i) {
+            const DWORD tick = 1010 + i;
+            if (timed) std::memcpy(bytes + i * stride, &tick, 4);
+            std::memcpy(bytes + i * stride + (timed ? 4 : 0), raw, sizeof(raw));
+        }
+        const auto packet = buffer.at(1, timed, true);
+        check.expect(buffer.complete(2, timed, true) && packet.point.pressure == 2048 &&
+                     packet.time == (timed ? 1011u : 0u), "second oriented packet, with or without a clock");
+        Sample sample = mapPacket(packet.point, monitor(), pen, {}, screen).value_or(Sample{});
+        applyOrientation(sample, packet.orientation);
+        check.expect(sample.pressure == .25f && sample.tiltX == 45 && std::abs(sample.tiltY) < .0001f,
+                     "east with inverted pen");
+        std::memcpy(buffer.prepare(2, timed, true), raw, sizeof(raw));
+        check.expect(!buffer.complete(2, timed, true), "truncated extended layout");
+    }
+    Sample sample{1, 2, .5f};
+    applyOrientation(sample, {0, 600, 0});
+    check.expect(sample.tiltX == 0 && sample.tiltY == -30, "north is negative screen y");
+    applyOrientation(sample, {2250, 450, 0});
+    check.expect(std::abs(sample.tiltX + 35.2644f) < .001f && std::abs(sample.tiltY - 35.2644f) < .001f,
+                 "southwest tilt projected onto both axes");
+    for (auto pen : {Orientation{0, 0, 0}, {2700, 900, 0}, {3601, 210, 0}, {0, INT_MIN, 0}}) {
+        sample = {1, 2, .1f};
+        applyOrientation(sample, pen);
+        check.expect(!sample.tiltX && !sample.tiltY && sample.pressure == .1f,
+                     "ignore malformed or upright orientation without losing pressure");
+    }
 }
 
 void checkWinTabTime(Checks &check)
@@ -894,6 +995,7 @@ int main(int argc, char **argv)
     checkCancellation(check);
     checkWinTabInfo(check);
     checkWinTabNegotiation(check);
+    checkWinTabTilt(check);
     checkWinTabTime(check);
     checkWinTabClockErrors(check);
     checkWinTabQueue(check);

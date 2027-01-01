@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.WindowInfo
 import com.reverie.paint.document.LayerAlpha
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.model.GradientHandleId
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.ShortcutBehavior
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.workspace.RailFlow
@@ -661,10 +662,16 @@ class StudioModifiersTest {
         val window = object : WindowInfo { override val isWindowFocused get() = focused }
         var toolAtEnd: StudioTool? = null
         val input = object : CanvasInput {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+            override fun down(
+                x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+                density: Float, isStylus: Boolean, tilt: PenTilt,
+            ) {
                 assertEquals(StudioTool.Eraser, tool)
             }
-            override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
+            override fun move(
+                x: Float, y: Float, pressure: Float, time: Long,
+                isStylus: Boolean, tilt: PenTilt,
+            ) = Unit
             override fun up() { toolAtEnd = state.tool }
             override fun cancel() { cancelled = true }
         }

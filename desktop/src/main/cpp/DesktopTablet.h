@@ -19,6 +19,9 @@ struct Sample {
     // Only a validated OS timestamp can disambiguate two taps at the same pixel
     // across input protocols. Receipt time is sufficient for ordinary AWT matching.
     std::optional<std::uint32_t> deviceTick = std::nullopt;
+    // Degrees away from perpendicular along the screen axes (positive right and down).
+    // Absence of either optional axis must never invalidate a pressure packet.
+    float tiltX = 0, tiltY = 0;
 };
 
 // Owned and polled on the AWT event thread. This supplemental stream never draws on its own.

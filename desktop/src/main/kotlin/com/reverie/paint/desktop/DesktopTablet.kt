@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.input.pointer.PointerEvent
 import com.reverie.paint.desktop.core.ReverieCoreBridge
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.studio.TabletPressureSource
 import com.reverie.paint.studio.home.TabletPressureStats
 import com.reverie.paint.studio.home.TabletProtocol
@@ -141,6 +142,7 @@ internal class DesktopTabletSource(
     }
 
     override fun pressure(event: PointerEvent) = tablet?.pressure(event)
+    override fun matchedTilt() = tablet?.matchedTilt ?: PenTilt.Upright
 }
 
 internal class DesktopTablet(
@@ -197,6 +199,7 @@ internal class DesktopTablet(
 
     private val status = settings?.let { TabletReaderStatus(it, backends) }
     private val queue = TabletSamples(System.currentTimeMillis(), status?.stats)
+    val matchedTilt get() = queue.matchedTilt
     private var closed = false
     // Bound the age of queued packets even when the pen leaves the drawing area.
     private val drain = Timer(32) {
@@ -259,6 +262,7 @@ internal class TabletSamples(
     companion object {
         const val STRIDE = 4 // x, y, pressure, age in ms. See reverie_jni_tablet.cpp.
         private const val CAPACITY = 64
+        const val TILT_OFFSET = CAPACITY * STRIDE // optional degree pairs, same index as pressure
         private const val AGE_MS = 64L
         private const val RADIUS_PX = 4f
         private const val DRIVER_DELAY_MS = 8L
@@ -267,8 +271,11 @@ internal class TabletSamples(
 
     fun timely(eventTime: Long, now: Long) = now - eventTime in 0..AGE_MS
 
-    val buffer = FloatArray(CAPACITY * STRIDE)
+    val buffer = FloatArray(TILT_OFFSET + CAPACITY * 2)
+    var matchedTilt = PenTilt.Upright
+        private set
     private val points = FloatArray(CAPACITY * 3)
+    private val tilt = FloatArray(CAPACITY * 2)
     private val received = LongArray(CAPACITY)
     private val firstEvent = LongArray(CAPACITY)
     private val lifted = LongArray(CAPACITY)
@@ -339,6 +346,9 @@ internal class TabletSamples(
     private fun append(at: Int, time: Long, earliest: Long) {
         awaitingLift = true
         buffer.copyInto(points, head * 3, at, at + 3)
+        val axes = TILT_OFFSET + at / STRIDE * 2
+        tilt[head * 2] = buffer[axes]
+        tilt[head * 2 + 1] = buffer[axes + 1]
         received[head] = time
         firstEvent[head] = earliest
         lifted[head] = Long.MAX_VALUE
@@ -385,6 +395,7 @@ internal class TabletSamples(
     }
 
     fun match(x: Float, y: Float, eventTime: Long, now: Long): Float? {
+        matchedTilt = PenTilt.Upright
         if (!timely(eventTime, now) || !x.isFinite() || !y.isFinite()) return null
         var best = -1
         var distance = RADIUS_PX * RADIUS_PX
@@ -413,6 +424,8 @@ internal class TabletSamples(
         if (best < 0) return null
         // A coalesced AWT move also retires every older point.
         size = best - 1
-        return points[((head - best + CAPACITY) % CAPACITY) * 3 + 2]
+        val index = (head - best + CAPACITY) % CAPACITY
+        matchedTilt = PenTilt.of(tilt[index * 2], tilt[index * 2 + 1])
+        return points[index * 3 + 2]
     }
 }

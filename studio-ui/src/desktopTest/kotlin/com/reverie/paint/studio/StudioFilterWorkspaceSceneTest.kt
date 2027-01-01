@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.getOrNull
 import com.reverie.paint.document.LayerAdjustment
 import com.reverie.paint.document.LayerKind
 import com.reverie.paint.document.LayerNode
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.Tabs
@@ -27,10 +28,16 @@ import kotlin.test.*
 
 class StudioFilterWorkspaceSceneTest {
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+        override fun down(
+            x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+            density: Float, isStylus: Boolean, tilt: PenTilt,
+        ) {
             fail("Filter controls must not paint")
         }
-        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
+        override fun move(
+            x: Float, y: Float, pressure: Float, time: Long,
+            isStylus: Boolean, tilt: PenTilt,
+        ) = Unit
         override fun up() = Unit
         override fun cancel() = Unit
     }

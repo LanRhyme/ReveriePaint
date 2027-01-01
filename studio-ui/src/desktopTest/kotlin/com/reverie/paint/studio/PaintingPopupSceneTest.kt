@@ -34,6 +34,7 @@ import com.reverie.paint.model.FloatingUiConfig
 import com.reverie.paint.model.PanelAlignment
 import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.PanelPosition
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.model.workspace.WorkspaceMode
@@ -285,10 +286,16 @@ class PaintingPopupSceneTest {
     @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
     @Test fun studioGuideAndTemporaryRailPalettesEvadeStrokesWithoutChangingDockedPanels() {
         val input = object : CanvasInput {
-            override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) {
+            override fun down(
+                x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+                density: Float, isStylus: Boolean, tilt: PenTilt,
+            ) {
                 fail("A click on a floating panel reached the canvas")
             }
-            override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
+            override fun move(
+                x: Float, y: Float, pressure: Float, time: Long,
+                isStylus: Boolean, tilt: PenTilt,
+            ) = Unit
             override fun up() = Unit
             override fun cancel() = Unit
         }

@@ -9,6 +9,7 @@ import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.scene.ComposeScenePointer
 import com.reverie.paint.model.GestureAction
 import com.reverie.paint.model.GestureTrigger
+import com.reverie.paint.model.PenTilt
 import kotlin.test.*
 
 class StudioPenOnlySceneTest {
@@ -29,11 +30,15 @@ class StudioPenOnlySceneTest {
     private var selected: Offset? = null
     private val input = object : CanvasInput {
         override fun down(
-            x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean,
+            x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+            density: Float, isStylus: Boolean, tilt: PenTilt,
         ) {
             starts += tool to isStylus
         }
-        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) { moves++ }
+        override fun move(
+            x: Float, y: Float, pressure: Float, time: Long,
+            isStylus: Boolean, tilt: PenTilt,
+        ) { moves++ }
         override fun cancel() { cancels++ }
         override fun up() { ends++ }
         override fun upForDoubleTap(): CanvasTap = fail("An empty tap cannot roll back a stroke")

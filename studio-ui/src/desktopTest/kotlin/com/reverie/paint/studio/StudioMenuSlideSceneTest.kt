@@ -19,6 +19,7 @@ import com.reverie.paint.model.CanvasEditAction
 import com.reverie.paint.model.GestureAction
 import com.reverie.paint.model.GestureConfig
 import com.reverie.paint.model.GestureTrigger
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.model.QuickAction
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.studio.home.StudioTheme
@@ -51,8 +52,14 @@ class StudioMenuSlideSceneTest {
     private var ups = 0
     private var time = 0L
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) { downs++ }
-        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = Unit
+        override fun down(
+            x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+            density: Float, isStylus: Boolean, tilt: PenTilt,
+        ) { downs++ }
+        override fun move(
+            x: Float, y: Float, pressure: Float, time: Long,
+            isStylus: Boolean, tilt: PenTilt,
+        ) = Unit
         override fun cancel() = Unit
         override fun up() { ups++ }
         override fun canvasEditCapabilities(result: (Boolean, Int) -> Unit) = fail("No clipboard slots")

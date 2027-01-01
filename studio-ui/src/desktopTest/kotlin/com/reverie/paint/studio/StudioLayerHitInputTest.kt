@@ -11,6 +11,7 @@ import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.studio.resources.*
 import kotlin.test.*
 
@@ -21,9 +22,15 @@ class StudioLayerHitInputTest {
     }
     private val hits = mutableListOf<Pair<Offset, Offset>>()
     private val input = object : CanvasInput {
-        override fun down(x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long, density: Float, isStylus: Boolean) =
+        override fun down(
+            x: Float, y: Float, pressure: Float, tool: StudioTool, time: Long,
+            density: Float, isStylus: Boolean, tilt: PenTilt,
+        ) =
             fail("Picking must not draw or sample")
-        override fun move(x: Float, y: Float, pressure: Float, time: Long, isStylus: Boolean) = fail("Uncaptured move")
+        override fun move(
+            x: Float, y: Float, pressure: Float, time: Long,
+            isStylus: Boolean, tilt: PenTilt,
+        ) = fail("Uncaptured move")
         override fun up() = fail("Uncaptured release")
         override fun cancel() = Unit
         override fun selectLayerAtPoint(anchor: Offset, x: Float, y: Float) {

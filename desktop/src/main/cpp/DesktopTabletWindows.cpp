@@ -6,6 +6,7 @@
 #include <array>
 #include <chrono>
 #include <climits>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <iterator>
@@ -41,12 +42,14 @@ constexpr UINT defaultSystemContext = 4; // WTI_DEFSYSCTX
 constexpr UINT devices = 100;           // WTI_DEVICES
 constexpr UINT packetData = 6;          // DVC_PKTDATA
 constexpr UINT normalPressure = 15;     // DVC_NPRESSURE
+constexpr UINT deviceOrientation = 17;  // DVC_ORIENTATION
 constexpr UINT systemCursor = 0x0001;   // CXO_SYSTEM
 constexpr UINT messages = 0x0004;       // CXO_MESSAGES
 constexpr UINT cursorMessages = 0x0008; // CXO_CSRMESSAGES
 
 // Absolute packet fields, in increasing PK_* bit order. No pointer-sized HCTX field.
 constexpr DWORD packetTime = 0x0004; // PK_TIME
+constexpr DWORD packetOrientation = 0x1000; // PK_ORIENTATION
 constexpr DWORD fields = 0x0080 | 0x0100 | 0x0400; // PK_X | PK_Y | PK_NORMAL_PRESSURE
 constexpr int packetLimit = 64;
 constexpr DWORD maxPacketAge = 64;
@@ -54,12 +57,17 @@ struct Packet {
     LONG x, y;
     UINT pressure;
 };
+struct Orientation {
+    int azimuth, altitude, twist;
+};
 struct TimedPacket {
     DWORD time;
     Packet point;
+    Orientation orientation;
 };
 static_assert(sizeof(Packet) == 12);
-static_assert(sizeof(TimedPacket) == 16 && offsetof(TimedPacket, point) == 4);
+static_assert(sizeof(TimedPacket) == 28 && offsetof(TimedPacket, point) == 4 &&
+              offsetof(TimedPacket, orientation) == 16);
 
 using Info = UINT (WINAPI *)(UINT, UINT, void *);
 
@@ -76,52 +84,82 @@ bool readWinTabInfo(Info info, UINT category, UINT index, T &output)
     return true;
 }
 
-bool supportsTime(Info info, UINT device)
+DWORD optionalPacketFields(Info info, UINT device)
 {
-    if (device >= 100) return false;
+    if (device >= 100) return 0;
     DWORD mask = 0;
-    return readWinTabInfo(info, devices + device, packetData, mask) &&
-           (mask & (fields | packetTime)) == (fields | packetTime);
+    const UINT category = devices + device;
+    if (!readWinTabInfo(info, category, packetData, mask) || (mask & fields) != fields) return 0;
+
+    // PK_ORIENTATION can be advertised by a tablet without an inclinometer. DVC_ORIENTATION
+    // is a single AXIS[3] record (azimuth, altitude, twist). Never probe with a null pointer.
+    DWORD result = mask & packetTime;
+    Axis axes[3]{};
+    if ((mask & packetOrientation) && readWinTabInfo(info, category, deviceOrientation, axes) &&
+        axes[0].resolution && axes[1].resolution) result |= packetOrientation;
+    return result;
 }
 
-// WTOpen can rewrite its input. Retry the known three-field layout with a clean copy.
+// WTOpen can rewrite its input. Always try a clean copy and prefer retaining pressure and timing.
 template<typename Open>
-bool openPackets(Info info, LogContext config, Open open)
+bool openPackets(Info info, const LogContext &config, Open open)
 {
-    config.pktData = config.moveMask = fields;
-    if (supportsTime(info, config.device)) {
-        auto timed = config;
-        timed.pktData |= packetTime; // A time change alone must not generate a message.
-        if (open(timed)) return true;
+    const DWORD available = optionalPacketFields(info, config.device);
+    for (const DWORD extra : {packetTime | packetOrientation, packetTime, packetOrientation, DWORD(0)}) {
+        if ((available & extra) != extra) continue;
+        auto request = config;
+        request.pktData = fields | extra;
+        request.moveMask = request.pktData & ~packetTime;
+        if (open(request)) return true;
     }
-    return open(config);
+    return false;
 }
 
 struct PacketBuffer {
     alignas(TimedPacket) unsigned char bytes[packetLimit * sizeof(TimedPacket)]{};
 
-    // WTPacketsGet reports only the record count. Guard against a short write
-    // making the next X coordinate look like pressure in a timed record.
-    void *prepare(int count, bool timed)
+    static size_t stride(bool timed, bool tilted)
     {
-        if (timed) std::memset(bytes, 0xff, count * sizeof(TimedPacket));
+        return sizeof(Packet) + (timed ? sizeof(DWORD) : 0) + (tilted ? sizeof(Orientation) : 0);
+    }
+
+    // WTPacketsGet reports only a record count. A stale or missing last word could make
+    // coordinates from the next record look like a valid pressure in an extended layout.
+    void *prepare(int count, bool timed, bool tilted = false)
+    {
+        std::memset(bytes, 0xfe, count * stride(timed, tilted));
         return bytes;
     }
 
-    bool complete(int count, bool timed) const
+    bool complete(int count, bool timed, bool tilted = false) const
     {
-        // A real normal-pressure axis cannot exceed a signed LONG.
-        return !timed || !count || at(count - 1, true).point.pressure <= INT_MAX;
+        if (!count) return true;
+        const auto last = at(count - 1, timed, tilted);
+        return last.point.pressure <= INT_MAX && (!tilted || DWORD(last.orientation.twist) != 0xfefefefeu);
     }
 
-    TimedPacket at(int index, bool timed) const
+    TimedPacket at(int index, bool timed, bool tilted = false) const
     {
         TimedPacket p{};
-        if (timed) std::memcpy(&p, bytes + index * sizeof(TimedPacket), sizeof(p));
-        else std::memcpy(&p.point, bytes + index * sizeof(Packet), sizeof(p.point));
+        const auto size = stride(timed, tilted);
+        auto *dest = reinterpret_cast<unsigned char*>(&p) + (timed ? 0 : offsetof(TimedPacket, point));
+        std::memcpy(dest, bytes + index * size, size);
         return p;
     }
 };
+
+void applyOrientation(Sample &sample, const Orientation &pen)
+{
+    // WinTab reports tenths of a degree clockwise from north, with negative altitude
+    // for the eraser. Project onto the same two screen planes as POINTER_PEN_INFO.
+    if (!sample.pressure || pen.azimuth < 0 || pen.azimuth > 3600 || !pen.altitude ||
+        pen.altitude <= -900 || pen.altitude >= 900) return;
+    constexpr double radians = 3.14159265358979323846 / 180.0;
+    const double azimuth = pen.azimuth * radians / 10;
+    const double height = std::tan(std::abs(pen.altitude) * radians / 10);
+    sample.tiltX = float(std::atan2(std::sin(azimuth), height) / radians);
+    sample.tiltY = float(std::atan2(-std::cos(azimuth), height) / radians);
+}
 
 bool validSystemMapping(const LogContext &context, int x, int y, int width, int height)
 {
@@ -135,10 +173,11 @@ bool validSystemMapping(const LogContext &context, int x, int y, int width, int 
            fits(context.sysOrgX, context.sysExtX, x, width) && fits(context.sysOrgY, context.sysExtY, y, height);
 }
 
-bool validPacketLayout(const LogContext &context, bool requestedTime = false)
+bool validPacketLayout(const LogContext &context, bool requestedTime = false, bool requestedTilt = false)
 {
-    const bool timed = requestedTime && context.pktData == (fields | packetTime) && !(context.moveMask & packetTime);
-    return (context.pktData == fields || timed) && !(context.pktMode & context.pktData) &&
+    const DWORD allowed = fields | (requestedTime ? packetTime : 0) | (requestedTilt ? packetOrientation : 0);
+    return (context.pktData & fields) == fields && !(context.pktData & ~allowed) &&
+           !(context.moveMask & context.pktData & packetTime) && !(context.pktMode & context.pktData) &&
            !(context.options & cursorMessages) &&
            !context.outOrgX && !context.outOrgY && context.outExtX > 0 && context.outExtY > 0;
 }
@@ -260,15 +299,17 @@ public:
         return openPackets(info, config, [&](LogContext &request) {
             if (m_context && !m_close(m_context)) return false;
             const bool timed = (request.pktData & packetTime) != 0;
+            const bool tilted = (request.pktData & packetOrientation) != 0;
             const DWORD opened = GetTickCount();
             m_context = create(m_owner, &request, TRUE);
             LogContext actual{};
             if (!m_context || !get(m_context, &actual) || !validMapping(actual) ||
-                !validPacketLayout(actual, timed) || actual.device >= 100) return false;
+                !validPacketLayout(actual, timed, tilted) || actual.device >= 100) return false;
 
-            // Drivers may substitute a different default tablet or silently drop PK_TIME.
-            if ((actual.pktData & packetTime) && actual.device != config.device &&
-                !supportsTime(info, actual.device)) return false;
+            // Drivers may substitute a different default tablet or silently drop optional fields.
+            const DWORD extra = actual.pktData & ~fields;
+            if (extra && actual.device != config.device &&
+                (optionalPacketFields(info, actual.device) & extra) != extra) return false;
             const UINT category = devices + actual.device;
             if (!readWinTabInfo(info, category, normalPressure, m_pressure) ||
                 !validPressureAxis(m_pressure)) return false;
@@ -288,16 +329,18 @@ public:
         // A queue's worth of packets bounds work per message even while the pen is producing more.
         capacity = std::min(capacity, packetLimit);
         const bool timed = (m_map.pktData & packetTime) != 0;
+        const bool tilted = (m_map.pktData & packetOrientation) != 0;
         DWORD times[packetLimit];
         PacketBuffer packets;
         for (int remaining = m_queueSize; remaining > 0;) {
             const int request = std::min(remaining, packetLimit);
-            const int n = m_packets(m_context, request, packets.prepare(request, timed));
-            if (n < 0 || n > request || !packets.complete(n, timed)) return 0;
+            const int n = m_packets(m_context, request, packets.prepare(request, timed, tilted));
+            if (n < 0 || n > request || !packets.complete(n, timed, tilted)) return 0;
             for (int i = 0; usable && i < n; ++i) {
-                const auto packet = packets.at(i, timed);
-                const auto sample = mapPacket(packet.point, m_map, m_pressure, target.origin, target.client, m_contact);
+                const auto packet = packets.at(i, timed, tilted);
+                auto sample = mapPacket(packet.point, m_map, m_pressure, target.origin, target.client, m_contact);
                 if (!sample) continue;
+                if (tilted) applyOrientation(*sample, packet.orientation);
                 m_contact = sample->pressure > 0;
                 if (timed) times[next] = packet.time;
                 out[next] = *sample;
@@ -558,6 +601,8 @@ public:
         m_pressure = Pressure::Active;
         m_gap.reset();
         m_lastInk = {int(x), int(y), float(message.pressure) / 1024.f};
+        m_lastInk.tiltX = float(message.tiltX);
+        m_lastInk.tiltY = float(message.tiltY);
         push(m_lastInk, p.dwTime);
         return false;
     }
