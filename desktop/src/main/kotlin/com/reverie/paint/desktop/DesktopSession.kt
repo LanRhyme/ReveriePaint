@@ -2577,7 +2577,7 @@ internal class DesktopSession(
                 mode.radius(size, density, state.viewport.scale),
             )
         }
-        if (freehand) state.panelEvasion.begin(x, y, initialPressure, density, size, preset, guide)
+        if (freehand) state.panelEvasion.begin(x, y, initialPressure, density, size, preset, guide, stamp?.preset)
         val settings = state.quickShapeOptions
         if (vector == null && !wet && strokeTool == StudioTool.Brush && settings.enabled &&
             (clock?.intervalMs ?: 0) <= 0 &&
@@ -3039,13 +3039,16 @@ internal class DesktopSession(
         fun stamp(
             x: Float, y: Float, pressure: Float, ink: Int, size: Float,
             tip: StudioStamp, mask: ByteArray, copies: FloatArray,
-        ) = Core.beginStampStroke(
-            x, y, pressure, ink, size, tip.width, tip.height, mask, tip.spacing, tip.angle,
-            tool == StudioTool.Eraser, copies, surfaces.prepare(surface, secondary, tip.pipe),
-            tip.scatter, tip.scatterBothAxes,
-            tip.preset?.sizeMinimum ?: -1f, tip.preset?.opacityMinimum ?: -1f, tip.preset?.flowMinimum ?: -1f,
-            tip.preset?.stampPacket(secondary, tool == StudioTool.Eraser),
-        )
+        ): Boolean {
+            val response = tip.preset?.nativeResponse()
+            return Core.beginStampStroke(
+                x, y, pressure, ink, size, tip.width, tip.height, mask, tip.spacing, tip.angle,
+                tool == StudioTool.Eraser, copies, surfaces.prepare(surface, secondary, tip.pipe),
+                tip.scatter, tip.scatterBothAxes,
+                response?.sizeMinimum ?: -1f, response?.opacityMinimum ?: -1f, response?.flowMinimum ?: -1f,
+                response?.stampPacket(secondary, tool == StudioTool.Eraser),
+            )
+        }
 
         fun liquify(
             x: Float, y: Float, pressure: Float, mode: Int, options: LiquifyOptions, targets: IntArray,

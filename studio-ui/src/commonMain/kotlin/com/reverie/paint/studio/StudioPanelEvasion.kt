@@ -57,11 +57,12 @@ class StudioPanelEvasion internal constructor(private val state: StudioState) {
     private var density = 1f
     private var diameter = 0f
     private var preset: StudioPreset? = null
+    private var stamp: StampPreset? = null
     private var symmetry: DrawingGuideConfig? = null
 
     fun begin(
         x: Float, y: Float, pressure: Float, density: Float, diameter: Float,
-        preset: StudioPreset?, guide: DrawingGuideConfig,
+        preset: StudioPreset?, guide: DrawingGuideConfig, stamp: StampPreset? = null,
     ) {
         if (panels.isEmpty() || !state.appearance.autoHidePanelsOnStroke) return
         restore?.cancel()
@@ -69,6 +70,7 @@ class StudioPanelEvasion internal constructor(private val state: StudioState) {
         this.density = density
         this.diameter = diameter
         this.preset = preset
+        this.stamp = stamp
         symmetry = guide.takeIf { it.assistedDrawing && it.mode == GuideMode.SYMMETRY }
         active = true
         state.viewport.docToScreen(x, y, point)
@@ -103,7 +105,7 @@ class StudioPanelEvasion internal constructor(private val state: StudioState) {
                 bottom = maxOf(bottom, point[1])
             }
         }
-        val radius = (diameter * view.scale * .5f * cursorSizeFraction(pressure, preset)).coerceAtLeast(.75f)
+        val radius = (diameter * view.scale * .5f * cursorSizeFraction(pressure, preset, stamp)).coerceAtLeast(.75f)
         for (i in panels.indices) {
             panels[i].evaluate(left + origin.x, top + origin.y, right + origin.x, bottom + origin.y, radius, density)
         }
@@ -113,6 +115,7 @@ class StudioPanelEvasion internal constructor(private val state: StudioState) {
         if (!active) return
         active = false
         preset = null
+        stamp = null
         symmetry = null
         if (panels.none { it.fade == PanelFade.Near }) return
         val host = scope ?: return cancel()
@@ -128,6 +131,7 @@ class StudioPanelEvasion internal constructor(private val state: StudioState) {
         restore = null
         active = false
         preset = null
+        stamp = null
         symmetry = null
         for (i in panels.indices) panels[i].fade = PanelFade.Reset
     }

@@ -101,6 +101,45 @@ class DesktopBrushSessionTest {
         }
     }
 
+    @Test fun restoredImageTipsUseSquareRootOpacityEvenAtLightStylusPressure() {
+        if (bundledKrita) return
+        val profiles = listOf(
+            DefaultStampInput.copy(streamline = .34f),
+            DefaultStampInput.copy(pressureEnabled = false),
+            DefaultStampInput.copy(pressureCurve = 1),
+        )
+        val brushes = profiles.mapIndexed { index, input ->
+            StampSource(
+                ImportedTip("Ink $index", 2, 2, ByteArray(4) { -1 }, .2f, 0f),
+                ImageTipPressure.preset(30f).copy(input = input),
+            )
+        }
+        session(transparent = true) { preferences ->
+            val batch = StampImport.prepareBrushes(brushes)
+            val install = assertNotNull(preferences.stampStore.commitImport(emptyList(), batch))
+            runAndWait {
+                install(state.stamps)
+                state.speedPressure = false
+            }
+            for ((index, profile) in profiles.withIndex()) {
+                val x = 24 + 40 * index
+                val raw = .04f
+                val mapped = if (profile.pressureEnabled) BrushPressure.response(raw.toDouble(), profile.pressureCurve)
+                else 1.0
+                runAndWait {
+                    state.chooseStamp(batch.entries[index].id)
+                    state.color = Color.Black
+                    down(x.toFloat(), 40f, raw, StudioTool.Brush, isStylus = true)
+                    up()
+                    settled {}
+                }
+                val pixels = frame.single().bitmap.toPixelMap()
+                assertEquals(kotlin.math.sqrt(mapped).toFloat(), pixels[x, 40].alpha, 1f / 255f)
+                assertEquals(!profile.pressureEnabled, pixels[x + 12, 40].alpha > 0f)
+            }
+        }
+    }
+
     @Test fun closingACanvasCapturesUnpublishedSmudgeEditsEvenWithoutANativePresetLibrary() {
         val id = "k)_Blender_Basic.kpp"
         val base = StudioPreset(id, .85f, 0f, .2f, PresetDynamics.restore("mask=-1\n@Engine=colorsmudge"))

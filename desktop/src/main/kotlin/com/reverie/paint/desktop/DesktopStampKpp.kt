@@ -99,9 +99,9 @@ private class StampKppXml(private val stamp: StudioStamp) {
         set("requiredBrushFilesList", tip)
 
         // Plain masks use the same size and opacity response as DesktopRaster::Stamp::vary.
-        response(StampChannel.Size, 1f, preset?.sizeMinimum ?: .15f, variation.sizeJitter)
+        response(StampChannel.Size, 1f, preset?.sizeMinimum ?: ImageTipPressure.MIN_SIZE, variation.sizeJitter)
         if (preset == null) {
-            option("Opacity", 1f, KppSensors.single("pressure", "0,0;0.0625,0.25;0.25,0.5;0.5625,0.75;1,1;"))
+            option("Opacity", 1f, KppSensors.single("pressure", ImageTipPressure.opacityCurve))
         } else {
             response(StampChannel.Opacity, preset.opacity, preset.opacityMinimum, variation.opacityJitter)
         }

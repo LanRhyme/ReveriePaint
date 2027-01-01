@@ -431,9 +431,60 @@ class DesktopKppImportTest {
         assertEquals(1, selected.skipped)
         assertEquals(1, selected.approximate)
         val fixed = StampPreset(2f, 1f, 1f, 1f, 1f, 1f, input = DefaultStampInput.copy(pressureEnabled = false))
-        assertEquals(fixed, selected.batch.entries.first().preset)
+        val nibSettings = assertNotNull(selected.batch.entries.first().preset)
+        assertEquals(fixed, nibSettings.forStroke())
+        assertNotNull(nibSettings.forStroke().nativeResponse())
+        assertNull(nibSettings.copy(input = DefaultStampInput).forStroke().nativeResponse())
         assertEquals("Ink", selected.batch.entries.last().name)
         assertTrue(home.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun changingOnlyAndroidInputControlsPreservesPlainImagePressureThroughRestartAndExport() {
+        val dir = root.resolve("origin").also { it.mkdir() }
+        val origin = DesktopStampStore(dir)
+        val stamps = StudioStamps()
+        val nib = ImportedTip("Ink", 2, 1, byteArrayOf(30, -1), .25f, 0f)
+        assertTrue(origin.install(stamps, StampImport.prepare(listOf(nib))))
+        val file = root.resolve("Edited.revquill")
+        DesktopStampBundle(DesktopBrushAssets(dir), origin).write(file, "Ink", stamps.items)
+        val content = DesktopBrushArchive.read(file).toMutableMap()
+        val manifest = ReverieBrushManifest.decode(content.getValue(ReverieBrushManifest.PATH))
+        val entry = manifest.getJSONObject(mainPath)
+        entry.getJSONObject("controls").put("streamline", .34)
+        content[ReverieBrushManifest.PATH] = ReverieBrushManifest.encode(manifest)
+        val selected = read(archive(file.name, content)).prepare()
+        val expected = assertNotNull(selected.batch.entries.single().preset)
+        assertEquals(.34f, expected.input.streamline)
+        assertTrue(expected.input.pressureEnabled)
+        assertEquals(.15f, expected.sizeMinimum)
+        assertEquals(0f, expected.opacityMinimum)
+        val curve = expected.curves.getValue(StampChannel.Opacity)
+        assertEquals(.25f, curve.evaluate(.0625f))
+        assertEquals(.75f, curve.evaluate(.5625f))
+        assertNull(expected.nativeResponse())
+        assertNotNull(expected.copy(curves = emptyMap()).nativeResponse())
+        assertNotNull(expected.copy(sizeMinimum = 1f).nativeResponse())
+        assertNotNull(expected.copy(eraser = true).nativeResponse())
+        val override = expected.copy(smudge = StampSmudge(), input = expected.input.copy(pressureEnabled = false))
+        val record = selected.batch.entries.single().tipSettings().copy(preset = override)
+        val embedded = entry.getJSONObject("stamp")
+        embedded.put("settings", record.encodeSettings()).put("version", 5)
+        content[ReverieBrushManifest.PATH] = ReverieBrushManifest.encode(manifest)
+        error(FileError.DAMAGED) { read(archive("Override.revquill", content)) }
+        selected.commit(assets, store, emptyList())(StudioState())
+        val restored = StudioStamps()
+        val reopened = DesktopStampStore(home).also { it.restore(restored) }
+        assertEquals(expected, restored.items.single().preset)
+        val copy = root.resolve("Copy.revquill")
+        DesktopStampBundle(DesktopBrushAssets(home), reopened).write(copy, "Ink", restored.items)
+        assertEquals(expected, read(copy).prepare().batch.entries.single().preset)
+        val kpp = DesktopBrushArchive.read(copy) - ReverieBrushManifest.PATH
+        val decoded = assertNotNull(read(archive("Copy.bundle", kpp)).prepare().batch.entries.single().preset)
+        // Generic KPPs carry explicit material flags. Plain image tips inherit the library surface.
+        assertFalse(assertNotNull(decoded.surface).texture)
+        assertFalse(assertNotNull(decoded.surface).masking)
+        assertEquals(expected.copy(input = DefaultStampInput, surface = decoded.surface), decoded)
+        assertNull(decoded.nativeResponse())
     }
 
     @Test fun oldTextureParameterMayContainRawOrDoubleEncodedPng() {

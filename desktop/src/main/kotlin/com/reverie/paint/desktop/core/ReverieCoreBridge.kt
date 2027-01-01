@@ -198,7 +198,7 @@ object ReverieCoreBridge {
     /** Isolated 360 × 56 BGRA strip. Edits are empty or in the same order as loadKritaPreset. */
     external fun renderPresetPreview(filename: String, edits: FloatArray, dynamics: String): ByteArray?
 
-    /** Isolated pressure stroke with the same size, opacity, flow, angle, spacing order as renderPresetPreview. */
+    /** Both strip samplers accept size, opacity, flow, angle, spacing, then an optional 257-point pressure map. */
     external fun renderStampPreview(
         config: FloatArray, width: Int, height: Int, mask: ByteArray, surface: Long,
         scatter: Float, scatterBothAxes: Boolean,

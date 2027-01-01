@@ -61,6 +61,7 @@ enum Brush {
 
 bool validDimensions(int width, int height, int count);
 struct Document;
+struct BrushPreviewPressure;
 
 // Committed layers and history share tiles. A mutable copy detaches touched tiles only.
 class Raster {
@@ -766,7 +767,8 @@ public:
 #ifdef REVERIE_KRITA
     bool loadPreset(const std::u16string &filename, PresetSettings &out);
     bool renderPresetPreview(const std::u16string &filename, const PresetSettings *edited,
-                             const std::u16string &dynamics, std::vector<uint8_t> &frame);
+                             const std::u16string &dynamics, const BrushPreviewPressure &pressure,
+                             std::vector<uint8_t> &frame);
     std::u16string presetDynamics() const;
     bool setPresetDynamics(const std::u16string &config);
     bool beginPresetStroke(float x, float y, float pressure, Pixel color, float size, float flow,
@@ -865,7 +867,7 @@ public:
         StampPressure response;
     };
     bool renderStampPreview(const SampledTip &stamp, const PresetSettings &settings, int64_t surfaceKey,
-                            std::vector<uint8_t> &frame) const;
+                            const BrushPreviewPressure &pressure, std::vector<uint8_t> &frame) const;
     int scratch(ScratchOp action, int width, int height, const float *points, int count,
                 int brush, Pixel ink, float size, float flow, float angle, float spacing,
                 int shape, float ratio, float hardness, const uint8_t *&pixels, const int *times,

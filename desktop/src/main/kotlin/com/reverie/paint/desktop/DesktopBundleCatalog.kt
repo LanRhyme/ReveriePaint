@@ -8,7 +8,6 @@ import com.reverie.paint.model.BrushBundleArchive
 import com.reverie.paint.model.PortableStampRecord
 import com.reverie.paint.model.ReverieBrushManifest
 import com.reverie.paint.studio.DefaultStampInput
-import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StudioBrushPackChoice
 import com.reverie.paint.studio.StudioBrushPackKind
 import com.reverie.paint.studio.StudioStamps
@@ -182,7 +181,10 @@ private class BundleReadBudget {
         source.bytes(path, remaining).also { remaining -= it.size }
 }
 
-private fun PortableStampRecord.tipSettings() = decodeStampSettings(name, settings)
+private fun PortableStampRecord.tipSettings() = decodeStampSettings(name, settings).also { fields ->
+    // The manifest is the authoritative input profile. Never let an embedded local record override it.
+    valid(fields.preset?.input == null || fields.preset.input == DefaultStampInput)
+}
 
 /** Standard controls can change on Android without changing the KPP or invalidating a desktop stamp. */
 private fun StampSource.withInput(entry: JSONObject?): StampSource {
@@ -196,7 +198,7 @@ private fun StampSource.withInput(entry: JSONObject?): StampSource {
     val bare = preset == null && !controls.has("maxSizeLimit")
     val input = if (legacy || bare) profile.copy(maxSizeLimit = DefaultStampInput.maxSizeLimit) else profile
     if (input == DefaultStampInput) return this
-    val settings = preset ?: StampPreset(maxOf(tip.width, tip.height).toFloat(), 1f, 1f, 1f, 1f, 1f)
+    val settings = preset ?: ImageTipPressure.preset(maxOf(tip.width, tip.height).toFloat())
     return copy(preset = settings.copy(input = input))
 }
 

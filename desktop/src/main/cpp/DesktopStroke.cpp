@@ -484,14 +484,15 @@ bool DesktopRaster::moveStroke(const float *samples, int count, const int *times
 // A library row can be scrolled into view with the scratchpad open. Keep its pixels, history,
 // scatter seed and pressure curve local, sharing only the immutable texture and secondary tip.
 bool DesktopRaster::renderStampPreview(const SampledTip &stamp, const PresetSettings &settings,
-                                        int64_t surfaceKey, std::vector<uint8_t> &frame) const
+                                        int64_t surfaceKey, const BrushPreviewPressure &pressure,
+                                        std::vector<uint8_t> &frame) const
 {
     const float diameter = settings[0], opacity = settings[1], flow = settings[2];
     const float angle = settings[3], spacing = settings[4];
     if (painting() || m_current.layers.empty() || !(diameter >= 1 && diameter <= 1000 &&
         opacity >= 0 && opacity <= 1) || !stamp.response.valid()) return false;
     const bool eraser = stamp.response.composite == BlendMode::Erase;
-    const BrushPreview path(diameter, opacity, eraser);
+    const BrushPreview path(diameter, opacity, pressure, eraser);
     const auto *p = path.points;
     DesktopRaster strip;
     if (!strip.create(BrushPreview::Width, BrushPreview::Height, 0, {}, {})) return false;

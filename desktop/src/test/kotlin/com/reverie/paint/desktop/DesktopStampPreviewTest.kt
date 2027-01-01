@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
+import com.reverie.paint.studio.DefaultStampInput
 import com.reverie.paint.studio.RasterBrushSettings
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampSmudge
@@ -31,6 +32,11 @@ class DesktopStampPreviewTest {
         assertTrue(Core.newDocument(40, 30, 0))
         assertNull(solid(FloatArray(4)))
         assertNull(solid(FloatArray(6)))
+        assertNull(solid(config + FloatArray(256)))
+        assertNull(solid(config + FloatArray(258)))
+        for (invalid in listOf(Float.NaN, -1f, 1.01f, Float.POSITIVE_INFINITY)) {
+            assertNull(solid(config + FloatArray(257).also { it[256] = invalid }))
+        }
         for (index in config.indices) assertNull(solid(config.copyOf().also { it[index] = Float.NaN }))
         assertNull(solid(shape = ByteArray(0)))
         assertNull(solid(shape = ByteArray(2)))
@@ -43,6 +49,27 @@ class DesktopStampPreviewTest {
         assertTrue(Core.undo())
         assertNotNull(solid())
         assertTrue(Core.redo())
+    }
+
+    @Test fun thePressureSwitchAndCurveChangeThePreviewLikeTheyChangeAnActualStroke() {
+        if (bundledKrita) return
+        assertTrue(Core.newDocument(40, 30, 0))
+        val base = assertNotNull(DesktopBundledStamps.initial)
+        fun strip(curve: Int, enabled: Boolean = true): ByteArray {
+            val input = DefaultStampInput.copy(pressureEnabled = enabled, pressureCurve = curve)
+            val preset = StampPreset(30f, 1f, 1f, .15f, 0f, 1f, input = input)
+            val settings = RasterBrushSettings(.15f, 0f, 0f, true, preset)
+            return assertNotNull(surfaces.renderStampPreview(base, settings))
+        }
+        fun coverage(bytes: ByteArray) = (3 until bytes.size step 4).sumOf { bytes[it].toInt() and 255 }
+        val normal = strip(0)
+        val full = strip(0, false)
+        assertTrue(coverage(full) > coverage(strip(1)))
+        assertTrue(coverage(strip(1)) > coverage(normal))
+        assertTrue(coverage(normal) > coverage(strip(2)))
+        assertFalse(normal.contentEquals(strip(3)))
+        for (curve in 1..3) assertContentEquals(full, strip(curve, false))
+        assertFalse(Core.info().canUndo)
     }
 
     @Test fun aWetStripShowsTheActualDraggedPixelsInAdditionToTheTestStripes() {

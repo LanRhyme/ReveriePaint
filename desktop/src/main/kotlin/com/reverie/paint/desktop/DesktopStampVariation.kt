@@ -2,6 +2,7 @@
 package com.reverie.paint.desktop
 
 import com.reverie.paint.document.LayerBlend
+import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampColor
@@ -13,6 +14,28 @@ private const val CURVE_STEPS = 1024
 private const val CURVE_HEADER = 19
 private const val SMUDGE_HEADER = CURVE_HEADER + 7
 private const val SMUDGE_FLAG = 256
+
+/** The original image-tip response, including the KPP knots used to approximate sqrt(pressure). */
+internal object ImageTipPressure {
+    const val MIN_SIZE = .15f
+    private val opacity = DynamicOptionConfig(
+        StampChannel.Opacity.name, true,
+        points = List(5) { index -> (index / 4f).let { CurvePoint(it * it, it) } },
+    )
+    val opacityCurve = opacity.points.joinToString("") { "${it.x},${it.y};" }
+    private val defaultCurves = mapOf(StampChannel.Opacity to opacity)
+
+    fun preset(diameter: Float) = StampPreset(diameter, 1f, 1f, MIN_SIZE, 0f, 1f, curves = defaultCurves)
+
+    // When only input controls changed, retain the exact native square root and coverage accumulation.
+    fun matches(preset: StampPreset) = with(preset) {
+        sizeMinimum == MIN_SIZE && opacityMinimum == 0f && flowMinimum == 1f &&
+            variation == StampVariation.None && !usesComposite && smudge == null && curves == defaultCurves
+    }
+}
+
+/** A null response selects DesktopRaster::Stamp::vary's legacy image-tip path. */
+internal fun StampPreset.nativeResponse() = takeUnless(ImageTipPressure::matches)
 
 internal fun StampPreset.stampPacket(secondary: Int = -1, erase: Boolean = eraser) =
     variation.stampVariationPacket(secondary, if (erase) LayerBlend.Erase else composite, curves, smudge)

@@ -5,6 +5,7 @@
 #include <jni.h>
 
 #include "DesktopRaster.h"
+#include "DesktopBrushPreview.h"
 #include "DesktopPanels.h"
 #include "DesktopJniAudio.h"
 #include "DesktopJniInk.h"
@@ -520,6 +521,23 @@ bool readTone(JNIEnv *env, jintArray table, jboolean luminance, jint opacity, To
     if (!tone.valid() || !table || env->GetArrayLength(table) != ToneTable::Levels) return false;
     env->GetIntArrayRegion(table, 0, ToneTable::Levels, reinterpret_cast<jint *>(tone.entries));
     return !env->ExceptionCheck();
+}
+
+bool readBrushPreview(JNIEnv *env, jfloatArray input, DesktopRaster::PresetSettings &settings,
+                      BrushPreviewPressure &pressure)
+{
+    if (!input) return false;
+    const auto length = env->GetArrayLength(input);
+    const jsize base = jsize(settings.size()), count = BrushPreviewPressure::Steps + 1;
+    if (length != base && length != base + count) return false;
+    env->GetFloatArrayRegion(input, 0, base, settings.data());
+    if (env->ExceptionCheck()) return false;
+    if (length == base) return true;
+    env->GetFloatArrayRegion(input, base, count, pressure.levels);
+    if (env->ExceptionCheck()) return false;
+    for (float value : pressure.levels) if (!(value >= 0 && value <= 1)) return false;
+    pressure.enabled = true;
+    return true;
 }
 
 template<class Render>
@@ -2018,14 +2036,13 @@ JNIEXPORT jbyteArray BRIDGE(renderStampPreview)(JNIEnv *env, jobject, jfloatArra
 {
     return renderBrushPreview(env, [&](std::vector<uint8_t> &frame) {
         DesktopRaster::PresetSettings settings;
-        if (!config || env->GetArrayLength(config) != jsize(settings.size())) return false;
-        env->GetFloatArrayRegion(config, 0, jsize(settings.size()), settings.data());
-        if (env->ExceptionCheck()) return false;
+        BrushPreviewPressure pressure;
+        if (!readBrushPreview(env, config, settings, pressure)) return false;
         DesktopRaster::SampledTip stamp{width, height, nullptr, scatter, scatterBothAxes != JNI_FALSE,
                                         {sizeMinimum, opacityMinimum, flowMinimum}};
         if (!readStampVariation(env, variation, stamp.response)) return false;
         stamp.mask = readStampMask(env, width, height, mask);
-        return stamp.mask && g_core.renderStampPreview(stamp, settings, surface, frame);
+        return stamp.mask && g_core.renderStampPreview(stamp, settings, surface, pressure, frame);
     });
 }
 
@@ -2038,10 +2055,9 @@ JNIEXPORT jbyteArray BRIDGE(renderPresetPreview)(JNIEnv *env, jobject, jstring f
         if (!edits || !readName(env, filename, name) || !readName<32768>(env, dynamics, overrides)) return false;
         DesktopRaster::PresetSettings settings;
         const auto count = env->GetArrayLength(edits);
-        if (count != 0 && count != jsize(settings.size())) return false;
-        if (count) env->GetFloatArrayRegion(edits, 0, count, settings.data());
-        return !env->ExceptionCheck() &&
-               g_core.renderPresetPreview(name, count ? &settings : nullptr, overrides, frame);
+        BrushPreviewPressure pressure;
+        if (count && !readBrushPreview(env, edits, settings, pressure)) return false;
+        return g_core.renderPresetPreview(name, count ? &settings : nullptr, overrides, pressure, frame);
     });
 #else
     (void)env; (void)filename; (void)edits; (void)dynamics;

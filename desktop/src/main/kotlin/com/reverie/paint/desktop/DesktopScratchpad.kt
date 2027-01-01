@@ -360,6 +360,7 @@ internal class DesktopScratchpad(
         if (preset != null) check(preparePreset(preset, b.secondary))
         if (transfer.isEmpty() && b.op != Core.SCRATCH_CLEAR) transfer = ByteArray(width * height * 4)
         val stamp = b.stamp
+        val response = stamp?.preset?.nativeResponse()
         val flags = Core.processScratchpad(
             b.op, width, height, b.points, b.count, b.brush, b.ink, b.diameter,
             b.flow, stamp?.angle ?: preset?.angle ?: b.tip.angle,
@@ -367,9 +368,8 @@ internal class DesktopScratchpad(
             b.tip.shape.code, b.tip.ratio, b.tip.hardness, transfer, b.times,
             stamp?.width ?: 0, stamp?.height ?: 0, b.mask, surfaces.prepare(b.surface, b.secondary, stamp?.pipe),
             stamp?.scatter ?: 0f, stamp?.scatterBothAxes ?: true,
-            stamp?.preset?.sizeMinimum ?: -1f, stamp?.preset?.opacityMinimum ?: -1f,
-            stamp?.preset?.flowMinimum ?: -1f,
-            if (b.op == Core.SCRATCH_BEGIN) stamp?.preset?.stampPacket(b.secondary, b.erase) else null,
+            response?.sizeMinimum ?: -1f, response?.opacityMinimum ?: -1f, response?.flowMinimum ?: -1f,
+            if (b.op == Core.SCRATCH_BEGIN) response?.stampPacket(b.secondary, b.erase) else null,
         )
         check(flags >= 0) { "Brush preview failed" }
         if (flags == 0) return null to false

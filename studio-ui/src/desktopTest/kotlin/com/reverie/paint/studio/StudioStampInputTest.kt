@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.studio
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.CurvePreset
@@ -21,6 +22,29 @@ class StudioStampInputTest {
         stamps.restore(listOf(plain, inkTip), null)
         brushSizeScalesWithCanvas = false
         chooseStamp(inkTip.id)
+    }
+
+    @Test fun panelEvasionUsesTheActiveStampResponseOnlyForItsOwnStroke() {
+        state.viewport.resize(750, 690, 750, 690, fitToEdges = true)
+        state.appearance.autoHidePanelsOnStroke = true
+        val tracker = state.panelEvasion
+        val panel = StrokePanel().apply { bounds = Rect(375f, 300f, 415f, 360f) }
+        tracker.panels.add(panel)
+        fun begin(preset: StampPreset?) {
+            tracker.begin(300f, 330f, .05f, 1f, 100f, null, state.guides.config, preset)
+        }
+        val fixed = StampPreset(100f, 1f, 1f, 1f, 1f, 1f)
+        begin(fixed)
+        assertEquals(PanelFade.Near, panel.fade)
+        tracker.cancel()
+        begin(null)
+        assertEquals(PanelFade.Reset, panel.fade)
+        tracker.move(300f, 330f, 1f, 300f, 330f)
+        assertEquals(PanelFade.Near, panel.fade)
+        tracker.up()
+        begin(fixed.copy(sizeMinimum = .1f))
+        assertEquals(PanelFade.Reset, panel.fade)
+        tracker.cancel()
     }
 
     @Test fun maskAndEraserKeepGlobalBanksAndOnlyTheSelectedBrushSeesItsInputEdits() {

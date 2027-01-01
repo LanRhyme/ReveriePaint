@@ -112,7 +112,8 @@ bool DesktopRaster::setPresetDynamics(const std::u16string &config)
 // Follow ReverieCore::renderBrushStrokePreview's brush sizing, samples and alpha mask.
 // Share only the resource index. Selection, preset dynamics, history and scratchpad stay untouched.
 bool DesktopRaster::renderPresetPreview(const std::u16string &filename, const PresetSettings *edited,
-                                        const std::u16string &dynamics, std::vector<uint8_t> &frame)
+                                        const std::u16string &dynamics, const BrushPreviewPressure &pressure,
+                                        std::vector<uint8_t> &frame)
 {
     if (painting() || (m_scratch && m_scratch->painting()) || m_current.layers.empty()) return false;
     constexpr int w = BrushPreview::Width, h = BrushPreview::Height;
@@ -159,7 +160,7 @@ bool DesktopRaster::renderPresetPreview(const std::u16string &filename, const Pr
         strip.m_current.layers.front().image = std::move(base);
     };
     if (eraser) seedLayer();
-    const BrushPreview path(config[0], config[1], eraser, myPaint);
+    const BrushPreview path(config[0], config[1], pressure, eraser, myPaint);
     const auto *p = path.points;
     auto draw = [&](float flow) {
         if (!strip.beginPresetStroke(p[0], p[1], p[2], path.ink, path.size, flow, config[3],
