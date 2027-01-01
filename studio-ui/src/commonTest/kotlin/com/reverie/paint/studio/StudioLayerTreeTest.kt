@@ -317,7 +317,13 @@ class StudioLayerTreeTest {
             StudioLayer(2, "Group", true, true, 255, node = LayerNode(kind = LayerKind.Group)),
         ))
         for (action in listOf(Command.AddMask, Command.ToggleAlphaLock, Command.InvertMask,
-            Command.RemoveMask, Command.StampVisible)) assertFalse(state.available(action))
+            Command.RemoveMask)) assertFalse(state.available(action))
+        assertFalse(state.available(Command.AddLayer))
+        assertTrue(state.available(Command.StampVisible))
+        assertEquals(
+            LayerEdit.Node(0, NodeAction.StampVisible, name = "Projection"),
+            state.layerShortcutEdit(Command.StampVisible, stampName = "Projection"),
+        )
         focus(host.copy(isBackground = true, node = LayerNode()))
         assertFalse(state.available(Command.AddMask))
         assertFalse(state.available(Command.ToggleLayerLock))

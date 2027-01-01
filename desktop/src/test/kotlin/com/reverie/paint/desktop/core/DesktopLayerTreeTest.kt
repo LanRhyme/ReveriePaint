@@ -43,14 +43,18 @@ class DesktopLayerTreeTest {
         assertTrue(Core.setLayerVisible(0, false))
         assertContentEquals(expected, IntArray(129).also { assertTrue(Core.readLayer(4, it)) })
         assertTrue(Core.editNode(3, NodeAction.StampVisible))
-        assertEquals(LayerNode(depth = 1), Core.info().layers[3].node)
-        assertTrue(Core.setLayerLocked(4, true))
-        assertFalse(Core.editNode(4, NodeAction.StampVisible))
-        assertTrue(Core.editNode(4, NodeAction.StampVisibleAbove))
+        assertEquals(5, Core.info().active)
+        assertEquals(LayerNode(), Core.info().layers.last().node)
+        assertTrue(Core.setLayerLocked(3, true))
+        assertTrue(Core.editNode(3, NodeAction.StampVisible))
+        assertEquals(6, Core.info().active)
+        assertTrue(Core.editNode(3, NodeAction.StampVisibleAbove))
+        assertEquals(7, Core.info().active)
+        assertFalse(Core.editNode(3, NodeAction.AddFill, blue))
     }
 
     @Test
-    fun `stamp inserted under a clipped sibling keeps the clipping chain together`() {
+    fun `stamp stays above the clipping chain and never takes its alpha mode`() {
         assertTrue(Core.newDocument(2, 1, 0))
         assertTrue(Core.fill(0, 0, blue))
         assertTrue(Core.importLayer("Shape", intArrayOf(red, 0), 2, 1, 0, 0))
@@ -59,9 +63,39 @@ class DesktopLayerTreeTest {
         assertTrue(Core.editNode(1, NodeAction.StampVisible))
         val layers = Core.info().layers
         assertEquals(LayerAlpha.Clip, layers[2].node.alpha)
-        assertEquals(LayerAlpha.Clip, layers[3].node.alpha)
+        assertEquals(LayerNode(), layers[3].node)
+        assertEquals(3, Core.info().active)
+        assertContentEquals(intArrayOf(-1, blue), IntArray(2).also { assertTrue(Core.readLayer(3, it)) })
         assertEquals(-1, Core.pick(0, 0))
         assertEquals(blue, Core.pick(1, 0))
+    }
+
+    @Test
+    fun `stamping from a nested locked or hidden branch adds one independent layer above every root`() {
+        assertTrue(Core.newDocument(3, 1, 0))
+        assertTrue(Core.fill(0, 0, red))
+        assertTrue(Core.editNode(0, NodeAction.Group, name = "Inner"))
+        assertTrue(Core.editNode(1, NodeAction.Group, name = "Outer"))
+        assertTrue(Core.editNode(2, NodeAction.AddFillAbove, blue))
+        assertTrue(Core.setLayerVisible(2, false))
+        assertTrue(Core.setLayerLocked(2, true))
+        val before = Core.info()
+        val expected = IntArray(3) { blue }
+        for (index in 0..2) {
+            assertTrue(Core.editNode(index, NodeAction.StampVisible, name = "Composite"))
+            val after = Core.info()
+            assertEquals(before.layers, after.layers.dropLast(1))
+            assertEquals(4, after.active)
+            assertEquals("Composite", after.layers.last().name)
+            assertEquals(LayerNode(), after.layers.last().node)
+            assertContentEquals(expected, IntArray(3).also { assertTrue(Core.readLayer(4, it)) })
+            assertTrue(Core.undo())
+            assertEquals(before.layers, Core.info().layers)
+            assertEquals(before.active, Core.info().active)
+            assertTrue(Core.redo())
+            assertEquals(after.layers, Core.info().layers)
+            assertTrue(Core.undo())
+        }
     }
 
     @Test

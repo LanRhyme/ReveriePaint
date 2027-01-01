@@ -374,8 +374,15 @@ class StudioGearSceneTest {
                 }
                 assertTrue(state.viewport.locked)
                 state.viewport.locked = false
+                val locked = layer.copy(id = 5L, locked = true, node = LayerNode(LayerKind.Group))
+                state.document = doc.copy(layers = listOf(layer.copy(node = LayerNode(depth = 1)), locked))
+                render()
                 click(Res.string.canvas_action_stamp)
-                assertEquals(NodeAction.StampVisible, (edits.single() as LayerEdit.Node).action)
+                val stamped = edits.single() as LayerEdit.Node
+                assertEquals(NodeAction.StampVisible, stamped.action)
+                assertEquals(0, stamped.index)
+                state.document = doc
+                render()
                 click(Res.string.layout_menu)
                 click(Res.string.canvas_action_filters)
                 assertEquals(Command.Filters, commands.single())

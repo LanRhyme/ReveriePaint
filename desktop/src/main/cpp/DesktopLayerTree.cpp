@@ -747,6 +747,25 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
         commit(std::move(next), cost);
         return true;
     }
+    if (action == NodeAction::StampVisible || action == NodeAction::StampVisibleAbove) {
+        // Both wire codes stamp the whole projection at the root, independently of
+        // the selected branch's lock, clipping and insertion mode. Skip view overlays.
+        if (!m_current.fitsCanvas(m_current.width, m_current.height, 1)) return false;
+        const Pixel *projection = render();
+        if (!projection) return false;
+        auto next = m_current;
+        auto image = std::make_shared<Raster>(next.width, next.height);
+        for (int y = 0; y < next.height; ++y) image->putRow(y, projection + y * next.width);
+        Layer node;
+        node.id = m_nextId;
+        node.name = std::move(name);
+        node.image = std::move(image);
+        next.active = int(next.layers.size());
+        next.layers.push_back(std::move(node));
+        commit(std::move(next), 0);
+        ++m_nextId;
+        return true;
+    }
     if (action == NodeAction::FlattenGroup) return flattenGroup(index);
     if ((action >= NodeAction::AddMask && action <= NodeAction::RemoveMask) ||
         action == NodeAction::LockMask || action == NodeAction::RenameMask || action == NodeAction::SetMaskOpacity) {
@@ -773,18 +792,16 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
     const auto &selected = m_current.layers[index];
     const int first = m_current.firstInBranch(index);
     const bool group = selected.kind == LayerKind::Group;
-    const bool stamp = action == NodeAction::StampVisible || action == NodeAction::StampVisibleAbove;
     const bool vector = action == NodeAction::AddVector || action == NodeAction::AddVectorAbove;
     const bool stroke = action == NodeAction::AddStroke || action == NodeAction::AddStrokeAbove;
     const bool above = action == NodeAction::AddPaintAbove || action == NodeAction::AddFillAbove ||
-                       action == NodeAction::StampVisibleAbove || action == NodeAction::AddStrokeAbove ||
-                       action == NodeAction::AddVectorAbove;
+                       action == NodeAction::AddStrokeAbove || action == NodeAction::AddVectorAbove;
     if (above && !group) return false;
-    const bool adding = above || stamp || stroke || vector || action == NodeAction::AddFill || action == NodeAction::Clone;
+    const bool adding = above || stroke || vector || action == NodeAction::AddFill || action == NodeAction::Clone;
     if (adding && !m_current.fitsCanvas(m_current.width, m_current.height, 1)) return false;
     const int parent = m_current.parentOf(index);
     const bool sibling = above || action == NodeAction::Clone ||
-        ((stamp || stroke || vector || action == NodeAction::AddFill) && !group);
+        ((stroke || vector || action == NodeAction::AddFill) && !group);
     if (!m_current.unlocked(sibling ? parent : index)) return false;
     auto next = m_current;
     auto &layers = next.layers;
@@ -811,24 +828,12 @@ bool DesktopRaster::changeNode(int index, NodeAction action, int value, std::u16
     case NodeAction::AddStrokeAbove:
     case NodeAction::AddVector:
     case NodeAction::AddVectorAbove:
-    case NodeAction::StampVisible:
-    case NodeAction::StampVisibleAbove:
     case NodeAction::Clone: {
         Layer node;
         node.name = std::move(name);
         node.id = m_nextId;
         node.depth = selected.depth;
-        if (stamp) {
-            if (!above && group && ++node.depth > MaxDepth) return false;
-            // Take one detached copy of the visible document. No selection, mirror, onion skin
-            // or temporary tool overlay belongs in the pixels of a new layer.
-            const Pixel *projection = render();
-            if (!projection) return false;
-            auto image = std::make_shared<Raster>(next.width, next.height);
-            for (int y = 0; y < next.height; ++y) image->putRow(y, projection + y * next.width);
-            node.image = std::move(image);
-            m_current.inheritClipping(index, node);
-        } else if (action == NodeAction::AddPaintAbove || stroke || vector) {
+        if (action == NodeAction::AddPaintAbove || stroke || vector) {
             if (!above && group && ++node.depth > MaxDepth) return false;
             if (stroke) {
                 node.stroke.emplace();

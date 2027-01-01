@@ -433,7 +433,6 @@ private fun LayerOptions(
         val addStroke = if (above) NodeAction.AddStrokeAbove else NodeAction.AddStroke
         val vectorName = stringResource(Res.string.layer_type_vector)
         val addVector = if (above) NodeAction.AddVectorAbove else NodeAction.AddVector
-        val stamp = if (above) NodeAction.StampVisibleAbove else NodeAction.StampVisible
         val stampName = stringResource(Res.string.layer_default_stamp)
         val clone = stringResource(Res.string.layer_clone)
         val ink = state.color.toArgb()
@@ -453,6 +452,7 @@ private fun LayerOptions(
             expanded = open,
             dismiss = { open = false },
             canInsert = canInsert,
+            canStamp = state.available(Command.StampVisible),
             canImport = state.available(Command.ImportLayer),
             compositions = if (batch.isEmpty() && !layer.node.maskSelected && state.canUseLayerComps()) {
                 { showComps = true }
@@ -467,7 +467,9 @@ private fun LayerOptions(
             addSelectionMask = if (state.canAttachSelection()) ({
                 state.activate(Command.AddSelectionMask, execute)
             }) else null,
-            stampVisible = { edit(LayerEdit.Node(index, stamp, name = stampName)) },
+            stampVisible = {
+                if (state.document === doc) state.layerShortcutEdit(Command.StampVisible, stampName)?.let(edit)
+            },
             importImage = { execute(Command.ImportLayer) },
             extraTypes = {
                 if (layer.node.paint && !layer.node.maskSelected) {

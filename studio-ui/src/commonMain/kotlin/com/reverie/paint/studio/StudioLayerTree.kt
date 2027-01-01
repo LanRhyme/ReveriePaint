@@ -305,7 +305,7 @@ fun StudioState.layerShortcutEdit(command: Command, stampName: String = "", grou
         Command.ToggleAlphaLock -> if (layer.supportsPixelActions && doc.unlocked(index)) {
             LayerEdit.AlphaLock(index, !layer.alphaLocked)
         } else null
-        Command.StampVisible -> if (hasLayerRoom && doc.canInsertAt(index)) {
+        Command.StampVisible -> if (hasLayerRoom) {
             LayerEdit.Node(index, NodeAction.StampVisible, name = stampName)
         } else null
         Command.AddMask -> when {

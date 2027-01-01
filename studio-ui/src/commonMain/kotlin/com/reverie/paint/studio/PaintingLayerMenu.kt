@@ -38,6 +38,7 @@ fun PaintingLayerMenu(
     stampVisible: (() -> Unit)? = null,
     extraTypes: @Composable () -> Unit = {},
     extraActionsFirst: Boolean = false,
+    canStamp: Boolean = canInsert,
     extraActions: @Composable () -> Unit = {},
 ) {
     @Composable
@@ -67,7 +68,7 @@ fun PaintingLayerMenu(
             Item(Res.string.layer_op_add_selection_mask, Res.drawable.ic_select, addSelectionMask)
         }
         LayerMenuSection(Res.string.layer_menu_section_actions)
-        Item(Res.string.layer_stamp_visible, Res.drawable.ic_stamp_visible, stampVisible, canInsert)
+        Item(Res.string.layer_stamp_visible, Res.drawable.ic_stamp_visible, stampVisible, canStamp)
         Item(Res.string.canvas_action_import_image, Res.drawable.ic_image, importImage, canImport)
         if (!extraActionsFirst) extraActions()
     }

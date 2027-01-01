@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import com.reverie.paint.document.NodeAction
 import com.reverie.paint.document.RasterMetadata
 import com.reverie.paint.model.workspace.DockItem
 import com.reverie.paint.studio.home.SettingsSubPage
@@ -187,11 +186,10 @@ private fun StudioCanvasPage(
             action(Res.drawable.ic_save_as, Res.string.canvas_action_save_as, Command.SaveAs)
             action(Res.drawable.ic_image, Res.string.canvas_action_import_image, Command.ImportLayer)
             val stamp = stringResource(Res.string.layer_default_stamp)
-            val canStamp = !state.busy && doc.canInsertAt(doc.active)
             CanvasActionTile(
                 painterResource(Res.drawable.ic_stamp), stringResource(Res.string.canvas_action_stamp),
-                { edit(LayerEdit.Node(doc.active, NodeAction.StampVisible, name = stamp)) },
-                Modifier.weight(1f), enabled = canStamp,
+                { if (state.document === doc) state.layerShortcutEdit(Command.StampVisible, stamp)?.let(edit) },
+                Modifier.weight(1f), enabled = state.available(Command.StampVisible),
             )
         }
         PaintingCanvasGroup(stringResource(Res.string.canvas_group_transform)) {
