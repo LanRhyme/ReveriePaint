@@ -1156,9 +1156,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     private var hasActivePredictedTip = false
 
     // 悬停运动前瞻 (1 帧 VSYNC 估算，空中挥笔如影随形)
-    internal var lastHoverRawX = 0f
-    internal var lastHoverRawY = 0f
-    internal var lastHoverEventTimeMs = 0L
+    internal val hoverPrediction = HoverPrediction()
 
     // 光标压力平滑滤波 (EMA 阻尼 alpha = 0.35，防止瞬时物理压力噪点导致光标圆环呼吸抖动)
     internal var smoothedCursorPressure = -1f
@@ -1470,6 +1468,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
         removeCallbacks(flushEdgeFingerRunnable)
         isPendingEdgeFinger = false
         removeCallbacks(stylusPostUpHoverGuardRunnable)
+        hoverPrediction.reset()
         longPressToken++
 
         val owner = vm ?: return
@@ -1865,7 +1864,23 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
         )
     }
 
-    fun onDirectHover(localX: Float, localY: Float, actionMasked: Int, correctTipOffset: Boolean = true) {
+    internal fun interruptPenHover() {
+        if (localIsTouching || hoverPrediction.fromMouse) return
+        if (localIsHovering) {
+            vm?.documentTasks?.shortcutZoom?.leave()
+            clearTouchCursor(triggerInvalidate = true)
+        } else {
+            hoverPrediction.reset()
+        }
+    }
+
+    fun onDirectHover(
+        localX: Float,
+        localY: Float,
+        actionMasked: Int,
+        correctTipOffset: Boolean = true,
+        eventTimeMs: Long = android.os.SystemClock.uptimeMillis(),
+    ) {
         val v = vm ?: return
         // Activity 顶层转发的悬停同样要过落点校准, 否则开关面板时游标会相对画笔位置跳动
         val tipApplied = correctTipOffset && ensureTipOffsetCache()
@@ -1877,7 +1892,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
         when (actionMasked) {
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
                 removeCallbacks(stylusPostUpHoverGuardRunnable)
-                val predPos = calculatePredictedHoverPos(hoverX, hoverY, android.os.SystemClock.uptimeMillis())
+                val predPos = calculatePredictedHoverPos(hoverX, hoverY, eventTimeMs, !correctTipOffset)
                 setLocalCursorPos(predPos.x, predPos.y)
                 v.lastPointerScreenPosition = Offset(hoverX, hoverY)
                 v.documentTasks.shortcutZoom.point(hoverX, hoverY, viewW, viewH)
@@ -1915,7 +1930,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
             MotionEvent.ACTION_HOVER_EXIT -> {
                 v.documentTasks.shortcutZoom.leave()
                 removeCallbacks(stylusPostUpHoverGuardRunnable)
-                lastHoverEventTimeMs = 0L
+                hoverPrediction.reset()
                 localIsHovering = false
                 localIsTouching = false
                 clearLocalCursorPos()
@@ -1972,26 +1987,18 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        // View routes hover through dispatchHoverEvent, also called directly by the preview overlays.
+        // Apply calibration there only. Button and other generic events bypass that callback.
+        when (event.actionMasked) {
+            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_HOVER_EXIT ->
+                return super.dispatchGenericMotionEvent(event)
+        }
         val tipApplied = applyTipOffset(event)
         try {
-            return dispatchGenericMotionEventInner(event)
+            return super.dispatchGenericMotionEvent(event)
         } finally {
             undoTipOffset(event, tipApplied)
         }
-    }
-
-    private fun dispatchGenericMotionEventInner(event: MotionEvent): Boolean {
-        if (isInteracting || isTransformActive) {
-            if (event.actionMasked == MotionEvent.ACTION_HOVER_MOVE) {
-                if (event.pointerCount > 0 && event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
-                    return true
-                }
-                setLocalCursorPos(event.x, event.y)
-                invalidate()
-                return true
-            }
-        }
-        return super.dispatchGenericMotionEvent(event)
     }
 
     // -------------------------------------------------------------
@@ -2014,7 +2021,9 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
                     return false
                 }
                 removeCallbacks(stylusPostUpHoverGuardRunnable)
-                val predPos = calculatePredictedHoverPos(event.x, event.y, event.eventTime)
+                val predPos = calculatePredictedHoverPos(
+                    event.x, event.y, event.eventTime, event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE,
+                )
                 setLocalCursorPos(predPos.x, predPos.y)
                 vm?.lastPointerScreenPosition = Offset(event.x, event.y)
                 recordPluginPointerMotion(com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_HOVER, event)
@@ -2060,7 +2069,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
                 // 侧键仍被追踪为按下时笔已离开悬停场: 通知驱动层冲销挂起的按压
                 removeCallbacks(stylusPostUpHoverGuardRunnable)
                 recordPluginPointerMotion(com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_EXIT, event)
-                lastHoverEventTimeMs = 0L
+                hoverPrediction.reset()
                 if (lastHoverButtonState != 0) {
                     getOrCreateStylusDriver()?.onStylusHoverExited()
                     lastHoverButtonState = 0
@@ -2101,7 +2110,9 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
                     return false
                 }
                 removeCallbacks(stylusPostUpHoverGuardRunnable)
-                val predPos = calculatePredictedHoverPos(event.x, event.y, event.eventTime)
+                val predPos = calculatePredictedHoverPos(
+                    event.x, event.y, event.eventTime, event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE,
+                )
                 setLocalCursorPos(predPos.x, predPos.y)
                 vm?.lastPointerScreenPosition = Offset(event.x, event.y)
                 recordPluginPointerMotion(com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_HOVER, event)
@@ -2170,6 +2181,11 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
             }
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    if (event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
+                        interruptPenHover()
+                    } else {
+                        hoverPrediction.reset()
+                    }
                     vm?.let { owner ->
                         val input = owner.shortcutInput
                         input.down = true
@@ -2498,41 +2514,17 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     /**
      * 计算悬空状态手写笔 1 帧 VSYNC 极轻量前向外推位置，补偿显示呈现延迟。
      */
-    internal fun CanvasTouchView.calculatePredictedHoverPos(rawX: Float, rawY: Float, eventTimeMs: Long): Offset {
-        val dt = if (lastHoverEventTimeMs > 0L) eventTimeMs - lastHoverEventTimeMs else 0L
-        var predX = rawX
-        var predY = rawY
-
-        if (vm?.frontBufferPredictionEnabled == true && dt in 2L..100L) {
-            val vx = (rawX - lastHoverRawX) / dt
-            val vy = (rawY - lastHoverRawY) / dt
-            val speed = hypot(vx, vy)
-            // 仅在真实移动时前瞻，静止不产生漂移 (最低阈值 0.05px/ms)
-            if (speed > 0.05f) {
-                val reportRateMs = universalPredictor.avgReportRateMs.coerceIn(6f, 20f)
-                var leadDx = vx * reportRateMs
-                var leadDy = vy * reportRateMs
-                val leadDist = hypot(leadDx, leadDy)
-                val maxLeadPx = 25f * density
-                if (leadDist > maxLeadPx) {
-                    val scale = maxLeadPx / leadDist
-                    leadDx *= scale
-                    leadDy *= scale
-                }
-                predX += leadDx
-                predY += leadDy
-            }
-        }
-
-        lastHoverRawX = rawX
-        lastHoverRawY = rawY
-        lastHoverEventTimeMs = eventTimeMs
-
+    private fun calculatePredictedHoverPos(rawX: Float, rawY: Float, eventTimeMs: Long, mouse: Boolean): Offset {
+        hoverPrediction.update(
+            rawX, rawY, eventTimeMs, mouse, vm?.frontBufferPredictionEnabled == true,
+            universalPredictor.avgReportRateMs, density,
+        )
         val w = width.toFloat()
         val h = height.toFloat()
-        val clampedX = if (w > 0f) predX.coerceIn(0f, w) else predX
-        val clampedY = if (h > 0f) predY.coerceIn(0f, h) else predY
-        return Offset(clampedX, clampedY)
+        return Offset(
+            if (w > 0f) hoverPrediction.x.coerceIn(0f, w) else hoverPrediction.x,
+            if (h > 0f) hoverPrediction.y.coerceIn(0f, h) else hoverPrediction.y,
+        )
     }
 
     /** 预测笔尖圆点只给纯色高不透明的一级预测笔刷 (半透明/水彩/纹理笔刷上画点会露馅)。 */
