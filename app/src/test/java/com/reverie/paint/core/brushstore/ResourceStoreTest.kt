@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -14,6 +15,7 @@ import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import javax.imageio.ImageIO
 
 class ResourceStoreTest {
@@ -302,6 +304,43 @@ class ResourceStoreTest {
         )
         assertEquals(ref2, reloaded.resolve(ref1.md5, ResourceStore.Kind.TIP))
         assertDiskMatchesIndex(reloaded)
+    }
+
+    @Test
+    fun `streamed resources reuse the byte index repair missing files and preserve changed files`() {
+        val png = testPngTranscoder(createTestJpeg())
+        val kind = ResourceStore.Kind.TIP
+        fun streamed() = store.registerPng(kind, "tip.png") { it.write(png) }
+        val ref = store.register(png, kind, "tip.png")
+        assertEquals(ref, streamed())
+        val original = store.fileFor(ref)
+        assertTrue(original.delete())
+        assertEquals(ref, streamed())
+        assertTrue(original.readBytes().contentEquals(png))
+        original.writeText("changed")
+        val moved = streamed()
+        assertNotEquals(ref.file, moved.file)
+        assertEquals("changed", original.readText())
+        assertTrue(store.fileFor(moved).readBytes().contentEquals(png))
+        assertEquals(moved, store.register(png, kind, "new.png"))
+        assertEquals(setOf(ref.file, moved.file), brushesDir.list().orEmpty().toSet())
+        AtomicFiles.flushPending()
+        val reopened = ResourceStore(storeRoot, brushesDir, patternsDir)
+        assertEquals(moved, reopened.resolve(ref.md5, kind))
+    }
+
+    @Test
+    fun `failed encoding never publishes temporary files or entries`() {
+        val kind = ResourceStore.Kind.PATTERN
+        assertThrows(IOException::class.java) {
+            store.registerPng(kind, "pattern.png") {
+                it.write(ByteArray(65537))
+                throw IOException("interrupted")
+            }
+        }
+        assertThrows(IOException::class.java) { store.registerPng(kind, "empty.png") {} }
+        assertTrue(store.all().isEmpty())
+        assertTrue(patternsDir.listFiles().orEmpty().isEmpty())
     }
 
     @Test

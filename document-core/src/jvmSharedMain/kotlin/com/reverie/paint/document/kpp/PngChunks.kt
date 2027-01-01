@@ -5,6 +5,7 @@
 package com.reverie.paint.document.kpp
 
 import java.io.ByteArrayOutputStream
+import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.CRC32
@@ -142,8 +143,8 @@ object PngChunks {
         }
     }
 
-    private fun deflate(data: ByteArray, level: Int = Deflater.DEFAULT_COMPRESSION): ByteArray {
-        val d = Deflater(level)
+    private fun deflate(data: ByteArray): ByteArray {
+        val d = Deflater()
         d.setInput(data)
         d.finish()
         val out = ByteArrayOutputStream()
@@ -157,12 +158,12 @@ object PngChunks {
     }
 
     /** 完整一个块：长度 + 类型 + 数据 + CRC32(类型 + 数据)。 */
-    private fun write(out: ByteArrayOutputStream, type: String, data: ByteArray) {
-        out.write(ByteBuffer.allocate(4).order(ByteOrder.BIG_ENDIAN).putInt(data.size).array())
+    private fun write(out: OutputStream, type: String, data: ByteArray, size: Int = data.size) {
+        out.write(ByteBuffer.allocate(4).order(ByteOrder.BIG_ENDIAN).putInt(size).array())
         val t = type.toByteArray(Charsets.ISO_8859_1)
         out.write(t)
-        out.write(data)
-        val crc = CRC32().apply { update(t); update(data) }
+        out.write(data, 0, size)
+        val crc = CRC32().apply { update(t); update(data, 0, size) }
         out.write(ByteBuffer.allocate(4).order(ByteOrder.BIG_ENDIAN).putInt(crc.value.toInt()).array())
     }
 
@@ -203,27 +204,23 @@ object PngChunks {
      * 8 位 PNG：[colorType] 0=灰度 / 6=RGBA，[pixels] 是紧排的行（不含滤波字节）。
      * 每行加滤波字节 0，BEST_SPEED 压缩。像素不足的部分补 0。
      */
-    fun encodeImage(width: Int, height: Int, colorType: Int, pixels: ByteArray): ByteArray {
-        val bpp = if (colorType == 6) 4 else 1
-        val rowSize = width * bpp
-        val raw = ByteArray(height * (rowSize + 1))
-        for (y in 0 until height) {
-            val n = minOf(rowSize, pixels.size - y * rowSize)
-            if (n > 0) System.arraycopy(pixels, y * rowSize, raw, y * (rowSize + 1) + 1, n)
+    fun encodeImage(width: Int, height: Int, colorType: Int, pixels: ByteArray): ByteArray =
+        ByteArrayOutputStream().apply { writeImage(this, width, height, colorType, pixels) }.toByteArray()
+
+    /** 写入紧排的灰度或 RGBA 图像，复用一行缓冲区。 */
+    fun writeImage(output: OutputStream, width: Int, height: Int, colorType: Int, pixels: ByteArray) {
+        writeRows(output, width, height, colorType, emptyList()) { y, line ->
+            val size = line.size - 1
+            val start = minOf(y.toLong() * size, pixels.size.toLong()).toInt()
+            val count = minOf(size, pixels.size - start)
+            pixels.copyInto(line, 1, start, start + count)
+            if (count < size) line.fill(0, 1 + count)
         }
-        val ihdr = ByteBuffer.allocate(13).order(ByteOrder.BIG_ENDIAN)
-            .putInt(width).putInt(height).put(8).put(colorType.toByte()).put(0).put(0).put(0).array()
-        val out = ByteArrayOutputStream()
-        out.write(SIGNATURE)
-        write(out, "IHDR", ihdr)
-        write(out, "IDAT", deflate(raw, Deflater.BEST_SPEED))
-        write(out, "IEND", ByteArray(0))
-        return out.toByteArray()
     }
 
     /** 按条带写入 RGBA PNG，调用方只提供指定数量的 ARGB 像素行。 */
     fun writeArgbStrips(
-        output: java.io.OutputStream,
+        output: OutputStream,
         width: Int,
         height: Int,
         stripRows: Int,
@@ -232,44 +229,59 @@ object PngChunks {
     ) {
         require(width > 0 && height > 0 && stripRows > 0)
         require(width <= (Int.MAX_VALUE - 1) / 4 && stripRows <= Int.MAX_VALUE / width)
-        val chunk = ByteArrayOutputStream()
-        fun emit(type: String, bytes: ByteArray) {
-            chunk.reset()
-            write(chunk, type, bytes)
-            chunk.writeTo(output)
-        }
-        output.write(SIGNATURE)
-        emit("IHDR", ByteBuffer.allocate(13).putInt(width).putInt(height).put(8).put(6).array())
-        metadata.forEach { emit(it.type, it.data) }
         val pixels = IntArray(width * stripRows)
-        val line = ByteArray(1 + width * 4)
+        writeRows(output, width, height, 6, metadata) { y, line ->
+            val row = y % stripRows
+            if (row == 0) readArgb(y, minOf(stripRows, height - y), pixels)
+            var i = row * width
+            var pos = 1
+            repeat(width) {
+                val argb = pixels[i++]
+                line[pos++] = (argb ushr 16).toByte()
+                line[pos++] = (argb ushr 8).toByte()
+                line[pos++] = argb.toByte()
+                line[pos++] = (argb ushr 24).toByte()
+            }
+        }
+    }
+
+    private fun writeRows(
+        output: OutputStream,
+        width: Int,
+        height: Int,
+        colorType: Int,
+        metadata: List<NewChunk>,
+        readRow: (y: Int, line: ByteArray) -> Unit,
+    ) {
+        require(colorType == 0 || colorType == 6)
+        val bpp = if (colorType == 6) 4 else 1
+        require(width in 1..(Int.MAX_VALUE - 1) / bpp && height > 0)
+        output.write(SIGNATURE)
+        val header = ByteBuffer.allocate(13).putInt(width).putInt(height).put(8).put(colorType.toByte()).array()
+        write(output, "IHDR", header)
+        metadata.forEach { write(output, it.type, it.data) }
+        val line = ByteArray(1 + width * bpp) // line[0] = PNG filter None
         val compressed = ByteArray(65536)
         val stream = Deflater(Deflater.BEST_SPEED)
+        // Keep small resources in a single IDAT, even if zlib first emits only its header.
+        var buffered = 0
         fun drain() {
-            val size = stream.deflate(compressed)
-            if (size > 0) emit("IDAT", if (size == compressed.size) compressed else compressed.copyOf(size))
+            buffered += stream.deflate(compressed, buffered, compressed.size - buffered)
+            if (buffered == compressed.size) {
+                write(output, "IDAT", compressed)
+                buffered = 0
+            }
         }
         try {
-            for (top in 0 until height step stripRows) {
-                val rows = minOf(stripRows, height - top)
-                readArgb(top, rows, pixels)
-                var i = 0
-                repeat(rows) {
-                    var pos = 1 // line[0] = PNG filter None
-                    repeat(width) {
-                        val argb = pixels[i++]
-                        line[pos++] = (argb ushr 16).toByte()
-                        line[pos++] = (argb ushr 8).toByte()
-                        line[pos++] = argb.toByte()
-                        line[pos++] = (argb ushr 24).toByte()
-                    }
-                    stream.setInput(line)
-                    while (!stream.needsInput()) drain()
-                }
+            for (y in 0 until height) {
+                readRow(y, line)
+                stream.setInput(line)
+                while (!stream.needsInput()) drain()
             }
             stream.finish()
             while (!stream.finished()) drain()
-            emit("IEND", ByteArray(0))
+            if (buffered > 0) write(output, "IDAT", compressed, buffered)
+            write(output, "IEND", ByteArray(0))
         } finally {
             stream.end()
         }

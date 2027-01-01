@@ -7,6 +7,8 @@ package com.reverie.paint.core.brushstore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
+import java.io.OutputStream
 
 /**
  * 内容寻址资源库（v3 T1，W-02）。
@@ -113,6 +115,30 @@ class ResourceStore(
         }
     }
 
+    /** Encode generated PNGs outside the lock, then publish the complete file on the same filesystem. */
+    internal fun registerPng(kind: Kind, preferredName: String, encode: (OutputStream) -> Unit): Ref {
+        val staged = File.createTempFile(".brush-", ".tmp", dirFor(kind))
+        try {
+            staged.outputStream().use { file ->
+                val output = file.buffered()
+                encode(output)
+                output.flush()
+                file.fd.sync()
+            }
+            if (staged.length() == 0L) throw IOException("Empty brush resource")
+            val md5 = BrushDiagnostics.md5(staged)
+            return synchronized(lock) {
+                val (ref, changed) = registerPreparedLocked(md5, kind, preferredName) { target ->
+                    if (target.exists() || !staged.renameTo(target)) throw IOException("Cannot store brush resource")
+                }
+                if (changed) persistLocked()
+                ref
+            }
+        } finally {
+            staged.delete()
+        }
+    }
+
     /** Keep ZIP reads outside the lock. Publish even a partial batch if a later entry fails. */
     internal inner class ImportBatch : java.io.Closeable {
         private var dirty = false
@@ -173,13 +199,22 @@ class ResourceStore(
         }
 
         val md5 = BrushDiagnostics.md5(finalBytes).lowercase()
+        return registerPreparedLocked(md5, kind, effectivePreferredName) { AtomicFiles.write(it, finalBytes) }
+    }
+
+    private fun registerPreparedLocked(
+        md5: String,
+        kind: Kind,
+        preferredName: String,
+        write: (File) -> Unit,
+    ): Pair<Ref, Boolean> {
         val targetDir = dirFor(kind)
 
         val existing = byKindAndMd5[kind to md5]
         if (existing != null) {
             val existingFile = fileFor(existing)
             if (!existingFile.exists()) {
-                AtomicFiles.write(existingFile, finalBytes)
+                write(existingFile)
                 return existing to false
             }
             if (BrushDiagnostics.md5(existingFile) == md5) {
@@ -188,7 +223,7 @@ class ResourceStore(
             // 磁盘上的文件已被外部改写、字节不再匹配 md5：不覆盖它，按新文件另起名落盘
         }
 
-        val cleanPreferred = File(effectivePreferredName).name.ifBlank { "resource" }
+        val cleanPreferred = File(preferredName).name.ifBlank { "resource" }
         val base = if (cleanPreferred.contains('.')) cleanPreferred.substringBeforeLast('.') else cleanPreferred
         val ext = if (cleanPreferred.contains('.')) "." + cleanPreferred.substringAfterLast('.') else ""
 
@@ -214,7 +249,7 @@ class ResourceStore(
 
         val targetFile = File(targetDir, chosenName)
         if (!targetFile.exists()) {
-            AtomicFiles.write(targetFile, finalBytes)
+            write(targetFile)
         }
 
         val ref = Ref(md5 = md5, file = chosenName, kind = kind)

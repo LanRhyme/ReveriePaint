@@ -14,6 +14,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import javax.imageio.ImageIO
 
 class AbrParserTest {
 
@@ -69,6 +70,31 @@ class AbrParserTest {
         assertEquals(99, decoded[5].toInt())
         assertEquals(99, decoded[6].toInt())
         assertEquals(99, decoded[7].toInt())
+    }
+
+    @Test
+    fun `streamed alpha uses the original squash threshold flips and transparent padding`() {
+        val width = 7
+        val height = 11
+        val bytes = ByteArray(width * height - 10) { (it * 17 + 137).toByte() }
+        val tip = AbrParser.AbrDecodedTip("tiny", 1, width, height, data = bytes)
+        for ((roundness, rows) in listOf(0.0 to 1, 0.55 to 6, 0.989 to 10, 0.99 to 11, 1.1 to 11)) {
+            for (flags in 0..3) {
+                val flipX = flags and 1 != 0
+                val flipY = flags and 2 != 0
+                val data = AbrParser.encodeTipPng(tip, roundness, flipX, flipY)
+                val image = ImageIO.read(data.inputStream())
+                assertEquals(width, image.width)
+                assertEquals(rows, image.height)
+                for (y in 0 until rows) for (x in 0 until width) {
+                    val srcY = y * height / rows
+                    val line = if (flipY) height - 1 - srcY else srcY
+                    val src = line * width + if (flipX) width - 1 - x else x
+                    val alpha = bytes.getOrNull(src)?.toInt() ?: 0
+                    assertEquals(alpha shl 24, image.getRGB(x, y))
+                }
+            }
+        }
     }
 
     @Test
@@ -238,6 +264,50 @@ class AbrParserTest {
     // ---------------------------------------------------------------------------------------------
     // 16-bit sampled tips (Photoshop deep brushes, e.g. 带画包 #0 十九号画笔)
     // ---------------------------------------------------------------------------------------------
+
+    @Test
+    fun `high depth samples need at most one encoded row and no full raw plane`() {
+        val id = "9f74ac31-602c-11e0-a1b2-0002a5d5c51b"
+        val width = 53
+        val height = 17
+        val bytes = ByteArray(width * height * 2) { (it * 87 + 1).toByte() }
+        val lengths = ByteArray(height * 2) { if (it % 2 == 0) 0 else (width * 2 + 1).toByte() }
+        val packed = bytes.asList().chunked(width * 2).flatMap { listOf((it.size - 1).toByte()) + it }
+        for ((kind, plane) in listOf(bytes, lengths + packed.toByteArray()).withIndex()) {
+            val file = buildAbr(6, id, width, height, plane, compression = kind, depth = 16)
+            AbrSource.fromBytes(file).use { source ->
+                val rows = object : AbrSource by source {
+                    override fun sliceBytes(pos: Long, len: Int): ByteArray {
+                        assertTrue(len <= width * 2)
+                        return source.sliceBytes(pos, len)
+                    }
+
+                    override fun copyTo(pos: Long, dst: ByteArray, dstOffset: Int, len: Int) {
+                        assertTrue(dst.size <= width * 2)
+                        source.copyTo(pos, dst, dstOffset, len)
+                    }
+                }
+                val output = AbrParser.parse(rows).tips.single().data
+                assertEquals(width * height, output.size)
+                val expected = ByteBuffer.wrap(bytes)
+                for (value in output) {
+                    val scaled = Math.round((expected.short.toInt() and 65535) * 255.0 / 32768).toInt()
+                    assertEquals(minOf(255, scaled), value.toInt() and 255)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `unsupported depth and compression cannot turn arbitrary bytes into sampled brushes`() {
+        val id = "9f74ac31-602c-11e0-a1b2-0002a5d5c51b"
+        for ((depth, compression) in listOf(0 to 0, -1 to 1, 32 to 0, 8 to 2, 16 to 255)) {
+            val file = buildAbr(6, id, 2, 2, ByteArray(16), compression = compression, depth = depth)
+            val result = AbrParser.parse(file.inputStream())
+            assertTrue(result.tips.isEmpty())
+            assertTrue(result.presets.isEmpty())
+        }
+    }
 
     @Test
     fun `16-bit uncompressed tip decodes big-endian density into 8-bit alpha`() {

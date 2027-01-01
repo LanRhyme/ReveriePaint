@@ -11,8 +11,10 @@ import com.reverie.paint.document.AbrSampleReader.Companion.decodePackBitsRaw
 import com.reverie.paint.document.AbrSampleReader.Companion.plausibleTipDimensions
 import com.reverie.paint.document.ProjectFormatException
 import com.reverie.paint.document.ProjectIssue
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
+import java.io.OutputStream
 import java.nio.channels.FileChannel
 
 /**
@@ -502,37 +504,30 @@ object AbrParser {
         roundness: Double = 1.0,
         flipX: Boolean = false,
         flipY: Boolean = false,
-    ): ByteArray {
-        val srcW = tip.width
-        val srcH = tip.height
-        val srcData = tip.data
+    ): ByteArray = ByteArrayOutputStream().apply {
+        writeTipPng(this, tip, roundness, flipX, flipY)
+    }.toByteArray()
 
+    internal fun writeTipPng(
+        output: OutputStream,
+        tip: AbrDecodedTip,
+        roundness: Double = 1.0,
+        flipX: Boolean = false,
+        flipY: Boolean = false,
+    ) {
+        val width = tip.width
+        val height = tip.height
+        require(plausibleTipDimensions(width, height))
         val squash = roundness.coerceIn(0.01, 1.0)
-        val dstH = if (squash < 0.99) maxOf(1, (srcH * squash).toInt()) else srcH
-        val dstW = srcW
-
-        val rgbaBytes = ByteArray(dstW * dstH * 4)
-
-        for (y in 0 until dstH) {
-            val srcY = if (squash < 0.99) {
-                ((y.toDouble() / dstH) * srcH).toInt().coerceIn(0, srcH - 1)
-            } else y
-            val effSrcY = if (flipY) (srcH - 1 - srcY) else srcY
-
-            for (x in 0 until dstW) {
-                val effSrcX = if (flipX) (srcW - 1 - x) else x
-                val srcIdx = effSrcY * srcW + effSrcX
-                val alpha = if (srcIdx in srcData.indices) srcData[srcIdx] else 0
-
-                val dstIdx = (y * dstW + x) * 4
-                rgbaBytes[dstIdx] = 0 // R
-                rgbaBytes[dstIdx + 1] = 0 // G
-                rgbaBytes[dstIdx + 2] = 0 // B
-                rgbaBytes[dstIdx + 3] = alpha // A
+        val dstHeight = if (squash < 0.99) maxOf(1, (height * squash).toInt()) else height
+        PngChunks.writeArgbStrips(output, width, dstHeight, 1, emptyList()) { y, _, pixels ->
+            val srcY = if (dstHeight == height) y else ((y.toDouble() / dstHeight) * height).toInt()
+            val start = (if (flipY) height - 1 - srcY else srcY) * width
+            for (x in 0 until width) {
+                val src = start + if (flipX) width - 1 - x else x
+                pixels[x] = if (src < tip.data.size) tip.data[src].toInt() shl 24 else 0
             }
         }
-
-        return encodeRgbaPng(dstW, dstH, rgbaBytes)
     }
 
     /**

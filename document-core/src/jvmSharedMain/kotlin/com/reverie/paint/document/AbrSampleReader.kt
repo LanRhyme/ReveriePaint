@@ -159,7 +159,8 @@ class AbrSampleReader private constructor(
             val bytes = if (compression == 1) h * 2L else w.toLong() * h * (depth / 8)
             valid(bytes <= limit - bounds - 19)
         }
-        if (!plausibleTipDimensions(w, h)) return false
+        if (right <= left || bottom <= top || !plausibleTipDimensions(w, h)) return false
+        if (depth != 8 && depth != 16 || compression !in 0..1) return false
         if (!accept(Record(uuid, index, w, h, depth, name, spacing, compression, bounds + 19, limit))) return false
         tipCount++
         return true
@@ -180,22 +181,11 @@ class AbrSampleReader private constructor(
                 totalPixels += pixels
                 if (totalPixels > MAX_TOTAL_PIXELS) fail(ProjectIssue.LIMIT)
             }
-            val data = if (compression == 1) {
-                val rowBytes = if (depth == 16) width * 2 else width
-                val packed = decodePackBitsRaw(source, offset, limit, height, rowBytes, depth == 16 || strict, strict)
-                when {
-                    depth != 16 -> packed
-                    packed != null -> be16DensityTo8(packed)
-                    strict -> null
-                    else -> decodePackBitsRaw(source, offset, limit, height, width)
-                }
-            } else {
-                val size = pixels * (depth / 8).coerceAtLeast(1)
-                if (size <= Int.MAX_VALUE && size <= limit - offset) {
-                    val raw = source.sliceBytes(offset, size.toInt())
-                    if (depth == 16) be16DensityTo8(raw) else raw
+            val data = readDensity(source, offset, limit, width, height, depth, compression, strict)
+                // Older packs can mark an 8-bit PackBits tip as 16-bit. Never apply this to patterns.
+                ?: if (!strict && depth == 16 && compression == 1) {
+                    decodePackBitsRaw(source, offset, limit, height, width)
                 } else null
-            }
             if (strict) valid(data != null)
             if (data == null) return false
             emit(Sample(id, index, width, height, depth, data, name, spacing))
@@ -281,18 +271,41 @@ class AbrSampleReader private constructor(
         private const val MAX_TIP_SIDE = 8192
         private const val MAX_TIP_PIXELS = 64L * 1024 * 1024
 
-        /**
-         * 16-bit 大端密度流 → 8-bit：PS 16-bit 灰度满量程 32768，
-         * `alpha8 = (v*255 + 16384) / 32768`（纯整型运算，四舍五入）。
-         */
-        fun be16DensityTo8(raw: ByteArray): ByteArray {
-            val pixels = raw.size / 2
-            val out = ByteArray(pixels)
-            for (i in 0 until pixels) {
-                val v = ((raw[2 * i].toInt() and 0xFF) shl 8) or (raw[2 * i + 1].toInt() and 0xFF)
-                out[i] = ((v * 255 + 16384) / 32768).coerceAtMost(255).toByte()
+        /** Tips and patterns retain only the eight-bit plane and, at most, one sixteen-bit row. */
+        internal fun readDensity(
+            source: AbrSampleInput, offset: Long, limit: Long, width: Int, height: Int,
+            depth: Int, compression: Int, strict: Boolean,
+        ): ByteArray? {
+            if (!plausibleTipDimensions(width, height) || depth != 8 && depth != 16) return null
+            val rowBytes = width * (depth / 8)
+            if (compression == 1) {
+                return unpackRows(
+                    source, offset, limit, height, rowBytes, requireFullLines = strict || depth == 16,
+                    strict = strict, convert16 = depth == 16,
+                )
             }
-            return out
+            val size = rowBytes * height
+            if (compression != 0 || offset < 0 || offset > minOf(limit, source.size) - size) return null
+            if (depth == 8) return source.sliceBytes(offset, size)
+
+            val result = ByteArray(width * height)
+            val row = ByteArray(rowBytes)
+            for (y in 0 until height) {
+                source.copyTo(offset + y * rowBytes, row)
+                convertRow(row, result, y * width)
+            }
+            return result
+        }
+
+        fun be16DensityTo8(raw: ByteArray): ByteArray =
+            ByteArray(raw.size / 2).also { convertRow(raw, it, 0) }
+
+        // Photoshop 16-bit gray uses big-endian samples, with full density at 32768.
+        private fun convertRow(raw: ByteArray, out: ByteArray, start: Int) {
+            for (i in 0 until raw.size / 2) {
+                val v = ((raw[2 * i].toInt() and 0xFF) shl 8) or (raw[2 * i + 1].toInt() and 0xFF)
+                out[start + i] = ((v * 255 + 16384) / 32768).coerceAtMost(255).toByte()
+            }
         }
 
         /**
@@ -308,6 +321,11 @@ class AbrSampleReader private constructor(
             bytesPerLine: Int,
             requireFullLines: Boolean = false,
             strict: Boolean = false,
+        ): ByteArray? = unpackRows(source, offset, limit, height, bytesPerLine, requireFullLines, strict, false)
+
+        private fun unpackRows(
+            source: AbrSampleInput, offset: Long, limit: Long, height: Int, bytesPerLine: Int,
+            requireFullLines: Boolean, strict: Boolean, convert16: Boolean,
         ): ByteArray? {
             if (height !in 1..MAX_TIP_SIDE || bytesPerLine !in 1..MAX_TIP_SIDE * 2) return null
             val safeLimit = minOf(limit, source.size)
@@ -325,14 +343,16 @@ class AbrSampleReader private constructor(
                 val minLine = ((bytesPerLine + 127) / 128) * 2
                 if (scanlineLengths.any { it < minLine } || scanlineLengths.sum() > safeLimit - cursor) return null
             }
-            val output = ByteArray(height * bytesPerLine)
+            val width = if (convert16) bytesPerLine / 2 else bytesPerLine
+            val result = ByteArray(height * width)
+            val output = if (convert16) ByteArray(bytesPerLine) else result
             var linesComplete = 0
             for (h in 0 until height) {
                 val lineLen = scanlineLengths[h].toLong()
                 val lineEnd = cursor + lineLen
                 if (lineEnd > safeLimit) break
 
-                val lineStartOut = h * bytesPerLine
+                val lineStartOut = if (convert16) 0 else h * bytesPerLine
                 val lineEndOut = lineStartOut + bytesPerLine
                 var lineOutPos = lineStartOut
 
@@ -366,11 +386,12 @@ class AbrSampleReader private constructor(
                 }
                 cursor = lineEnd
                 if (lineOutPos < lineEndOut && requireFullLines) return null
+                if (convert16) convertRow(output, result, h * width)
                 linesComplete++
             }
             if (requireFullLines && linesComplete < height) return null
 
-            return output
+            return result
         }
     }
 }

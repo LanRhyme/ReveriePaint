@@ -44,9 +44,9 @@ internal class AbrBrushImport(
             return
         }
         tips[id] = shapes.getOrPut(key) {
-            store.register(
-                AbrParser.encodeTipPng(tip), ResourceStore.Kind.TIP, "${prefix}_tip_${tip.index}.png",
-            ).file
+            store.registerPng(ResourceStore.Kind.TIP, "${prefix}_tip_${tip.index}.png") {
+                AbrParser.writeTipPng(it, tip)
+            }.file
         }
     }
 

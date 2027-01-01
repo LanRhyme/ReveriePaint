@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.document
 
-import com.reverie.paint.document.AbrSampleReader.Companion.be16DensityTo8
-import com.reverie.paint.document.AbrSampleReader.Companion.decodePackBitsRaw
 import com.reverie.paint.document.AbrSampleReader.Companion.plausibleTipDimensions
+import com.reverie.paint.document.AbrSampleReader.Companion.readDensity
 
 /** Photoshop pattern sections share the same random-access source and PackBits decoder as the tips. */
 class AbrPatternReader(private val source: AbrSampleInput) {
@@ -140,15 +139,9 @@ class AbrPatternReader(private val source: AbrSampleInput) {
         if (compression !in 0..1 || compression == 0 && size > end - start) return null
         // Charge decoded area even for a PackBits stream rejected on its last row.
         remainingPixels -= pixels
-        val raw = if (compression == 0) {
-            source.sliceBytes(start, size)
-        } else {
-            decodePackBitsRaw(
-                source, start, end, h, rowBytes, requireFullLines = strict || depth == 16, strict = strict,
-            ) ?: return null
-        }
+        val data = readDensity(source, start, end, w, h, depth, compression, strict) ?: return null
         val name = source.readString(record.start + 20, record.nameBytes, Charsets.UTF_16BE).trimEnd('\u0000')
-        return Pattern(record.uuid, name, w, h, if (depth == 16) be16DensityTo8(raw) else raw)
+        return Pattern(record.uuid, name, w, h, data)
     }
 
     companion object {
