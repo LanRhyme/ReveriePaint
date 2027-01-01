@@ -55,6 +55,29 @@ constexpr DWORD packetOrientation = 0x1000; // PK_ORIENTATION
 constexpr DWORD fields = 0x0080 | 0x0100 | 0x0400; // PK_X | PK_Y | PK_NORMAL_PRESSURE
 constexpr int packetLimit = 64;
 constexpr DWORD maxPacketAge = 64;
+constexpr DWORD tapHistory = 2 * maxPacketAge;
+
+// A brief EDT stall can delay both the promoted mouse press and the original tablet packets.
+// Extend retention only for an adjacent, timestamped pressure and lift. Never extend an open
+// contact, a cancellation, or a lone lift. TabletSamples also checks the event's original time.
+struct ContactTime {
+    bool pressure;
+    std::uint64_t age;
+    bool timed;
+};
+
+template<class Read>
+bool completedTap(unsigned index, unsigned count, const Read &read)
+{
+    const auto current = read(index);
+    if (!current.timed || current.age > tapHistory) return false;
+    if (current.pressure ? index + 1 >= count : !index) return false;
+    const auto down = current.pressure ? current : read(index - 1);
+    const auto up = current.pressure ? read(index + 1) : current;
+    return down.timed && up.timed && down.pressure && !up.pressure && down.age <= tapHistory &&
+           down.age > up.age && down.age - up.age <= maxPacketAge;
+}
+
 struct Packet {
     LONG x, y;
     UINT pressure;
@@ -278,10 +301,14 @@ public:
             m_foreign = true;
             return wasForeign && interval <= maxPacketAge ? count : 0;
         }
+        const auto contact = [&](unsigned i) {
+            const DWORD age = now - times[i];
+            return ContactTime{samples[i].pressure > 0, age, age <= elapsed};
+        };
         int next = 0;
         for (int i = 0; i < count; ++i) {
             const DWORD age = now - times[i]; // unsigned subtraction also covers tick wrap
-            if (age > elapsed || age > maxPacketAge) continue;
+            if (age > elapsed || (age > maxPacketAge && !completedTap(i, count, contact))) continue;
             if (m_last && age > DWORD(now - *m_last)) return 0;
             samples[next] = samples[i];
             samples[next].deviceTick = times[i];
@@ -492,13 +519,22 @@ public:
             if (count == capacity) return count;
         }
         m_size = std::min(m_size, unsigned(capacity - count));
+        const unsigned available = m_size;
+        const auto contact = [&](unsigned i) {
+            const auto &entry = m_ring[(m_head + limit - available + i) % limit];
+            return ContactTime{entry.sample.pressure > 0,
+                               std::uint64_t(now - entry.time) + std::max(0, entry.sample.ageMs),
+                               entry.sample.deviceTick.has_value() && entry.sample.ageMs >= 0};
+        };
         while (m_size) {
             const auto &entry = m_ring[(m_head + limit - m_size) % limit];
             --m_size;
             // Driver queue time and mailbox time share one expiry budget.
             const DWORD elapsed = now - entry.time;
             int lag = std::max(0, entry.sample.ageMs);
-            if (elapsed > maxPacketAge || lag > int(maxPacketAge - elapsed)) continue;
+            if (std::uint64_t(elapsed) + lag > maxPacketAge && !completedTap(available - m_size - 1, available, contact)) {
+                continue;
+            }
             // A coarse GetTickCount step can place a separately delivered lift before
             // its press. Preserve the observed spacing only then. Never re-date pressure
             // or manufacture a duration for equal stamps in the same delivery.
@@ -661,7 +697,9 @@ public:
     {
         if (lost) return -1;
         if (!out || capacity <= 0) return 0;
-        if (m_recent && DWORD(now - m_last) > maxAge) {
+        // A live WinTab batch still wins as soon as the ordinary duplicate guard expires.
+        if (m_recent && DWORD(now - m_last) > maxAge &&
+            (winTabCount || m_size < 2 || DWORD(now - m_last) > tapHistory)) {
             m_recent = false;
             m_size = 0;
         }
@@ -679,11 +717,16 @@ public:
         if (n == capacity) return n;
         if (m_gap && winTabCount > 0) resumeDriver(out, winTabCount, now);
         m_size = std::min(m_size, unsigned(capacity - n));
+        const unsigned available = m_size;
+        const auto contact = [&](unsigned i) {
+            const auto &entry = m_entries[(m_next + limit - available + i) % limit];
+            return ContactTime{entry.sample.pressure > 0, DWORD(now - entry.time), entry.timed};
+        };
         while (m_size) {
             const auto &entry = m_entries[(m_next + limit - m_size) % limit];
             --m_size;
             const DWORD age = now - entry.time;
-            if (age > maxAge) continue;
+            if (age > maxAge && !completedTap(available - m_size - 1, available, contact)) continue;
             out[n] = entry.sample;
             if (entry.timed) out[n].ageMs = int(age);
             ++n;
@@ -776,7 +819,7 @@ private:
         if (m_size < limit) ++m_size;
     }
 
-    static constexpr DWORD maxAge = 64; // Same bound as TabletSamples, including a stalled EDT.
+    static constexpr DWORD maxAge = maxPacketAge;
     static constexpr unsigned limit = 64;
     struct Entry { Sample sample; DWORD time; bool timed; };
     std::array<Entry, limit> m_entries{};

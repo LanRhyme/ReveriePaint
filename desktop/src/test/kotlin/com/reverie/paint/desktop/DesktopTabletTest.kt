@@ -639,6 +639,50 @@ class DesktopTabletTest {
         }
     }
 
+    @Test fun delayedTapOnlyMatchesTheOriginalPenEventAndKeepsTheMouseAtTheSamePixelDry() {
+        for (lag in listOf(69, 85, 128)) {
+            val down = 1000L + lag * 10
+            val now = down + lag
+            packet(482f, .405f, y = 256f, age = lag.toFloat())
+            axes(-24f, 11f)
+            samples.buffer[TabletSamples.ERASER_OFFSET] = 1f
+            samples.buffer[TabletSamples.ROTATION_OFFSET] = 90f
+            packet(482f, 0f, 1, 256f, lag - 14f)
+            samples.accept(2, now)
+            // The entry is neither a fallback snapshot for a fresh event nor a current contact.
+            assertFalse(samples.timely(down, now))
+            for (time in listOf(down - 9, down + 9, down + 14, down + 25, now)) {
+                assertNull(samples.match(482f, 256f, time, now))
+            }
+            assertNull(samples.match(486f, 256f, down, now))
+            assertEquals(.405f, samples.matchAwt(241, 128, 2.0, 2.0, down, now, reader()))
+            assertTrue(samples.matchedEraser)
+            assertEquals(PenTilt.of(-24f, 11f, 90f), samples.matchedTilt)
+            assertNull(samples.match(482f, 256f, down + 25, now))
+            assertFalse(samples.matchedEraser)
+            assertEquals(PenTilt.Upright, samples.matchedTilt)
+        }
+    }
+
+    @Test fun delayedPressRequiresAnOrderedLiftAndExpiresEvenAfterAPreviousPoll() {
+        packet(18f, .4f, age = 4f)
+        samples.accept(1, 1004L)
+        assertNull(samples.match(18f, 25f, 1000L, 1084L))
+        packet(18f, 0f, age = 70f)
+        samples.accept(1, 1084L)
+        assertEquals(.4f, samples.match(18f, 25f, 1000L, 1084L))
+        for (release in listOf(-1f, 85f, 86f, 10f, Float.NaN)) {
+            packet(18f, .4f, age = 85f)
+            packet(18f, 0f, 1, age = release)
+            samples.accept(2, 1185L)
+            assertNull(samples.match(18f, 25f, 1100L, 1185L))
+        }
+        packet(18f, .4f, age = 85f)
+        packet(18f, 0f, 1, age = 71f)
+        samples.accept(2, 1285L)
+        assertNull(samples.match(18f, 25f, 1200L, 1329L))
+    }
+
     @Test fun staleQueuesDistantCoordinatesAndOldMouseEventsNeverSupplyPressure() {
         packet(30f, .6f)
         samples.accept(1, 1020L)

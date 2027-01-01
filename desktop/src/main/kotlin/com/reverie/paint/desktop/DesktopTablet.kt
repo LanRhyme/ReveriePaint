@@ -271,6 +271,7 @@ internal class TabletSamples(
         const val ERASER_OFFSET = TILT_OFFSET + CAPACITY * 2
         const val ROTATION_OFFSET = ERASER_OFFSET + CAPACITY
         private const val AGE_MS = 64L
+        private const val TAP_HISTORY_MS = 2 * AGE_MS // DesktopTabletWindows.cpp completedTap
         private const val RADIUS_PX = 4f
         private const val DRIVER_DELAY_MS = 8L
         private const val UNTIMED = Long.MIN_VALUE
@@ -308,9 +309,9 @@ internal class TabletSamples(
             lastLift = Long.MIN_VALUE
             return
         }
-        // A stall expires the old pressure, not an ongoing contact. A fresh lift may
-        // still separate a delayed drag from a second tap within the driver allowance.
-        if (elapsed > AGE_MS) {
+        // Keep enough history to pair a delayed, timestamped press with a later lift.
+        // An open contact and untimed input still expire at AGE_MS in eligible().
+        if (elapsed > TAP_HISTORY_MS) {
             size = 0
             lastLift = Long.MIN_VALUE
         }
@@ -323,7 +324,7 @@ internal class TabletSamples(
             val validPressure = pressure > 0f && pressure <= 1f
             when {
                 age == -1f && elapsed <= AGE_MS && validPressure -> append(at, now, UNTIMED)
-                age.isFinite() && (age == -1f || age > AGE_MS.toFloat()) -> clear(expectLift = validPressure)
+                age.isFinite() && (age == -1f || age > TAP_HISTORY_MS.toFloat()) -> clear(expectLift = validPressure)
                 !age.isFinite() || age < 0f -> clear()
                 pressure == 0f -> lift(now - age.toLong())
                 validPressure -> {
@@ -376,7 +377,7 @@ internal class TabletSamples(
         // At 400% a rounded AWT point and a WinTab point can differ by (+3, +3) pixels.
         // Only try to recover a unique, closely timed sample on a known WinTab-only surface.
         if (primary != null || size == 0 || scaleX != scaleY || scaleX !in 4.0..5.0 ||
-            x < 0 || y < 0 || !timely(eventTime, now) || status?.winTabOnly != true
+            x < 0 || y < 0 || now - eventTime !in 0..TAP_HISTORY_MS || status?.winTabOnly != true
         ) return primary
         val scale = scaleX.toFloat()
         var candidate = -1
@@ -403,14 +404,20 @@ internal class TabletSamples(
 
     private fun eligible(index: Int, eventTime: Long, now: Long): Boolean {
         val earliest = if (firstEvent[index] == UNTIMED) lastLift else firstEvent[index]
-        return timely(received[index], now) && eventTime >= earliest &&
-            eventTime < lifted[index] && received[index] < lifted[index]
+        val down = received[index]
+        val up = lifted[index]
+        if (eventTime < earliest || eventTime >= up || down >= up) return false
+        if (timely(down, now) && timely(eventTime, now)) return true
+        // A busy EDT can deliver the entire tap late. Keep the original timestamps. A mouse
+        // click after the lift must not acquire the pen's pressure, side or orientation.
+        return firstEvent[index] != UNTIMED && up != Long.MAX_VALUE && up - down in 1..AGE_MS &&
+            now - down in 0..TAP_HISTORY_MS && abs(eventTime - down) <= DRIVER_DELAY_MS
     }
 
     fun match(x: Float, y: Float, eventTime: Long, now: Long): Float? {
         matchedTilt = PenTilt.Upright
         matchedEraser = false
-        if (!timely(eventTime, now) || !x.isFinite() || !y.isFinite()) return null
+        if (now - eventTime !in 0..TAP_HISTORY_MS || !x.isFinite() || !y.isFinite()) return null
         var best = -1
         var distance = RADIUS_PX * RADIUS_PX
         var timeDelta = 0L

@@ -833,6 +833,50 @@ void checkWinTabTime(Checks &check)
                  samples[0].ageMs == samples[1].ageMs, "one delivery cannot invent a missing interval");
 }
 
+void checkDelayedTaps(Checks &check)
+{
+    // Recorded under Wine after switching back to Auto. The 14 ms pen tap and a
+    // following mouse click at the same pixel both waited behind a busy EDT.
+    PacketClock clock(1000);
+    Sample tap[2]{{482, 256, .405f}, {482, 256, 0}};
+    tap[0].eraser = true;
+    tap[0].rotation = 90;
+    const DWORD ticks[] = {1020, 1034};
+    check.expect(clock.apply(tap, ticks, 2, 1089) == 2 && tap[0].ageMs == 69 && tap[1].ageMs == 55,
+                 "driver can deliver a complete timestamped tap behind the normal age limit");
+    Sample batch[4]{};
+    WinTabPackets queue;
+    tap[0].deviceTick = 1020;
+    tap[1].deviceTick = 1034;
+    tap[0].ageMs = 1;
+    tap[1].ageMs = 27;
+    queue.publish(tap, 1, 1021);
+    queue.publish(tap + 1, 1, 1061);
+    check.expect(queue.read(nullptr, batch, 4, [] { return DWORD(1089); }) == 2 &&
+                 batch[0].ageMs == 69 && batch[1].ageMs == 55 && batch[0].eraser && batch[0].rotation == 90,
+                 "two peer deliveries keep the original press, lift and axes");
+    queue.publish(tap, 1, 1021);
+    check.expect(!queue.read(nullptr, batch, 4, [] { return DWORD(1089); }), "no extension for a lone stale press");
+    tap[1].ageMs = 0;
+    tap[0].ageMs = 14;
+    queue.publish(tap, 2, 1034);
+    check.expect(!queue.read(nullptr, batch, 4, [] { return DWORD(1180); }), "bounded tap history");
+    queue.publish(tap, 2, 1034);
+    check.expect(!queue.read(nullptr, batch, 1, [] { return DWORD(1120); }), "never return half an expired pair");
+    tap[0].deviceTick.reset();
+    tap[1].deviceTick.reset();
+    queue.publish(tap, 2, 1034);
+    check.expect(!queue.read(nullptr, batch, 4, [] { return DWORD(1120); }), "receipt time cannot prove a tap");
+    Pen ink;
+    ink.handle(stylus(WM_POINTERDOWN, 1020, 512));
+    ink.handle(stylus(WM_POINTERUP, 1034));
+    check.expect(ink.read(batch, 4, 1100, 0) == 2 && batch[0].ageMs == 80 && batch[1].ageMs == 66 &&
+                 batch[0].pressure == .5f && batch[1].pressure == 0, "a complete Ink tap survives EDT lag");
+    ink.handle(stylus(WM_POINTERDOWN, 1200, 512));
+    ink.cancel(1214);
+    check.expect(!ink.read(batch, 4, 1280, 0), "capture loss is not a timed lift");
+}
+
 void checkWinTabClockErrors(Checks &check)
 {
     PacketClock clock(1000);
@@ -1090,6 +1134,7 @@ int main(int argc, char **argv)
     checkWinTabTilt(check);
     checkWinTabStatus(check);
     checkWinTabTime(check);
+    checkDelayedTaps(check);
     checkWinTabClockErrors(check);
     checkWinTabQueue(check);
     checkWinTabCancellation(check);
