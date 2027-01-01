@@ -213,15 +213,17 @@ void DesktopRaster::Stamp::Variation::rotate(double angle)
 
 void DesktopRaster::Stamp::applyTilt(Variation &v, PenTilt tilt) const
 {
-    // Mouse input and pens without inclination keep their existing usable size and orientation.
-    if (!tilt.x && !tilt.y) return;
     const auto &curves = *response.curves;
+    // An upright pen can spin on its own axis. Its absent tilt must not shrink the tip.
+    const bool inclined = tilt.x || tilt.y;
     float elevation = -1;
     const auto multiply = [&](StampCurves::Channel channel, float &target) {
         if (curves.tables[channel].empty()) return;
         const auto axis = curves.axes[channel - StampCurves::TiltSize];
         float sensor;
-        if (axis == StampCurves::Horizontal) sensor = 1 - std::abs(tilt.x) / 60;
+        if (axis == StampCurves::Barrel) sensor = .5f + tilt.rotation / 360.f;
+        else if (!inclined) return;
+        else if (axis == StampCurves::Horizontal) sensor = 1 - std::abs(tilt.x) / 60;
         else if (axis == StampCurves::Vertical) sensor = 1 - std::abs(tilt.y) / 60;
         else {
             if (elevation < 0) elevation = tilt.elevation();
@@ -233,10 +235,11 @@ void DesktopRaster::Stamp::applyTilt(Variation &v, PenTilt tilt) const
     multiply(StampCurves::TiltOpacity, v.opacity);
     multiply(StampCurves::TiltFlow, v.flow);
     multiply(StampCurves::TiltRatio, v.roundness);
-    if (!curves.tables[StampCurves::TiltRotation].empty()) {
-        // Ascension is additive. Convert Krita's rotation-like value into the local, clockwise
-        // tip coordinates before applying the symmetry matrix or a random angular offset.
-        const double direction = 2. * curves.sample(StampCurves::TiltRotation, tilt.direction()) - 1;
+    if ((inclined || curves.usesBarrel()) && !curves.tables[StampCurves::TiltRotation].empty()) {
+        // Krita's additive sensors use the full unit interval for the curve, including
+        // the negative half of a barrel turn. Apply symmetry and jitter afterwards.
+        const float input = curves.usesBarrel() ? .5f + tilt.rotation / 360.f : tilt.direction();
+        const double direction = 2. * curves.sample(StampCurves::TiltRotation, input) - 1;
         v.rotate((direction * curves.rotationStrength - 1) * PenTilt::pi);
     }
 }
@@ -265,10 +268,10 @@ void DesktopRaster::Stamp::applyMotion(Variation &v, uint64_t dab, double t, Pen
         }
     }
     if (curves.motionRotation) {
-        // Rotation has a single half-turn origin even when ascension and motion are combined.
-        const bool ascension = (tilt.x || tilt.y) && response.hasCurve(StampCurves::TiltRotation);
+        // Rotation has a single half-turn origin even when pen and motion sensors combine.
+        const bool pen = (tilt.x || tilt.y || curves.usesBarrel()) && response.hasCurve(StampCurves::TiltRotation);
         const double angle = additive - (scalesAngle ? 2. * scaling - 1. : 0.);
-        v.rotate((angle * curves.rotationStrength - (ascension ? 0. : 1.)) * PenTilt::pi);
+        v.rotate((angle * curves.rotationStrength - (pen ? 0. : 1.)) * PenTilt::pi);
     }
 }
 

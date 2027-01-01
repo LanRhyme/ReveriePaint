@@ -196,7 +196,7 @@ struct DesktopRaster::PresetStroke {
         reverie::StrokeSpeedSmoother speed;
         reverie::AirbrushTickGate gate;
         explicit Branch(Point p)
-            : distance(QPointF(p.x, p.y), 0), last(QPointF(p.x, p.y), p.pressure, p.tilt.x, p.tilt.y)
+            : distance(QPointF(p.x, p.y), 0), last(QPointF(p.x, p.y), p.pressure, p.tilt.x, p.tilt.y, p.tilt.rotation)
         {
             speed.reset(last.pos(), 0., true);
             last.setRandomSource(new KisRandomSource());
@@ -224,7 +224,7 @@ struct DesktopRaster::PresetStroke {
             }
             const double velocity = stationary ? 0. : speed.next(pos, ms / 1000.);
             if (stationary) speed.advanceLastTime(ms / 1000.);
-            const reverie::StrokePaintSample sample{pos, pressure, tilt.x, tilt.y, 0., ms / 1000.};
+            const reverie::StrokePaintSample sample{pos, pressure, tilt.x, tilt.y, tilt.rotation, ms / 1000.};
             // Masked airbrush ticks stamp both tips, matching ReverieCore::strokeAirbrushTick.
             const bool dab = airbrush && stationary && mask;
             paint(reverie::makePaintInfo(sample, velocity, last.randomSource(), last.perStrokeRandomSource()), dab);
@@ -486,7 +486,7 @@ bool DesktopRaster::beginPresetStroke(float x, float y, float pressure, Pixel co
     return true;
 }
 
-void DesktopRaster::movePreset(const float *samples, int count, const int *times, const float *tilts)
+void DesktopRaster::movePreset(const float *samples, int count, const int *times, const PenTilt *tilts)
 {
     m_preview->device(); // release any read cursor used by the last preview
     const auto bounds = editBounds();

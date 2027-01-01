@@ -415,12 +415,22 @@ bool validBuffer(JNIEnv *env, jarray array, int length)
     return length > 0 && array && env->GetArrayLength(array) >= length;
 }
 
-bool readTilts(JNIEnv *env, jfloatArray input, int count, float *out)
+bool readTilts(JNIEnv *env, jfloatArray input, int count, PenTilt *out)
 {
     if (!input || count == 0) return true;
-    if (!validBuffer(env, input, count * 2)) return false;
-    env->GetFloatArrayRegion(input, 0, count * 2, out);
-    return !env->ExceptionCheck();
+    if (count < 0 || count > MaxBatch || !validBuffer(env, input, count * 2)) return false;
+    // Existing callers pass only tilt pairs. StrokeTilts appends the barrel axis
+    // after the full reusable buffer so that partial batches keep the same offsets.
+    const bool turns = env->GetArrayLength(input) >= MaxBatch * 3;
+    jfloat axes[MaxBatch * 2], angles[MaxBatch];
+    env->GetFloatArrayRegion(input, 0, count * 2, axes);
+    if (env->ExceptionCheck()) return false;
+    if (turns) {
+        env->GetFloatArrayRegion(input, MaxBatch * 2, count, angles);
+        if (env->ExceptionCheck()) return false;
+    }
+    for (int i = 0; i < count; ++i) out[i] = {axes[2 * i], axes[2 * i + 1], turns ? angles[i] : 0.f};
+    return true;
 }
 
 bool readStampTable(JNIEnv *env, jfloatArray values, jsize &offset, std::vector<float> &table)
@@ -526,10 +536,10 @@ bool readStampCurves(JNIEnv *env, jfloatArray values, jsize length, DesktopRaste
             if (i >= Curves::TiltSize) {
                 jfloat axis[axisFields];
                 env->GetFloatArrayRegion(values, offset, axisFields, axis);
-                if (env->ExceptionCheck() || !(axis[0] >= 0 && axis[0] <= Curves::Direction) ||
+                if (env->ExceptionCheck() || !(axis[0] >= 0 && axis[0] <= Curves::Barrel) ||
                     int(axis[0]) != axis[0] || !(axis[1] >= 0 && axis[1] <= 1)) return false;
                 const auto id = static_cast<Curves::Axis>(int(axis[0]));
-                if ((i == Curves::TiltRotation) != (id == Curves::Direction)) return false;
+                if (id != Curves::Barrel && (i == Curves::TiltRotation) != (id == Curves::Direction)) return false;
                 curves->axes[i - Curves::TiltSize] = id;
                 if (i == Curves::TiltRotation) curves->rotationStrength = axis[1];
                 else if (axis[1] != 1) return false;
@@ -2178,7 +2188,7 @@ JNIEXPORT jboolean BRIDGE(setPresetDynamics)(JNIEnv *env, jobject, jstring confi
 JNIEXPORT jboolean BRIDGE(beginPresetStroke)(JNIEnv *env, jobject, jfloat x, jfloat y, jfloat pressure,
                                              jint color, jfloat size, jfloat flow, jfloat angle,
                                              jfloat spacing, jboolean erase, jfloatArray copies,
-                                             jfloat tiltX, jfloat tiltY)
+                                             jfloat tiltX, jfloat tiltY, jfloat rotation)
 {
 #ifdef REVERIE_KRITA
     jfloat matrices[MaxStrokeCopies * 6];
@@ -2186,14 +2196,14 @@ JNIEXPORT jboolean BRIDGE(beginPresetStroke)(JNIEnv *env, jobject, jfloat x, jfl
     if (count < 0 || g_core.painting()) return JNI_FALSE;
     const auto started = edit([&] {
         return g_core.beginPresetStroke(x, y, pressure, Pixel(color), size, flow,
-                                        angle, spacing, erase, matrices, count, {tiltX, tiltY});
+                                        angle, spacing, erase, matrices, count, {tiltX, tiltY, rotation});
     });
     if (!started) g_core.cancelStroke();
     return started;
 #else
     (void)env; (void)x; (void)y; (void)pressure; (void)color; (void)size;
     (void)flow; (void)angle; (void)spacing; (void)erase; (void)copies;
-    (void)tiltX; (void)tiltY;
+    (void)tiltX; (void)tiltY; (void)rotation;
     return JNI_FALSE;
 #endif
 }
@@ -2215,7 +2225,7 @@ JNIEXPORT jboolean BRIDGE(beginStampStroke)(JNIEnv *env, jobject, jfloat x, jflo
                                             jfloat spacing, jfloat angle, jboolean erase, jfloatArray copies,
                                             jlong surface, jfloat scatter, jboolean scatterBothAxes,
                                             jfloat sizeMinimum, jfloat opacityMinimum, jfloat flowMinimum,
-                                            jfloatArray variation, jfloat tiltX, jfloat tiltY)
+                                            jfloatArray variation, jfloat tiltX, jfloat tiltY, jfloat rotation)
 {
     DesktopRaster::StampPressure response{sizeMinimum, opacityMinimum, flowMinimum};
     if (!copies || !readStampVariation(env, variation, response)) return JNI_FALSE;
@@ -2226,7 +2236,7 @@ JNIEXPORT jboolean BRIDGE(beginStampStroke)(JNIEnv *env, jobject, jfloat x, jflo
     return pixels && g_core.withSurface(size, surface, g_core, [&] {
         return g_core.beginStampStroke(x, y, pressure, Pixel(color), size, width, height, pixels,
                                        spacing, angle, erase, matrices, count, scatter, scatterBothAxes != JNI_FALSE,
-                                       response, {tiltX, tiltY});
+                                       response, {tiltX, tiltY, rotation});
     });
 }
 
@@ -2283,7 +2293,7 @@ JNIEXPORT jint BRIDGE(processScratchpad)(JNIEnv *env, jobject, jint action, jint
     jfloat points[MaxBatch * 3];
     if (count) env->GetFloatArrayRegion(input, 0, count * 3, points);
     if (env->ExceptionCheck()) return -1;
-    jfloat tilts[MaxBatch * 2];
+    PenTilt tilts[MaxBatch];
     if (!readTilts(env, tiltInput, count, tilts)) return -1;
     jint times[MaxBatch];
     if (elapsedMs && count) {
@@ -2310,7 +2320,7 @@ JNIEXPORT jboolean BRIDGE(moveStroke)(JNIEnv *env, jobject, jfloatArray input, j
     jfloat samples[MaxBatch * 3];
     env->GetFloatArrayRegion(input, 0, count * 3, samples);
     if (env->ExceptionCheck()) return JNI_FALSE;
-    jfloat tilts[MaxBatch * 2];
+    PenTilt tilts[MaxBatch];
     if (!readTilts(env, tiltInput, count, tilts)) return JNI_FALSE;
     jint times[MaxBatch];
     if (elapsedMs) {

@@ -485,7 +485,7 @@ private fun replayQuickShapeOpenWithSymmetry(
 ): List<FloatArray> {
     ReverieCoreBridge.touchStrokeStartWithSensors(
         samples[0].toDouble(), samples[1].toDouble(), samples[2].toDouble(),
-        samples[3].toDouble(), samples[4].toDouble(), 0.0
+        samples[3].toDouble(), samples[4].toDouble(), samples[5].toDouble(),
     )
     var offset = 6
     while (offset < samples.size) {
@@ -529,7 +529,7 @@ private fun commitQuickShapeStrokeWithFallback(fallbackBranches7: List<FloatArra
             if (s6.size < 12) continue
             ReverieCoreBridge.touchStrokeStartWithSensors(
                 s6[0].toDouble(), s6[1].toDouble(), s6[2].toDouble(),
-                s6[3].toDouble(), s6[4].toDouble(), 0.0
+                s6[3].toDouble(), s6[4].toDouble(), s6[5].toDouble(),
             )
             var offset = 6
             while (offset < s6.size) {

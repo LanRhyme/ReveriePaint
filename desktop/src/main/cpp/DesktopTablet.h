@@ -24,6 +24,8 @@ struct Sample {
     float tiltX = 0, tiltY = 0;
     // A physical eraser is part of the matched contact, never a persistent tool toggle.
     bool eraser = false;
+    // Clockwise barrel rotation, independent of the projected tilt direction.
+    float rotation = 0;
 };
 
 // A position-checked snapshot for an AWT press with no matching motion event.

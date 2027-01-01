@@ -14,6 +14,7 @@ constexpr int capacity = 64;
 constexpr int stride = 4; // x, y, pressure, age in ms (TabletSamples)
 constexpr int tiltOffset = capacity * stride; // Optional pairs after the legacy sample buffer.
 constexpr int eraserOffset = tiltOffset + capacity * 2;
+constexpr int rotationOffset = eraserOffset + capacity;
 std::mutex lock;
 std::unique_ptr<desktop::tablet::Source> tablet;
 jlong generation = 0;
@@ -69,8 +70,9 @@ extern "C" JNIEXPORT jint BRIDGE(readTablet)(JNIEnv* env, jobject, jlong token, 
         if (count <= 0 || count > capacity) return count == 0 ? 0 : -1;
         const auto length = env->GetArrayLength(samples);
         const bool withTilt = length >= eraserOffset;
-        const bool withEraser = length >= eraserOffset + capacity;
-        jfloat buffer[eraserOffset + capacity];
+        const bool withEraser = length >= rotationOffset;
+        const bool withRotation = length >= rotationOffset + capacity;
+        jfloat buffer[rotationOffset + capacity];
         for (int i = 0; i < count; ++i) {
             const int at = i * stride;
             buffer[at] = static_cast<float>(batch[i].x);
@@ -82,6 +84,7 @@ extern "C" JNIEXPORT jint BRIDGE(readTablet)(JNIEnv* env, jobject, jlong token, 
                 buffer[tiltOffset + i * 2 + 1] = batch[i].tiltY;
             }
             if (withEraser) buffer[eraserOffset + i] = batch[i].eraser ? 1.f : 0.f;
+            if (withRotation) buffer[rotationOffset + i] = batch[i].rotation;
         }
         env->SetFloatArrayRegion(samples, 0, count * stride, buffer);
         if (withTilt && !env->ExceptionCheck()) {
@@ -89,6 +92,9 @@ extern "C" JNIEXPORT jint BRIDGE(readTablet)(JNIEnv* env, jobject, jlong token, 
         }
         if (withEraser && !env->ExceptionCheck()) {
             env->SetFloatArrayRegion(samples, eraserOffset, count, buffer + eraserOffset);
+        }
+        if (withRotation && !env->ExceptionCheck()) {
+            env->SetFloatArrayRegion(samples, rotationOffset, count, buffer + rotationOffset);
         }
         return count;
     } catch (...) {

@@ -144,6 +144,11 @@ class DesktopStampKppTest {
         }
         val result = imported(bytes)
         assertEquals(tilt, result.tilt)
+        val channel = StampAxisChannel.Rotation
+        val rotation = tilt.getValue(channel).copy(sensorId = BrushSensor.ROTATION.id)
+        val spinning = tip.copy(tilt = tilt + (channel to rotation))
+        val converted = stampKpp(plain.copy(preset = spinning), "main.png", preview, resources)
+        assertEquals(spinning.tilt, imported(converted).tilt)
         assertEquals(.25f, result.sizeMinimum)
         assertEquals(.25f, result.variation.sizeJitter)
         assertEquals(0f, result.variation.angleJitter)

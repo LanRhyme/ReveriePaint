@@ -67,7 +67,9 @@ internal class StrokeSamples(private val source: SpeedPressureSource = SpeedPres
         rawX = if (pixel) StrokeFilters.center(x) else x
         rawY = if (pixel) StrokeFilters.center(y) else y
         this.tilt = tilt
-        filter.beginStrokeSmoothing(rawX, rawY, pressure, tilt.x.toDouble(), tilt.y.toDouble(), 0.0, time)
+        filter.beginStrokeSmoothing(
+            rawX, rawY, pressure, tilt.x.toDouble(), tilt.y.toDouble(), tilt.rotation.toDouble(), time,
+        )
     }
 
     fun sample(
@@ -85,9 +87,13 @@ internal class StrokeSamples(private val source: SpeedPressureSource = SpeedPres
         rawX = nextX
         rawY = nextY
         val emitted = filter.smoothStrokeSample(
-            rawX, rawY, pressure, tilt.x.toDouble(), tilt.y.toDouble(), 0.0, time, dt, scale, zoom,
+            rawX, rawY, pressure, tilt.x.toDouble(), tilt.y.toDouble(), tilt.rotation.toDouble(), time, dt, scale, zoom,
         )
-        if (emitted) this.tilt = PenTilt.of(filter.emittedTiltX.toFloat(), filter.emittedTiltY.toFloat())
+        if (emitted) {
+            this.tilt = PenTilt.of(
+                filter.emittedTiltX.toFloat(), filter.emittedTiltY.toFloat(), filter.emittedRotation.toFloat(),
+            )
+        }
         return emitted
     }
 

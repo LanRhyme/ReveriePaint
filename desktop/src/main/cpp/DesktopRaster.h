@@ -788,7 +788,7 @@ public:
             Size, Opacity, Flow, Ratio, Scatter, SmudgeRate, ColorRate, SmudgeRadius, SmudgeSettings,
             TiltSize, TiltOpacity, TiltFlow, TiltRatio, TiltRotation, MotionSettings, TangentSettings, Count,
         };
-        enum Axis { Elevation, Horizontal, Vertical, Direction };
+        enum Axis { Elevation, Horizontal, Vertical, Direction, Barrel };
         static constexpr int Steps = 1024;
         std::array<std::vector<float>, Count> tables;
         std::array<Axis, MotionSettings - TiltSize> axes{};
@@ -796,6 +796,8 @@ public:
         bool randomStroke = false, motionRotation = false, motionFlow = false;
         float rotationStrength = 1;
         bool hasTilt = false;
+
+        bool usesBarrel() const { return axes[TiltRotation - TiltSize] == Barrel; }
 
         static float sampleTable(const std::vector<float> &values, float input)
         {
@@ -893,8 +895,8 @@ public:
     int scratch(ScratchOp action, int width, int height, const float *points, int count,
                 int brush, Pixel ink, float size, float flow, float angle, float spacing,
                 int shape, float ratio, float hardness, const uint8_t *&pixels, const int *times,
-                const SampledTip &stamp, int64_t surfaceKey, const float *tilts = nullptr);
-    bool moveStroke(const float *samples, int count, const int *times = nullptr, const float *tilts = nullptr);
+                const SampledTip &stamp, int64_t surfaceKey, const PenTilt *tilts = nullptr);
+    bool moveStroke(const float *samples, int count, const int *times = nullptr, const PenTilt *tilts = nullptr);
     bool stashFreehand();
     bool restoreFreehand();
     bool endStroke();
@@ -946,7 +948,7 @@ private:
         Point map(Point p) const
         {
             return {a * p.x + b * p.y + tx, c * p.x + d * p.y + ty, p.pressure,
-                    {a * p.tilt.x + b * p.tilt.y, c * p.tilt.x + d * p.tilt.y}};
+                    {a * p.tilt.x + b * p.tilt.y, c * p.tilt.x + d * p.tilt.y, p.tilt.rotation}};
         }
         void local(float x, float y, float &u, float &v) const
         {
@@ -1195,7 +1197,7 @@ private:
     void syncGraph(const Document &doc) { syncGraph(doc, m_graph); }
     static bool renderGraphRows(const Document &doc, const WriteRow &write);
     void project(DirtyRect rect);
-    void movePreset(const float *samples, int count, const int *times = nullptr, const float *tilts = nullptr);
+    void movePreset(const float *samples, int count, const int *times = nullptr, const PenTilt *tilts = nullptr);
 #endif
     // A prospective blank device exists only for a stroke splitting a hold. No
     // uncommitted key is visible to document readers or the undo/redo stacks.

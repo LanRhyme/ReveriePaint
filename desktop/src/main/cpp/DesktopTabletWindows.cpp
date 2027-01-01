@@ -167,11 +167,38 @@ struct PacketBuffer {
     }
 };
 
-void applyOrientation(Sample &sample, const Orientation &pen)
+// DVC_ORIENTATION is shared by tilt-only and twist-aware tablets. Only use a
+// calibrated circular third axis. WTInfo reports units per turn in 16.16 format.
+struct TwistAxis {
+    LONG minimum = 0, maximum = 0;
+    double degreesPerUnit = 0;
+
+    static TwistAxis read(Info info, UINT category)
+    {
+        Axis axes[3]{};
+        if (!readWinTabInfo(info, category, deviceOrientation, axes)) return {};
+        const auto &axis = axes[2];
+        constexpr UINT circle = 3; // TU_CIRCLE
+        if (axis.units != circle || !axis.resolution || axis.minimum >= axis.maximum) return {};
+        const double turn = double(axis.resolution) / 65536.;
+        if (axis.minimum < -turn || axis.maximum > turn || double(axis.maximum) - axis.minimum > turn) return {};
+        return {axis.minimum, axis.maximum, 360. / turn};
+    }
+
+    float degrees(int raw) const
+    {
+        if (raw < minimum || raw > maximum) return 0;
+        return float(raw * degreesPerUnit);
+    }
+};
+
+void applyOrientation(Sample &sample, const Orientation &pen, TwistAxis twist = {})
 {
     // WinTab reports tenths of a degree clockwise from north, with negative altitude
     // for the eraser. Project onto the same two screen planes as POINTER_PEN_INFO.
-    if (!sample.pressure || pen.azimuth < 0 || pen.azimuth > 3600 || !pen.altitude ||
+    if (!sample.pressure) return;
+    sample.rotation = twist.degrees(pen.twist);
+    if (pen.azimuth < 0 || pen.azimuth > 3600 || !pen.altitude ||
         pen.altitude <= -900 || pen.altitude >= 900) return;
     constexpr double radians = 3.14159265358979323846 / 180.0;
     const double azimuth = pen.azimuth * radians / 10;
@@ -331,6 +358,7 @@ public:
             const UINT category = devices + actual.device;
             if (!readWinTabInfo(info, category, normalPressure, m_pressure) ||
                 !validPressureAxis(m_pressure)) return false;
+            m_twist = actual.pktData & packetOrientation ? TwistAxis::read(info, category) : TwistAxis{};
             m_queueSize = queueSize(m_context);
             m_map = actual;
             m_clock = PacketClock(opened);
@@ -356,7 +384,7 @@ public:
                 const auto packet = packets.at(i);
                 auto sample = mapPacket(packet.point, m_map, m_pressure, target.origin, target.client, m_contact);
                 if (!sample) continue;
-                if (packets.tilted) applyOrientation(*sample, packet.orientation);
+                if (packets.tilted) applyOrientation(*sample, packet.orientation, m_twist);
                 sample->eraser = sample->pressure > 0 && packets.eraser(packet);
                 m_contact = sample->pressure > 0;
                 if (packets.timed) times[next] = packet.time;
@@ -395,6 +423,7 @@ private:
     LogContext m_map{};
     PacketClock m_clock;
     Axis m_pressure{};
+    TwistAxis m_twist{};
     int m_queueSize = 0;
     bool m_contact = false;
 };
@@ -620,6 +649,7 @@ public:
         m_lastInk = {int(x), int(y), float(message.pressure) / 1024.f};
         m_lastInk.tiltX = float(message.tiltX);
         m_lastInk.tiltY = float(message.tiltY);
+        m_lastInk.rotation = float(message.rotation);
         m_lastInk.eraser = message.eraser && m_lastInk.pressure > 0;
         push(m_lastInk, p.dwTime);
         return false;

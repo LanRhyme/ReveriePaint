@@ -3048,7 +3048,7 @@ internal class DesktopSession(
             tilt: PenTilt,
         ) = applyDynamics(preset, secondary) && Core.beginPresetStroke(
             x, y, pressure, ink, size, preset.flow, preset.angle, preset.spacing, tool == StudioTool.Eraser, copies,
-            tilt.x, tilt.y,
+            tilt.x, tilt.y, tilt.rotation,
         )
 
         fun autoTip(
@@ -3068,7 +3068,7 @@ internal class DesktopSession(
                 tool == StudioTool.Eraser, copies, surfaces.prepare(surface, secondary, tip.pipe),
                 tip.scatter, tip.scatterBothAxes,
                 response?.sizeMinimum ?: -1f, response?.opacityMinimum ?: -1f, response?.flowMinimum ?: -1f,
-                response?.stampPacket(secondary, tool == StudioTool.Eraser), tilt.x, tilt.y,
+                response?.stampPacket(secondary, tool == StudioTool.Eraser), tilt.x, tilt.y, tilt.rotation,
             )
         }
 

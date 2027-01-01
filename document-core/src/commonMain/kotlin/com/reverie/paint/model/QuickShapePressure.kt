@@ -61,7 +61,7 @@ object QuickShapePressure {
             out[i * 6] = point.x
             out[i * 6 + 1] = point.y
             // The pressure switch has no bearing on the tip angle. Reuse one distance search
-            // so both tilt components and the pressure come from the same source segment.
+            // so pressure, tilt and barrel rotation come from the same source segment.
             val distance = t * source.length
             val end = source.segmentEnd(distance)
             val fraction = source.fraction(distance, end)
@@ -69,6 +69,7 @@ object QuickShapePressure {
             else avgPressure
             out[i * 6 + 3] = interpolate(original, end, fraction, 3)
             out[i * 6 + 4] = interpolate(original, end, fraction, 4)
+            out[i * 6 + 5] = interpolateRotation(original, end, fraction)
         }
         return out
     }
@@ -94,6 +95,16 @@ object QuickShapePressure {
         val distance = t.coerceIn(0.0, 1.0) * path.length
         val end = path.segmentEnd(distance)
         return interpolate(original, end, path.fraction(distance, end), 2).coerceIn(0.01f, 1f)
+    }
+
+    private fun interpolateRotation(original: FloatArray, end: Int, fraction: Float): Float {
+        val at = end * 6 + 5
+        val a = BarrelRotationPolicy.strokeComponent(original[at - 6].toDouble())
+        val b = BarrelRotationPolicy.strokeComponent(original[at].toDouble())
+        if (a == b || fraction == 0f) return a.toFloat()
+        if (fraction == 1f) return b.toFloat()
+        val delta = BarrelRotationPolicy.normalizeDegrees(b - a)
+        return BarrelRotationPolicy.normalizeDegrees(a + delta * fraction).toFloat()
     }
 
     private fun interpolate(original: FloatArray, end: Int, fraction: Float, channel: Int): Float {

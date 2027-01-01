@@ -51,7 +51,7 @@ class QuickShapeStrokeCapture(private val capacity: Int = QuickShapeReplay.MAX_S
         return true
     }
 
-    fun append(x: Float, y: Float, pressure: Float, tiltX: Float, tiltY: Float) {
+    fun append(x: Float, y: Float, pressure: Float, tiltX: Float, tiltY: Float, rotation: Float = 0f) {
         if (overflowed) return
         if (count == capacity || !x.isFinite() || !y.isFinite() || !pressure.isFinite() ||
             !tiltX.isFinite() || !tiltY.isFinite()
@@ -61,7 +61,9 @@ class QuickShapeStrokeCapture(private val capacity: Int = QuickShapeReplay.MAX_S
         }
         val i = count++ * 6
         data[i] = x; data[i + 1] = y; data[i + 2] = pressure
-        data[i + 3] = tiltX; data[i + 4] = tiltY; data[i + 5] = 0f
+        data[i + 3] = tiltX
+        data[i + 4] = tiltY
+        data[i + 5] = BarrelRotationPolicy.strokeComponent(rotation.toDouble()).toFloat()
     }
 
     fun recognize(recognizeArcs: Boolean = false, relaxed: Boolean = false,

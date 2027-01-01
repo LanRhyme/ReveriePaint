@@ -30,6 +30,23 @@ class StudioBrushCursorTest {
         assertEquals(1f, cursorSizeFraction(.5f, null, off))
     }
 
+    @Test fun aBarrelCurveUsesThePenRollIndependentlyOfItsTiltDirection() {
+        val state = StudioState()
+        val cursor = StudioBrushCursor()
+        val dynamics = PresetDynamics.load("mask=-1\nRotation|1|rotation|1|0,0;1,1;\nSize|1|rotation|1|0,0;1,1;")
+        state.activePreset = StudioPreset("rotate.kpp", 1f, 12f, .1f, dynamics)
+        cursor.tilt = PenTilt.of(0f, 0f, 90f)
+        assertEquals(-78f, cursor.degrees(state, StudioTool.Brush), .001f)
+        assertEquals(.75f, cursorSizeFraction(.4f, state.activePreset, tilt = cursor.tilt))
+        cursor.tilt = PenTilt.of(30f, 15f, 90f)
+        assertEquals(-78f, cursor.degrees(state, StudioTool.Brush), .001f)
+        cursor.tilt = PenTilt.of(0f, 0f, -90f)
+        assertEquals(102f, cursor.degrees(state, StudioTool.Brush), .001f)
+        assertEquals(.25f, cursorSizeFraction(.4f, state.activePreset, tilt = cursor.tilt))
+        cursor.clear()
+        assertEquals(PenTilt.Upright, cursor.tilt)
+    }
+
     @Test fun directionUsesScreenAxesAndAnUprightPenKeepsTheStaticAngle() {
         val state = StudioState()
         val cursor = StudioBrushCursor()

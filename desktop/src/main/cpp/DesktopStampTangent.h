@@ -28,8 +28,8 @@ struct StampTangent {
         double direction = 0., elevation = 0.;
         if (needsDirection()) direction = .75 + std::atan2(dy, dx) / (2. * pi);
         if (needsTilt()) {
-            // Neither the portable pen stream nor a mouse provides barrel rotation. Use the neutral angle.
             if (source == Tilt) direction = tilt.direction();
+            else if (source == Rotation) direction = tilt.rotation / 360.;
             else if (source == Mix) direction = tilt.direction() * (1. - mix) + direction * mix;
             elevation = tilt.elevation();
         }

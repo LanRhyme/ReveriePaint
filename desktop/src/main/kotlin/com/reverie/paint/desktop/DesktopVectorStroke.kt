@@ -40,7 +40,7 @@ internal class DesktopVectorStroke(
     private var selection: SelectionRect? = null
 
     private companion object {
-        const val STRIDE = 6
+        const val STRIDE = 7
     }
 
     private fun append(x: Float, y: Float, p: Float, ms: Int, tilt: PenTilt) {
@@ -55,6 +55,7 @@ internal class DesktopVectorStroke(
         buffer[size++] = ms.toFloat()
         buffer[size++] = tilt.x
         buffer[size++] = tilt.y
+        buffer[size++] = tilt.rotation
     }
 
     fun start(x: Float, y: Float, p: Float, tilt: PenTilt = PenTilt.Upright): Boolean {
@@ -71,7 +72,7 @@ internal class DesktopVectorStroke(
     fun move(points: FloatArray, count: Int, times: IntArray?, tilts: FloatArray? = null): Boolean {
         for (i in 0 until count) {
             val j = 3 * i
-            val tilt = if (tilts == null) PenTilt.Upright else PenTilt.of(tilts[2 * i], tilts[2 * i + 1])
+            val tilt = StrokeTilts.read(tilts, i)
             append(points[j], points[j + 1], points[j + 2], times?.get(i) ?: 0, tilt)
             if (erasing) points[j + 2] = 1f
         }
@@ -85,7 +86,7 @@ internal class DesktopVectorStroke(
             val width = if (drawing) (diameter * pressure.coerceAtLeast(.05f)).coerceIn(.1f, 2048f) else 1f
             InkPoint(
                 buffer[offset], buffer[offset + 1], width, pressure,
-                buffer[offset + 4], buffer[offset + 5], elapsedMs = buffer[offset + 3],
+                buffer[offset + 4], buffer[offset + 5], rotation = buffer[offset + 6], elapsedMs = buffer[offset + 3],
             )
         }
         if (action == null) {

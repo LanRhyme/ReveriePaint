@@ -17,14 +17,17 @@ class BufferedGuideStrokeTest {
 
     @Test fun samplesKeepTheirOriginalTiltWhenLockReplaysOnlyForwardMoves() {
         val stroke = begin()
-        stroke.sample(101f, 100f, .1f, 1, PenTilt.of(12f, -5f))
+        stroke.sample(101f, 100f, .1f, 1, PenTilt.of(12f, -5f, 120f))
         stroke.sample(100f, 100f, .2f, 2, PenTilt.of(10f, 18f))
         stroke.sample(103f, 101f, .4f, 3, PenTilt.of(9f, 20f))
         assertTrue(output.isEmpty())
         stroke.sample(109f, 100f, .7f, 4, PenTilt.of(-2f, 3f))
         stroke.finish()
         assertEquals(listOf(1L, 3L, 4L), output.map { it.time })
-        assertEquals(listOf(PenTilt.of(12f, -5f), PenTilt.of(9f, 20f), PenTilt.of(-2f, 3f)), output.map { it.tilt })
+        assertEquals(
+            listOf(PenTilt.of(12f, -5f, 120f), PenTilt.of(9f, 20f), PenTilt.of(-2f, 3f)),
+            output.map { it.tilt },
+        )
     }
 
     @Test fun earlyReversalAndJitterDoNotRetraceButLockedInputCanReverse() {

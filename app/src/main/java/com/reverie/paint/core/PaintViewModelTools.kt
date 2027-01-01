@@ -278,7 +278,9 @@ internal fun PaintViewModel.touchStart(
         ReverieCoreBridge.setMirrorStrokeSeq(mirrorSeq)
         engineMirrorSeq = mirrorSeq
     }
-    quickShapeCapture?.append(startX, startY, effPressure.toFloat(), safeTiltX.toFloat(), safeTiltY.toFloat())
+    quickShapeCapture?.append(
+        startX, startY, effPressure.toFloat(), safeTiltX.toFloat(), safeTiltY.toFloat(), safeRotation.toFloat(),
+    )
     updateRenderedFrontier(startX, startY, lastStrokeTimeMs)
     // Pen-down instant ink: if the stylus stays still (or moves slower than
     // the sample-spacing gate), paint the start dot after ~1 frame instead
@@ -370,7 +372,7 @@ internal fun PaintViewModel.touchMove(
     emittedStrokeSample = true
     quickShapeCapture?.append(
         smoothedStrokeX, smoothedStrokeY, smoothedStrokePressure.toFloat(),
-        emittedTiltX.toFloat(), emittedTiltY.toFloat(),
+        emittedTiltX.toFloat(), emittedTiltY.toFloat(), emittedRotation.toFloat(),
     )
     queueStrokeMove(
         smoothedStrokeX, smoothedStrokeY, smoothedStrokePressure, inputEventTimeMs,

@@ -31,11 +31,13 @@ internal class StudioBrushCursor {
     var pressure by mutableFloatStateOf(1f)
     private var tiltX by mutableFloatStateOf(0f)
     private var tiltY by mutableFloatStateOf(0f)
+    private var barrel by mutableFloatStateOf(0f)
     var tilt: PenTilt
-        get() = PenTilt.of(tiltX, tiltY)
+        get() = PenTilt.of(tiltX, tiltY, barrel)
         set(value) {
             tiltX = value.x
             tiltY = value.y
+            barrel = value.rotation
         }
     private var anchor = Offset.Unspecified
     private var motionDegrees by mutableFloatStateOf(0f)
@@ -110,7 +112,7 @@ internal class StudioBrushCursor {
             sensor?.enabled == true && sensor.sensorId == BrushSensor.DRAWING_ANGLE.id
         return StylusCursorRotation.degrees(
             brushAngle = angle.toDouble(),
-            brushRotation = rotation + (sensor?.tiltDegrees(tilt) ?: 0.0),
+            brushRotation = rotation + (sensor?.penDegrees(tilt) ?: 0.0),
             barrelRoll = 0.0,
             motionDegrees = if (follows) motionDegrees else 0f,
             canvasRotation = state.viewport.view.rotation,
@@ -178,7 +180,9 @@ internal fun StampPreset.cursorRatio(pressure: Float, tilt: PenTilt): Float {
 }
 
 private fun DynamicOptionConfig.tiltScale(tilt: PenTilt): Float {
-    if (!enabled || tilt == PenTilt.Upright) return 1f
+    if (!enabled) return 1f
+    if (sensorId == BrushSensor.ROTATION.id) return evaluate(.5f + tilt.rotation / 360f)
+    if (!tilt.hasTilt) return 1f
     val input = when (sensorId) {
         BrushSensor.TILT_ELEVATION.id -> tilt.elevation()
         BrushSensor.TILT_X.id -> tilt.horizontal()
@@ -188,9 +192,14 @@ private fun DynamicOptionConfig.tiltScale(tilt: PenTilt): Float {
     return evaluate(input)
 }
 
-private fun DynamicOptionConfig.tiltDegrees(tilt: PenTilt): Double {
-    if (!enabled || sensorId != BrushSensor.TILT_DIRECTION.id || tilt == PenTilt.Upright) return 0.0
-    val angle = ((2.0 * evaluate(tilt.direction()) - 1) * strength - 1) * 180
+private fun DynamicOptionConfig.penDegrees(tilt: PenTilt): Double {
+    if (!enabled) return 0.0
+    val value = when (sensorId) {
+        BrushSensor.TILT_DIRECTION.id -> if (tilt.hasTilt) tilt.direction() else return 0.0
+        BrushSensor.ROTATION.id -> .5f + tilt.rotation / 360f
+        else -> return 0.0
+    }
+    val angle = ((2.0 * evaluate(value) - 1) * strength - 1) * 180
     return if (angle < -180) angle + 360 else angle
 }
 

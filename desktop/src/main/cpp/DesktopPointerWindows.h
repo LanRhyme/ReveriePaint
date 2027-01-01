@@ -37,6 +37,7 @@ struct Message {
     UINT32 pressure = 0;
     INT32 tiltX = 0, tiltY = 0;
     bool eraser = false;
+    UINT32 rotation = 0;
 };
 
 template<typename T>
@@ -231,6 +232,8 @@ inline Message currentMessage(const UserApi &user, HWND window, UINT code, WPARA
                 message.tiltX = detail.tiltX;
             if ((detail.penMask & PEN_MASK_TILT_Y) && detail.tiltY >= -90 && detail.tiltY <= 90)
                 message.tiltY = detail.tiltY;
+            if ((detail.penMask & PEN_MASK_ROTATION) && detail.rotation < 360)
+                message.rotation = detail.rotation;
         }
     }
     if (IS_POINTER_CANCELED_WPARAM(wParam)) p.pointerFlags |= POINTER_FLAG_CANCELED;

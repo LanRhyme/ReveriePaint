@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.core
 
+import com.reverie.paint.desktop.StrokeTilts
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.desktop.stampPacket
 import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
+import com.reverie.paint.model.PenTilt
 import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampMotionCurve
@@ -33,11 +35,12 @@ class DesktopStampTangentTest {
     private fun start(
         x: Float = 0f, y: Float = 0f, settings: StampTangent = StampTangent(),
         packet: FloatArray? = tip.copy(tangent = settings).stampPacket(),
-        color: Int = red, mirror: Boolean = false, erase: Boolean = false,
+        color: Int = red, mirror: Boolean = false, erase: Boolean = false, rotation: Float = 0f,
     ) = Core.beginStampStroke(
         2.5f, 2.5f, 1f, color, 1f, 1, 1, mask, 2f, 0f, erase,
         if (mirror) floatArrayOf(-1f, 0f, width.toFloat(), 0f, 1f, 0f) else floatArrayOf(),
         sizeMinimum = 1f, opacityMinimum = 1f, flowMinimum = 1f, variation = packet, tiltX = x, tiltY = y,
+        rotation = rotation,
     )
 
     private fun move(x: Int, y: Int, tx: Float = 0f, ty: Float = 0f) {
@@ -102,6 +105,51 @@ class DesktopStampTangentTest {
         assertTrue(start(x = -60f, settings = StampTangent(Source.Rotation)))
         checkRgb(0xff80ff00)
         Core.cancelStroke()
+    }
+
+    @Test fun barrelAxisFollowsTheShortArcAndRejectsInvalidSamplesBeforePainting() {
+        val brush = StampTangent(Source.Rotation)
+        assertFalse(start(x = 60f, settings = brush, rotation = Float.NaN))
+        assertTrue(start(x = 60f, settings = brush, rotation = 90f))
+        checkRgb(0xffff8000)
+        Core.cancelStroke()
+        assertTrue(start(y = 60f, settings = brush, rotation = 170f))
+        val axes = StrokeTilts()
+        axes[0] = PenTilt.of(0f, 60f, -170f)
+        val path = floatArrayOf(6.5f, 2.5f, 1f)
+        val bad = assertNotNull(axes.input).copyOf()
+        bad[2 * Core.MAX_BATCH] = 181f
+        assertFalse(Core.moveStroke(path, 1, tilts = bad))
+        checkRgb(0, 4)
+        assertTrue(Core.moveStroke(path, 1, tilts = axes.input))
+        checkRgb(0xff800000, 4)
+        assertTrue(Core.endStroke())
+        assertTrue(Core.undo())
+        checkRgb(0, 4)
+        assertTrue(Core.redo())
+        checkRgb(0xff800000, 4)
+    }
+
+    @Test fun scratchpadStartsAndMovesWithTheMatchingBarrelAxesInOneBatch() {
+        val preset = tip.copy(tangent = StampTangent(Source.Rotation))
+        val axes = StrokeTilts()
+        axes[0] = PenTilt.of(60f, 0f, -90f)
+        axes[1] = PenTilt.of(60f, 0f, 0f)
+        val out = ByteArray(width * height * 4)
+        val path = floatArrayOf(2.5f, 2.5f, 1f, 6.5f, 2.5f, 1f)
+        assertEquals(2, Core.processScratchpad(
+            Core.SCRATCH_BEGIN, width, height, path, 2, Core.SCRATCH_STAMP, red,
+            1f, 1f, 0f, 2f, 0, 1f, 1f, out, stampWidth = 1, stampHeight = 1, stampMask = mask,
+            sizeMinimum = 1f, opacityMinimum = 1f, flowMinimum = 1f,
+            variation = preset.stampPacket(), tilts = axes.input,
+        ))
+        assertEquals(1, Core.processScratchpad(
+            Core.SCRATCH_END, width, height, path, 0, 0, 0, 0f, 0f, 0f, 0f, 0, 0f, 0f, out,
+        ))
+        fun pixel(x: Int) = List(4) { out[(2 * width + x) * 4 + it].toInt() and 255 }
+        assertEquals(listOf(0, 128, 0, 255), pixel(2))
+        assertEquals(listOf(0, 255, 128, 255), pixel(6))
+        assertFalse(Core.info().canUndo)
     }
 
     @Test fun scratchpadReusesTiltAndTimeTablesWithoutPaintingTheDocument() {

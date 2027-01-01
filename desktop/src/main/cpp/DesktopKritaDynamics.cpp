@@ -17,7 +17,7 @@ const QStringList options = {
 };
 const QStringList sensors = {
     "pressure", "drawingangle", "fade", "distance", "speed", "time", "fuzzy", "fuzzystroke",
-    "declination", "ascension", "xtilt", "ytilt"
+    "declination", "ascension", "xtilt", "ytilt", "rotation"
 };
 
 bool supports(const KisPaintOpSettings &settings, const QString &key)

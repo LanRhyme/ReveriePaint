@@ -32,11 +32,11 @@ internal class DesktopShapeTracker {
         this.density = density
         action = onHold
         capture.begin(x * scale, y * scale, now())
-        capture.append(x, y, pressure, tilt.x, tilt.y)
+        capture.append(x, y, pressure, tilt.x, tilt.y, tilt.rotation)
     }
 
     fun record(x: Float, y: Float, pressure: Float, tilt: PenTilt = PenTilt.Upright) {
-        if (action != null) capture.append(x, y, pressure, tilt.x, tilt.y)
+        if (action != null) capture.append(x, y, pressure, tilt.x, tilt.y, tilt.rotation)
     }
 
     fun move(x: Float, y: Float) {

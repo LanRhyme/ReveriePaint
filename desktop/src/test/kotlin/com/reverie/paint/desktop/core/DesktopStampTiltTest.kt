@@ -23,11 +23,11 @@ class DesktopStampTiltTest {
 
     private fun press(
         tip: StampPreset, x: Float, y: Float, packet: FloatArray? = tip.stampPacket(),
-        copies: FloatArray = floatArrayOf(),
+        copies: FloatArray = floatArrayOf(), rotation: Float = 0f,
     ) = Core.beginStampStroke(
         16f, 32f, .5f, -1, tip.diameter, 4, 2, mask, 1.5f, 0f, false, copies,
         sizeMinimum = tip.sizeMinimum, opacityMinimum = tip.opacityMinimum, flowMinimum = tip.flowMinimum,
-        variation = packet, tiltX = x, tiltY = y,
+        variation = packet, tiltX = x, tiltY = y, rotation = rotation,
     )
 
     private fun alpha(x: Int, y: Int) = Core.pick(x, y) ushr 24
@@ -68,6 +68,32 @@ class DesktopStampTiltTest {
         assertTrue(press(tip, 0f, -30f))
         assertEquals(128, alpha(8, 30))
         assertEquals(0, alpha(16, 29))
+    }
+
+    @Test fun barrelRotationTurnsAnUprightBrushAndIgnoresTheInclinationDirection() {
+        val opacity = flat.use(Tilt.Opacity, BrushSensor.ROTATION)
+        assertTrue(press(opacity, 0f, 0f, rotation = 90f))
+        assertEquals(191, alpha(16, 32))
+        Core.cancelStroke()
+        assertTrue(press(opacity, 0f, -20f, rotation = -90f))
+        assertEquals(64, alpha(16, 32))
+        Core.cancelStroke()
+        val tip = flat.use(Tilt.Rotation, BrushSensor.ROTATION).use(Tilt.Size)
+        assertTrue(press(tip, 0f, 0f, rotation = 90f))
+        assertEquals(255, alpha(16, 24))
+        assertEquals(0, alpha(20, 32))
+        Core.cancelStroke()
+        val angular = flat.use(Tilt.Rotation, BrushSensor.ROTATION)
+        assertTrue(press(angular, -30f, 0f))
+        assertEquals(0, alpha(16, 24))
+        assertEquals(255, alpha(20, 32))
+        Core.cancelStroke()
+        assertTrue(press(angular, 0f, 30f, rotation = -90f))
+        assertEquals(255, alpha(16, 24))
+        assertEquals(0, alpha(20, 32))
+        Core.cancelStroke()
+        val bad = assertNotNull(angular.stampPacket()).apply { this[19] = 5f }
+        assertFalse(press(angular, 0f, 0f, packet = bad))
     }
 
     @Test fun directionRotatesBeforeReflectionAndDoesNotAffectUprightInput() {
@@ -132,7 +158,7 @@ class DesktopStampTiltTest {
         val invalid = buildList {
             add(packet.copyOf(packet.size - 1))
             add(packet.copyOf(packet.size + 1))
-            for (code in listOf(Float.NaN, -1f, 1.5f, 3f, 4f)) add(packet.copyOf().apply { this[19] = code })
+            for (code in listOf(Float.NaN, -1f, 1.5f, 3f, 5f)) add(packet.copyOf().apply { this[19] = code })
             for (strength in listOf(Float.NaN, .2f, 2f)) add(packet.copyOf().apply { this[20] = strength })
             add(packet.copyOf().apply { this[18] = Tilt.Rotation.tiltBit.toFloat() })
             add(packet.copyOf().apply { this[lastIndex] = Float.NaN })

@@ -8,18 +8,28 @@ namespace reverie::desktop {
 
 // Same screen-axis convention as StrokeTiltPolicy and KisPaintInformation. No synthetic tilt for a mouse.
 struct PenTilt {
-    float x = 0, y = 0;
+    float x = 0, y = 0, rotation = 0;
 
-    static PenTilt at(const float *samples, int index)
+    static PenTilt at(const PenTilt *samples, int index)
     {
-        return samples ? PenTilt{samples[2 * index], samples[2 * index + 1]} : PenTilt{};
+        return samples ? samples[index] : PenTilt{};
     }
 
-    bool valid() const { return x >= -60 && x <= 60 && y >= -60 && y <= 60; }
+    bool valid() const
+    {
+        return x >= -60 && x <= 60 && y >= -60 && y <= 60 && rotation >= -180 && rotation <= 180;
+    }
 
     PenTilt mix(PenTilt end, double t) const
     {
-        return {float(x + (double(end.x) - x) * t), float(y + (double(end.y) - y) * t)};
+        // Preserve the shortest arc when a pen crosses the signed half-turn boundary.
+        double delta = double(end.rotation) - rotation;
+        if (delta > 180) delta -= 360;
+        if (delta <= -180) delta += 360;
+        double angle = rotation + delta * t;
+        if (angle > 180) angle -= 360;
+        if (angle <= -180) angle += 360;
+        return {float(x + (double(end.x) - x) * t), float(y + (double(end.y) - y) * t), float(angle)};
     }
 
     static constexpr double pi = 3.14159265358979323846;

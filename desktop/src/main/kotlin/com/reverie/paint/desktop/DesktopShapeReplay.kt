@@ -59,7 +59,7 @@ internal class DesktopShapeReplay(
             Core.cancelStroke()
         }
         rendered = null
-        if (!brush.open(points[0], points[1], points[2], PenTilt.of(points[3], points[4]))) return false
+        if (!brush.open(points[0], points[1], points[2], PenTilt.of(points[3], points[4], points[5]))) return false
         // Restart on each preview. Rounding individual segments or batches would drift on dense paths.
         var distance = 0.0
         var i = 6
@@ -70,7 +70,7 @@ internal class DesktopShapeReplay(
                 batch[offset] = points[i]
                 batch[offset + 1] = points[i + 1]
                 batch[offset + 2] = points[i + 2]
-                tilts[count] = PenTilt.of(points[i + 3], points[i + 4])
+                tilts[count] = PenTilt.of(points[i + 3], points[i + 4], points[i + 5])
                 if (times != null) {
                     distance += hypot(
                         points[i].toDouble() - points[i - 6], points[i + 1].toDouble() - points[i - 5],

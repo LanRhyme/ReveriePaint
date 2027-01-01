@@ -200,6 +200,12 @@ void checkLookup(Checks &check)
     penData.tiltX = -30;
     penData.tiltY = 45;
     check.expect(!query().tiltX && !query().tiltY, "unmarked axes ignored");
+    penData.rotation = 315;
+    check.expect(!query().rotation, "unmarked barrel rotation ignored");
+    penData.penMask |= PEN_MASK_ROTATION;
+    check.expect(query().rotation == 315, "clockwise rotation independent of tilt");
+    penData.rotation = 360;
+    check.expect(!query().rotation && query().hasPressure, "invalid rotation never drops pressure");
     penData.penMask |= PEN_MASK_TILT_X;
     auto tilted = query();
     check.expect(tilted.tiltX == -30 && !tilted.tiltY, "one axis only");
@@ -242,6 +248,7 @@ void checkInk(Checks &check)
     auto down = stylus(WM_POINTERDOWN, 0xfffffffe, 1);
     down.tiltX = 16;
     down.tiltY = -38;
+    down.rotation = 177;
     down.eraser = true;
     check.expect(!queue.handle(down) && !queue.handle(stylus(WM_POINTERUPDATE, 0xffffffff, 600)) &&
                  !queue.handle(stylus(WM_POINTERUPDATE, 0, 1024)), "primary messages never consumed");
@@ -253,6 +260,8 @@ void checkInk(Checks &check)
     check.expect(samples[0].tiltX == 16 && samples[0].tiltY == -38 && !samples[1].tiltX && !samples[2].tiltY,
                  "Ink axes travel with their own pressure and do not persist after a vertical sample");
     check.expect(samples[0].eraser && !samples[1].eraser && !samples[2].eraser, "Ink eraser follows its packet");
+    check.expect(samples[0].rotation == 177 && !samples[1].rotation && !samples[2].rotation,
+                 "Ink barrel rotation follows only its own pressure");
     check.expect(samples[0].ageMs == 3 && samples[1].ageMs == 2 && samples[2].ageMs == 1,
                  "Ink age stays ordered across DWORD wrap");
     check.expect(!queue.read(samples, 4, 2, 1), "no duplicate WinTab samples");
@@ -598,6 +607,7 @@ void checkWinTabTilt(Checks &check)
     static DWORD mask = 0x1584;
     static UINT size = 48;
     static DWORD resolution = 3600u << 16;
+    static Axis twist{};
     static bool nullOutput = false;
     Info query = [](UINT category, UINT index, void *out) -> UINT {
         if (!out) { nullOutput = true; return 0; }
@@ -607,7 +617,7 @@ void checkWinTabTilt(Checks &check)
             return sizeof(mask);
         }
         if (index == 17) {
-            const Axis axes[3] = {{0, 3599, 3, resolution}, {-900, 900, 3, resolution}, {}};
+            const Axis axes[3] = {{0, 3599, 3, resolution}, {-900, 900, 3, resolution}, twist};
             std::memcpy(out, axes, sizeof(axes));
             return size;
         }
@@ -616,6 +626,19 @@ void checkWinTabTilt(Checks &check)
     auto config = monitor();
     config.device = 3;
     check.expect(optionalPacketFields(query, 3) == 0x1004, "optional axes and timestamp");
+    check.expect(!TwistAxis::read(query, 103).degrees(90), "no twist calibration");
+    twist = {-1800, 1799, 3, resolution};
+    const auto rotation = TwistAxis::read(query, 103);
+    Sample upright{1, 1, .8f};
+    applyOrientation(upright, {0, 900, -435}, rotation);
+    check.expect(upright.rotation == -43.5f && !upright.tiltX && !upright.tiltY,
+                 "twist on an upright pen uses the reported signed circular units");
+    check.expect(!rotation.degrees(1800) && !rotation.degrees(INT_MIN), "invalid twist is ignored");
+    twist = {0, 359, 3, 360u << 16};
+    check.expect(TwistAxis::read(query, 103).degrees(270) == 270, "one unit per degree");
+    twist.units = 0;
+    check.expect(!TwistAxis::read(query, 103).degrees(270), "uncalibrated axis must not invent rotation");
+    twist = {};
     int calls = 0;
     const DWORD attempts[] = {0x1584, 0x0584, 0x1580, 0x0580};
     check.expect(openPackets(query, config, [&](LogContext &request) {

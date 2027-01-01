@@ -12,8 +12,10 @@ enum class StampAxisChannel(val wire: Int) {
     val tiltSensors get() = if (this == Rotation) angular else scalar
 
     companion object {
-        private val scalar = listOf(BrushSensor.TILT_ELEVATION, BrushSensor.TILT_X, BrushSensor.TILT_Y)
-        private val angular = listOf(BrushSensor.TILT_DIRECTION)
+        private val scalar = listOf(
+            BrushSensor.TILT_ELEVATION, BrushSensor.TILT_X, BrushSensor.TILT_Y, BrushSensor.ROTATION,
+        )
+        private val angular = listOf(BrushSensor.TILT_DIRECTION, BrushSensor.ROTATION)
 
         /** Channels retaining the same KPP option name when pressure and tilt are combined. */
         fun of(channel: StampChannel) = entries.firstOrNull { it.name == channel.name }

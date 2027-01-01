@@ -286,17 +286,21 @@ class DesktopTabletTest {
         axes(-32f, 74f)
         packet(40f, .4f, 1, age = 2f)
         axes(3.25f, -6f, 1)
+        samples.buffer[TabletSamples.ROTATION_OFFSET] = 315f
+        samples.buffer[TabletSamples.ROTATION_OFFSET + 1] = 23.5f
         samples.accept(2, 1010L)
         packet(50f, .75f, age = 0f)
         axes(Float.NaN, -90f)
+        samples.buffer[TabletSamples.ROTATION_OFFSET] = Float.NaN
         samples.accept(1, 1012L)
         assertEquals(.2f, samples.match(40f, 25f, 1002L, 1012L))
-        assertEquals(PenTilt.of(-32f, 60f), samples.matchedTilt)
+        assertEquals(PenTilt.of(-32f, 60f, -45f), samples.matchedTilt)
         assertEquals(.4f, samples.match(40f, 25f, 1008L, 1012L))
-        assertEquals(PenTilt.of(3.25f, -6f), samples.matchedTilt)
+        assertEquals(PenTilt.of(3.25f, -6f, 23.5f), samples.matchedTilt)
         assertEquals(.75f, samples.match(50f, 25f, 1012L, 1012L))
         assertEquals(0f, samples.matchedTilt.x)
         assertEquals(-60f, samples.matchedTilt.y)
+        assertEquals(0f, samples.matchedTilt.rotation)
         assertNull(samples.match(50f, 25f, 1012L, 1012L))
         assertEquals(PenTilt.Upright, samples.matchedTilt)
     }

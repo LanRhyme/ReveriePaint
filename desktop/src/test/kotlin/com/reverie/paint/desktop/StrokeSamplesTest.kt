@@ -14,8 +14,8 @@ import kotlin.test.*
 class StrokeSamplesTest {
     @Test fun batchesAndSmoothingStartWithFreshAxesOnEachContact() {
         val axes = StrokeTilts()
-        val first = PenTilt.of(-28f, 44f)
-        val last = PenTilt.of(25f, -5f)
+        val first = PenTilt.of(-28f, 44f, 175f)
+        val last = PenTilt.of(25f, -5f, -165f)
         axes[0] = first
         val shared = assertNotNull(axes.input)
         axes[0] = PenTilt.Upright
@@ -23,6 +23,9 @@ class StrokeSamplesTest {
         axes[1] = last
         assertSame(shared, axes.input)
         assertContentEquals(floatArrayOf(0f, 0f, 25f, -5f), shared.copyOf(4))
+        assertEquals(PenTilt.Upright, StrokeTilts.read(shared, 0))
+        assertEquals(last, StrokeTilts.read(shared, 1))
+        assertEquals(PenTilt.of(25f, -5f), StrokeTilts.read(shared.copyOf(4), 1))
         val filter = StrokeSamples()
         for (mode in BrushSmoothing.OFF..BrushSmoothing.STABILIZER) {
             val settings = BrushSmoothing(mode, .85, StrokeFilterOptions(samples = 15, mass = .7))
@@ -31,6 +34,7 @@ class StrokeSamplesTest {
             repeat(240) { filter.sample(1f + it, 1f + it / 2, .45f, 100L + it * 3, tilt = last) }
             assertEquals(last.x, filter.tilt.x, .01f)
             assertEquals(last.y, filter.tilt.y, .01f)
+            assertEquals(last.rotation, filter.tilt.rotation, .01f)
             filter.finish { _, _, _ -> assertEquals(last.x, filter.tilt.x, .01f) }
             filter.begin(2f, 1f, .8f, 1300L, settings, .4f, .75f, 1.25f)
             assertEquals(PenTilt.Upright, filter.tilt)

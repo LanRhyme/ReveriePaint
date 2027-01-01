@@ -93,7 +93,7 @@ class LinearGuideStroke(
     /** Replay the projected points with their original sensor values, including before direction lock. */
     class Buffered(private val guide: LinearGuideStroke, private val sink: Sink) {
         private val times = LongArray(256)
-        private val stride = 5
+        private val stride = 6
         private val points = FloatArray(times.size * stride)
         private var count = 0
         private var farthest = 0
@@ -113,6 +113,7 @@ class LinearGuideStroke(
             points[offset + 2] = pressure
             points[offset + 3] = tilt.x
             points[offset + 4] = tilt.y
+            points[offset + 5] = tilt.rotation
             times[count++] = time
             val d = hypot(x - guide.origin.x, y - guide.origin.y)
             if (d >= distance) {
@@ -130,7 +131,7 @@ class LinearGuideStroke(
             count = 0
         }
 
-        private fun tiltAt(offset: Int) = PenTilt.of(points[offset + 3], points[offset + 4])
+        private fun tiltAt(offset: Int) = PenTilt.of(points[offset + 3], points[offset + 4], points[offset + 5])
 
         private fun replay() {
             val axis = guide.locked

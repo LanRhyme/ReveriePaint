@@ -269,6 +269,7 @@ internal class TabletSamples(
         private const val CAPACITY = 64
         const val TILT_OFFSET = CAPACITY * STRIDE // optional degree pairs, same index as pressure
         const val ERASER_OFFSET = TILT_OFFSET + CAPACITY * 2
+        const val ROTATION_OFFSET = ERASER_OFFSET + CAPACITY
         private const val AGE_MS = 64L
         private const val RADIUS_PX = 4f
         private const val DRIVER_DELAY_MS = 8L
@@ -277,14 +278,14 @@ internal class TabletSamples(
 
     fun timely(eventTime: Long, now: Long) = now - eventTime in 0..AGE_MS
 
-    val buffer = FloatArray(ERASER_OFFSET + CAPACITY)
+    val buffer = FloatArray(ROTATION_OFFSET + CAPACITY)
     val pressAxes = FloatArray(3)
     var matchedTilt = PenTilt.Upright
         private set
     var matchedEraser = false
         private set
     private val points = FloatArray(CAPACITY * 3)
-    private val tilt = FloatArray(CAPACITY * 2)
+    private val tilt = FloatArray(CAPACITY * 3)
     private val eraser = BooleanArray(CAPACITY)
     private val received = LongArray(CAPACITY)
     private val firstEvent = LongArray(CAPACITY)
@@ -357,8 +358,9 @@ internal class TabletSamples(
         awaitingLift = true
         buffer.copyInto(points, head * 3, at, at + 3)
         val axes = TILT_OFFSET + at / STRIDE * 2
-        tilt[head * 2] = buffer[axes]
-        tilt[head * 2 + 1] = buffer[axes + 1]
+        tilt[head * 3] = buffer[axes]
+        tilt[head * 3 + 1] = buffer[axes + 1]
+        tilt[head * 3 + 2] = buffer[ROTATION_OFFSET + at / STRIDE]
         eraser[head] = buffer[ERASER_OFFSET + at / STRIDE] == 1f
         received[head] = time
         firstEvent[head] = earliest
@@ -445,7 +447,7 @@ internal class TabletSamples(
         // A coalesced AWT move also retires every older point.
         size = best - 1
         val index = (head - best + CAPACITY) % CAPACITY
-        matchedTilt = PenTilt.of(tilt[index * 2], tilt[index * 2 + 1])
+        matchedTilt = PenTilt.of(tilt[index * 3], tilt[index * 3 + 1], tilt[index * 3 + 2])
         matchedEraser = eraser[index]
         return points[index * 3 + 2]
     }

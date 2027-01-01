@@ -47,11 +47,12 @@ class ImportedPresetDynamicsTest {
         assertEquals("auto", PresetDynamics.load(factory, imported, availableMaskTips = emptySet())[PresetField.Tip])
     }
 
-    @Test fun inclinationOverridesKeepTheirSensorIdsThroughRestore() {
+    @Test fun tiltAndRotationOverridesKeepTheirSensorIdsThroughRestore() {
         for (sensor in listOf(
             BrushSensor.TILT_ELEVATION, BrushSensor.TILT_DIRECTION, BrushSensor.TILT_X, BrushSensor.TILT_Y,
+            BrushSensor.ROTATION,
         )) {
-            val channel = if (sensor == BrushSensor.TILT_DIRECTION) "Rotation" else "Size"
+            val channel = if (sensor in StampAxisChannel.Rotation.tiltSensors) "Rotation" else "Size"
             val curve = DynamicOptionConfig(channel, true, sensor.id)
             val dynamics = PresetDynamics.overrides { option(curve) }
             assertEquals(curve, PresetDynamics.restore(dynamics.encoded).options[channel])

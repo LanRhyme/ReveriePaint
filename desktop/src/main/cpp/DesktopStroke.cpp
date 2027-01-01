@@ -438,7 +438,7 @@ bool DesktopRaster::beginSymmetricStroke(float x, float y, float pressure, Pixel
     return true;
 }
 
-bool DesktopRaster::moveStroke(const float *samples, int count, const int *times, const float *tilts)
+bool DesktopRaster::moveStroke(const float *samples, int count, const int *times, const PenTilt *tilts)
 {
     if (m_brush < 0 || !samples || count <= 0 || count > MaxBatch) return false;
     // Reject invalid batches atomically.
@@ -535,7 +535,7 @@ bool DesktopRaster::renderStampPreview(const SampledTip &stamp, const PresetSett
 int DesktopRaster::scratch(ScratchOp action, int width, int height, const float *points, int count,
                            int brush, Pixel ink, float size, float flow, float angle, float spacing,
                            int shape, float ratio, float hardness, const uint8_t *&pixels, const int *times,
-                           const SampledTip &stamp, int64_t surfaceKey, const float *tilts)
+                           const SampledTip &stamp, int64_t surfaceKey, const PenTilt *tilts)
 {
     pixels = nullptr;
     if (!stamp.response.valid()) return -1;
@@ -592,7 +592,7 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
             };
             return pad.withSurface(size, surfaceKey, *this, begin) &&
                    (count == 1 || pad.moveStroke(points + 3, count - 1, times ? times + 1 : nullptr,
-                                                tilts ? tilts + 2 : nullptr));
+                                                tilts ? tilts + 1 : nullptr));
         }
         case ScratchOp::Move:
             return pad.painting() && count > 0 && pad.moveStroke(points, count, times, tilts);

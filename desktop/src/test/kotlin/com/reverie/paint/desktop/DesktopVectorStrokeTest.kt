@@ -61,15 +61,20 @@ class DesktopVectorStrokeTest {
         create()
         val target = Core.info().layers[current]
         val line = DesktopVectorStroke(target.id, red, 8f, 4f, StudioVectorInkMode.Draw, false)
-        assertTrue(line.start(6f, 32f, .6f, PenTilt.of(-5f, 16f)))
+        assertTrue(line.start(6f, 32f, .6f, PenTilt.of(-5f, 16f, 90f)))
         assertTrue(Core.beginStroke(6f, 32f, .6f, red, 8f, Core.ROUND))
         val path = floatArrayOf(32f, 32f, .7f, 100f, 40f, .8f)
-        assertTrue(line.move(path, 2, intArrayOf(12, 16), floatArrayOf(-25f, 33f, 22f, -54f)))
+        val tilts = StrokeTilts().apply {
+            this[0] = PenTilt.of(-25f, 33f, 139.5f)
+            this[1] = PenTilt.of(22f, -54f, -35f)
+        }
+        assertTrue(line.move(path, 2, intArrayOf(12, 16), tilts.input))
         assertTrue(line.finish())
         val drawing = lines()
         val points = drawing.strokes.single().points
         assertEquals(listOf(-5f, -25f, 22f), points.map { it.tiltX })
         assertEquals(listOf(16f, 33f, -54f), points.map { it.tiltY })
+        assertEquals(listOf(90f, 139.5f, -35f), points.map { it.rotation })
         assertEquals(listOf(0f, 12f, 16f), points.map { it.elapsedMs })
         assertTrue(Core.undo())
         assertTrue(Core.redo())

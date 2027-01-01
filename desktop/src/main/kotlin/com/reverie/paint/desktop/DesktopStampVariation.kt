@@ -144,7 +144,8 @@ internal fun StampVariation.stampVariationPacket(
                 BrushSensor.TILT_X.id -> 1f
                 BrushSensor.TILT_Y.id -> 2f
                 BrushSensor.TILT_DIRECTION.id -> 3f
-                else -> error("Invalid tilt sensor")
+                BrushSensor.ROTATION.id -> 4f
+                else -> error("Invalid pen axis")
             }
             packet[offset++] = curve.strength
             sample(curve)

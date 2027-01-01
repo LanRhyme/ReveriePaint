@@ -113,6 +113,7 @@ object ReverieCoreBridge {
     external fun tabletPress(token: Long, request: Boolean, rootX: Int, rootY: Int, axes: FloatArray? = null): Float
     // Up to 64 entries (client x, client y, pressure, age in ms), then optional (tiltX, tiltY) pairs at 256.
     // A negative age is untimed. Tilt is measured in degrees. Optional eraser flags (0 or 1) start at 384.
+    // The optional last block at 448 stores one clockwise barrel angle per event in degrees.
     external fun readTablet(token: Long, samples: FloatArray): Int
     external fun closeTablet(token: Long)
 
@@ -214,7 +215,7 @@ object ReverieCoreBridge {
     external fun beginPresetStroke(
         x: Float, y: Float, pressure: Float, color: Int, size: Float, flow: Float,
         angle: Float, spacing: Float, erase: Boolean, copies: FloatArray,
-        tiltX: Float = 0f, tiltY: Float = 0f,
+        tiltX: Float = 0f, tiltY: Float = 0f, rotation: Float = 0f,
     ): Boolean
 
     /** 0 = circle, 1 = rectangle, 2 = Gaussian. Subsequent samples use the usual stroke API. */
@@ -1462,7 +1463,7 @@ object ReverieCoreBridge {
         mask: ByteArray, spacing: Float, angle: Float, erase: Boolean, copies: FloatArray, surface: Long = 0,
         scatter: Float = 0f, scatterBothAxes: Boolean = true,
         sizeMinimum: Float = -1f, opacityMinimum: Float = -1f, flowMinimum: Float = -1f,
-        variation: FloatArray? = null, tiltX: Float = 0f, tiltY: Float = 0f,
+        variation: FloatArray? = null, tiltX: Float = 0f, tiltY: Float = 0f, rotation: Float = 0f,
     ): Boolean
 
     /**
@@ -1486,8 +1487,10 @@ object ReverieCoreBridge {
         strength: Float = .9f, hardness: Float = .5f, indices: IntArray? = null,
     ): Boolean
 
-    /** The first count triples in the reused buffer are x, y, pressure. */
-    /** Optional elapsed milliseconds since pointer down. One entry per x/y/pressure triple. */
+    /**
+     * One elapsed time per (x, y, pressure) triple. Optional tilt pairs start at zero,
+     * followed in full-sized buffers by barrel angles at MAX_BATCH * 2. The scratchpad uses the same layout.
+     */
     external fun moveStroke(
         points: FloatArray, count: Int, elapsedMs: IntArray? = null, tilts: FloatArray? = null,
     ): Boolean
