@@ -65,6 +65,35 @@ class DesktopBundledStampsTest {
         assertFalse(root.resolve("tips.dat").exists())
     }
 
+    @Test fun bundledInkAndWatercolorMotionPreservesPeriodsAndOtherInputs() {
+        if (bundledKrita) return
+        fun read(name: String) = assertNotNull(DesktopBundledStamps.read("$name.kpp")?.preset)
+        val precision = read("d)_Ink-1_Precision")
+        assertEquals(1f, precision.sizeMinimum)
+        assertEquals(BrushSensor.SPEED.id, precision.motion.single().option.sensorId)
+        assertEquals(.526104f, precision.motion.single().option.evaluate(1f))
+        assertTrue(precision.needsClock)
+        val fine = read("d)_Ink-2_Fineliner")
+        assertEquals(.753769f, fine.sizeMinimum)
+        assertEquals(0f, fine.motion.single().option.evaluate(1f))
+        val wash = read("j)_WaterC_Basic_Round-Grunge")
+        val size = wash.motion.single { it.channel == StampAxisChannel.Size }
+        assertEquals(BrushSensor.TIME.id, size.option.sensorId)
+        assertTrue(size.periodic)
+        assertEquals(720, size.span)
+        val alpha = wash.motion.single { it.channel == StampAxisChannel.Opacity }
+        assertFalse(alpha.periodic)
+        assertEquals(100, alpha.span)
+        assertEquals(169, read("j)_WaterC_Basic_Round-Grain").motion.single().span)
+        val flat = read("j)_WaterC_Flat_Big-Grain_Tilt")
+        assertEquals(204, flat.motion.single().span)
+        assertEquals(StampAxisChannel.Flow, flat.motion.single().channel)
+        assertFalse(flat.needsClock)
+        val blobs = read("j)_WaterC_Special_Blobs").motion.single()
+        assertEquals(StampAxisChannel.Rotation, blobs.channel)
+        assertEquals(BrushSensor.FUZZY_STROKE.id, blobs.option.sensorId)
+    }
+
     @Test fun bundledDryAndWetBrushesKeepTheirOriginalPenSensors() {
         if (bundledKrita) return
         fun read(name: String) = assertNotNull(DesktopBundledStamps.read("$name.kpp")?.preset)

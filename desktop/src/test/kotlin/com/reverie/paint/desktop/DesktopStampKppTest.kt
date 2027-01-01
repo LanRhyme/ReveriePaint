@@ -16,9 +16,11 @@ import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampColor
+import com.reverie.paint.studio.StampMotionCurve
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamp
+import com.reverie.paint.studio.withMotionCurve
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.security.MessageDigest
@@ -150,6 +152,35 @@ class DesktopStampKppTest {
         assertEquals(.2f, edited.tilt.getValue(StampAxisChannel.Size).evaluate(0f))
         assertEquals(.2f, edited.sizeMinimum)
         assertEquals(.8f, edited.variation.sizeJitter)
+    }
+
+    @Test fun kppPreservesMixedMotionTimingAndUsesOnlyTheActiveSensors() {
+        val knots = listOf(CurvePoint(0f, .8f), CurvePoint(.6f, .4f), CurvePoint(1f, .1f))
+        var tip = preset
+        for (channel in StampAxisChannel.entries) {
+            for (sensor in StampMotionCurve.sensors) {
+                val option = DynamicOptionConfig(
+                    channel.name, channel != StampAxisChannel.Flow, sensor.id, knots,
+                    if (channel == StampAxisChannel.Rotation) .375f else 1f,
+                )
+                val item = StampMotionCurve(channel, option)
+                val curve = if (item.hasSpan) item.copy(span = 126 + item.sensorIndex, periodic = true) else item
+                tip = tip.withMotionCurve(curve)
+            }
+        }
+        val bytes = stampKpp(plain.copy(preset = tip), "main.png", preview, resources)
+        val xml = assertNotNull(KppHelper.readPresetXml(bytes))
+        val size = KppSensors.sensorXml(xml, "Size")
+        assertEquals(listOf("pressure", "speed", "fade", "distance", "time", "fuzzystroke"), KppSensors.sensorIds(size))
+        assertEquals(KppSensors.Span(129, true), KppSensors.span(size, "time", 30))
+        assertEquals(KppSensors.Span(128, true), KppSensors.span(size, "distance", 30))
+        assertEquals(listOf("pressure"), KppSensors.sensorIds(KppSensors.sensorXml(xml, "Flow")))
+        assertEquals(.375, KppSensors.readStrength(xml, "Rotation", 0.0))
+        val source = assertNotNull(DesktopKppPreset.read(bytes, KppReadBudget()))
+        val mask = ImportedTip("Test", 4, 2, ByteArray(8) { -1 })
+        val imported = assertNotNull(source.stamp(mask, 4, "", "").preset)
+        assertEquals(tip.motion.filter { it.option.enabled }, imported.motion)
+        assertEquals(tip.sizeMinimum, imported.sizeMinimum)
     }
 
     @Test fun textureAndMaskHaveIndependentArchiveReferencesAndPressureControls() {

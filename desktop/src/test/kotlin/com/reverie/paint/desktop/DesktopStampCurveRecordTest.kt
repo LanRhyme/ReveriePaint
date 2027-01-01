@@ -6,8 +6,10 @@ import com.reverie.paint.model.DynamicOptionConfig
 import com.reverie.paint.model.PortableStampRecord
 import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampChannel
+import com.reverie.paint.studio.StampMotionCurve
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampSmudge
+import com.reverie.paint.studio.withMotionCurve
 import com.reverie.paint.studio.withPressureCurve
 import com.reverie.paint.studio.withTiltCurve
 import java.io.ByteArrayOutputStream
@@ -89,6 +91,57 @@ class DesktopStampCurveRecordTest {
                 DesktopStampRecord.write(it, DesktopStampRecord.RPT11, settings)
             }
         }
+    }
+
+    @Test fun everyMotionSensorAlongsideTiltPressureAndWetCurvesSurvivesTheMaximumKnots() {
+        val points = List(64) { CurvePoint(it / 63f, it % 3 / 2f) }
+        var preset = flat.copy(smudge = StampSmudge(), input = flat.input.copy(streamline = .41f))
+        for (channel in StampChannel.entries) {
+            preset = preset.withPressureCurve(channel, DynamicOptionConfig(channel.name, true, points = points))
+        }
+        for (channel in StampAxisChannel.entries.reversed()) {
+            val tilt = DynamicOptionConfig(channel.name, true, channel.tiltSensors.last().id, points)
+            preset = preset.withTiltCurve(channel, tilt)
+            for (sensor in StampMotionCurve.sensors.reversed()) {
+                val option = DynamicOptionConfig(
+                    channel.name, channel != StampAxisChannel.Flow, sensor.id, points,
+                    if (channel == StampAxisChannel.Rotation) .4f else 1f,
+                )
+                val item = StampMotionCurve(channel, option)
+                val curve = if (item.hasSpan) item.copy(span = StampMotionCurve.MAX_SPAN, periodic = true) else item
+                preset = preset.withMotionCurve(curve)
+            }
+        }
+        assertTrue(preset.valid)
+        assertEquals(25, preset.motion.size)
+        val settings = record.copy(preset = preset)
+        val bytes = settings.encodeSettings()
+        assertTrue(bytes.startsWith(PortableStampRecord.MOTION_PREFIX))
+        assertTrue(bytes.length in PortableStampRecord.MAX_SETTING_CHARS..PortableStampRecord.settingLimit(bytes))
+        val decoded = decodeStampSettings("Ink", bytes)
+        assertEquals(settings, decoded)
+        assertEquals(bytes, decoded.encodeSettings())
+        assertFails { decodeStampSettings("Ink", PortableStampRecord.TILT_PREFIX + bytes.substringAfter('.')) }
+        assertFailsWith<IllegalStateException> {
+            DataOutputStream(ByteArrayOutputStream()).use {
+                DesktopStampRecord.write(it, DesktopStampRecord.RPT12, settings)
+            }
+        }
+    }
+
+    @Test fun packedMotionRejectsInvalidSensorsSpansDuplicateKeysAndMissingData() {
+        val curve = StampMotionCurve(StampAxisChannel.Flow, DynamicOptionConfig("Flow", true, "fade"))
+        fun reject(vararg items: StampMotionCurve) {
+            val encoded = record.copy(preset = flat.copy(motion = items.toList())).encodeSettings()
+            assertFailsWith<IOException> { decodeStampSettings("Ink", encoded) }
+        }
+        reject(curve, curve)
+        reject(curve.copy(span = 0))
+        reject(curve.copy(span = StampMotionCurve.MAX_SPAN + 1))
+        reject(curve.copy(option = curve.option.copy(sensorId = "unknown")))
+        reject(curve.copy(option = curve.option.copy(strength = Float.NaN)))
+        val raw = record.copy(preset = flat.withMotionCurve(curve)).encodeSettings()
+        assertFailsWith<IOException> { decodeStampSettings("Ink", raw.dropLast(4)) }
     }
 
     @Test fun malformedTiltSensorsAndDuplicateKeysFailClosed() {

@@ -8,7 +8,8 @@ import org.json.JSONObject
 /**
  * Optional desktop stamp in a .revquill preset. Static primaries use v1, GIH primaries use v2.
  * Brushes with a special composite, eraser default or diameter over 512 px require v3, pressure curves v4.
- * Other platforms can carry these settings while the preset and its assets are unchanged.
+ * Wet controls use v5, tilt v6, and stroke dynamics v7. Other platforms can carry these settings while
+ * the preset and its assets are unchanged.
  */
 data class PortableStampRecord(
     val name: String,
@@ -29,12 +30,17 @@ data class PortableStampRecord(
         private const val CURVE_VERSION = 4
         private const val SMUDGE_VERSION = 5
         private const val TILT_VERSION = 6
+        private const val MOTION_VERSION = 7
         const val EXTENDED_PREFIX = "RPT8."
         const val CURVE_PREFIX = "RPT9."
         const val SMUDGE_PREFIX = "RPT11."
         const val TILT_PREFIX = "RPT12."
+        const val MOTION_PREFIX = "RPT13."
         const val MAX_NAME_LENGTH = 80
         const val MAX_SETTING_CHARS = 16 * 1024
+        // 25 motion curves of 64 points plus the original pressure, tilt and input settings.
+        fun settingLimit(text: String) = if (text.startsWith(MOTION_PREFIX)) 40 * 1024 else MAX_SETTING_CHARS
+
         const val MAX_PRESET_BYTES = 4 * 1024 * 1024
         private val digest = Regex("[a-f0-9]{64}")
         private val mainTip = Regex("""rp_b_[a-f0-9]{64}\.(png|gih)""")
@@ -47,6 +53,7 @@ data class PortableStampRecord(
             (if (pattern) "rp_p_" else "rp_b_") + digest + "." + extension
 
         private fun version(tip: String, settings: String) = when {
+            settings.startsWith(MOTION_PREFIX) -> MOTION_VERSION
             settings.startsWith(TILT_PREFIX) -> TILT_VERSION
             settings.startsWith(SMUDGE_PREFIX) -> SMUDGE_VERSION
             settings.startsWith(CURVE_PREFIX) -> CURVE_VERSION
@@ -69,7 +76,7 @@ data class PortableStampRecord(
             val labels = json.optJSONObject("labels") ?: return null
             if (name.length !in 1..MAX_NAME_LENGTH || name.trim() != name || name.any { it.isISOControl() }) return null
             if (!mainTip.matches(tip) || !digest.matches(hash) || labels.length() > 2) return null
-            if (settings.length !in 1..MAX_SETTING_CHARS) return null
+            if (settings.length !in 1..settingLimit(settings)) return null
             val extended = version(tip, settings) >= EXTENDED_VERSION
             val bytes = try {
                 Base64.decode(if (extended) settings.substringAfter('.') else settings)

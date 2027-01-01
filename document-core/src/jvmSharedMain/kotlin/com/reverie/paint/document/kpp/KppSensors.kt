@@ -72,26 +72,62 @@ object KppSensors {
 
     fun firstCurve(sensor: String?): String? = sensor?.let { curveTag.find(it)?.groupValues?.get(1)?.trim() }
 
-    fun single(id: String, curve: String = LINEAR): String =
-        """<!DOCTYPE params><params id="$id"><curve>$curve</curve></params>"""
+    /** Fade counts dabs, distance counts canvas pixels and time counts milliseconds. */
+    data class Span(val length: Int, val periodic: Boolean)
+
+    private val spanField = Regex("""\s(length|duration|periodic)\s*=\s*"([^"]*)"""")
+    private fun lengthKey(id: String) = if (id == "time") "duration" else "length"
+
+    fun span(sensor: String?, id: String, fallback: Int): Span? {
+        if (sensor == null) return null
+        val tag = when (topId(sensor)) {
+            id -> topParams.find(sensor)?.value
+            "sensorslist" -> childSensor.findAll(sensor).firstOrNull { it.groupValues[1] == id }?.value
+            else -> null
+        } ?: return null
+        var length = fallback
+        var repeat = false
+        for (field in spanField.findAll(tag.substringBefore('>'))) {
+            val value = field.groupValues[2].trim()
+            when (field.groupValues[1]) {
+                lengthKey(id) -> length = value.toIntOrNull() ?: return null
+                "periodic" -> repeat = when (value.lowercase()) {
+                    "1", "true" -> true
+                    "0", "false" -> false
+                    else -> return null
+                }
+            }
+        }
+        return if (length > 0) Span(length, repeat) else null
+    }
+
+    private fun attributes(id: String, span: Span?): String {
+        if (span == null) return ""
+        require(span.length > 0 && (id == "fade" || id == "distance" || id == "time"))
+        return """ ${lengthKey(id)}="${span.length}" periodic="${if (span.periodic) 1 else 0}""""
+    }
+
+    fun single(id: String, curve: String = LINEAR, span: Span? = null): String =
+        """<!DOCTYPE params><params id="$id"${attributes(id, span)}><curve>$curve</curve></params>"""
 
     /** 把 [id] 合并进已有传感器（已有则原样返回）；单传感器会升级为 sensorslist */
-    fun addSensor(sensor: String?, id: String, curve: String = LINEAR): String {
-        if (sensor.isNullOrBlank() || topId(sensor) == null) return single(id, curve)
+    fun addSensor(sensor: String?, id: String, curve: String = LINEAR, span: Span? = null): String {
+        if (sensor.isNullOrBlank() || topId(sensor) == null) return single(id, curve, span)
         val ids = sensorIds(sensor)
         if (id in ids) return sensor
         val top = topId(sensor)!!
-        val newChild = """<ChildSensor id="$id"><curve>$curve</curve></ChildSensor>"""
+        val newChild = """<ChildSensor id="$id"${attributes(id, span)}><curve>$curve</curve></ChildSensor>"""
         if (top == "sensorslist") {
             val end = sensor.lastIndexOf("</params>")
             return if (end >= 0) sensor.substring(0, end) + newChild + sensor.substring(end) else sensor
         }
         // 单传感器 → 列表：保留原传感器的属性与内部（曲线等）
         val m = topParams.find(sensor)!!
-        val attrs = m.value.removePrefix("<params").removeSuffix(">").replace(Regex("""\s*\bid="[^"]*""""), "")
+        val attrs = m.value.removePrefix("<params").removeSuffix(">").trimEnd().removeSuffix("/").trimEnd()
+            .replace(Regex("""\s+id="[^"]*""""), "")
         val innerStart = m.range.last + 1
         val innerEnd = sensor.lastIndexOf("</params>").takeIf { it >= innerStart } ?: sensor.length
-        val inner = sensor.substring(innerStart, innerEnd)
+        val inner = if (m.value.endsWith("/>")) "" else sensor.substring(innerStart, innerEnd)
         val oldChild = """<ChildSensor id="$top"$attrs>$inner</ChildSensor>"""
         return """<!DOCTYPE params><params id="sensorslist">$oldChild$newChild</params>"""
     }
@@ -113,6 +149,11 @@ object KppSensors {
         val top = topId(sensor) ?: return null
         if (top != "sensorslist") {
             if (top != id) return null
+            val tag = topParams.find(sensor) ?: return null
+            if (tag.value.endsWith("/>")) {
+                val open = tag.value.removeSuffix("/>").trimEnd()
+                return sensor.replaceRange(tag.range, "$open><curve>$curve</curve></params>")
+            }
             return if (curveTag.containsMatchIn(sensor)) {
                 curveTag.replaceFirst(sensor, Regex.escapeReplacement("<curve>$curve</curve>"))
             } else {

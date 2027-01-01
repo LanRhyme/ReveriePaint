@@ -179,6 +179,30 @@ class DesktopKppImportTest {
         assertEquals(parsed.curves, fallback.curves)
     }
 
+    @Test fun motionReadsSharedCurvesAndRejectsInvalidProgressFieldsBeforeInstallingTips() {
+        val common = KppXml.set(preset(auto), "SizecommonCurve", "0,0.25;1,0.9;")
+        val active = KppXml.set(common, "PressureSize", "true")
+        val file = root.resolve("Timed.kpp")
+        fun load(tag: String, checked: Boolean = true): StampPreset {
+            val xml = KppSensors.writeSensor(active, "Size", tag)
+            file.writeBytes(kpp(KppXml.set(xml, "SizeUseCurve", checked.toString())))
+            return assertNotNull(read(file).prepare().batch.entries.single().preset)
+        }
+        val time = """<params periodic="1" id="time" duration="384"/>"""
+        val valid = load(time).motion.single()
+        assertEquals(384, valid.span)
+        assertTrue(valid.periodic)
+        assertEquals(.25f, valid.option.evaluate(0f))
+        assertEquals(.9f, valid.option.evaluate(1f))
+        assertEquals(1000, load("""<params id="fade"/>""").motion.single().span)
+        assertTrue(load(time, checked = false).motion.isEmpty())
+        for (bad in listOf("0", "-24", "16777217", "unknown")) {
+            error(FileError.DAMAGED) { load(time.replace("384", bad)) }
+        }
+        val child = """<ChildSensor id="distance" length="10"/>"""
+        error(FileError.DAMAGED) { load("""<params id="sensorslist">$child$child</params>""") }
+    }
+
     @Test fun commonCurveReplacesSensorCurveAndMalformedOrExcessiveKnotsAbortImport() {
         val sensor = KppSensors.single("pressurein", "0,0.25;1,1;")
         val active = KppXml.set(KppSensors.writeSensor(preset(auto), "Size", sensor), "PressureSize", "true")

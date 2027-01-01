@@ -10,6 +10,7 @@ import com.reverie.paint.studio.DefaultStampInput
 import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampChannel
+import com.reverie.paint.studio.StampMotionCurve
 import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampSmudge
@@ -23,6 +24,7 @@ import org.json.JSONObject
 /** Select the oldest standalone settings format that can reproduce this preset. */
 internal val StampPreset?.settingsVersion: Int get() = when {
     this == null -> DesktopStampRecord.RPT6
+    motion.isNotEmpty() -> DesktopStampRecord.RPT13
     tilt.isNotEmpty() -> DesktopStampRecord.RPT12
     smudge != null -> DesktopStampRecord.RPT11
     input != DefaultStampInput -> DesktopStampRecord.RPT10
@@ -45,7 +47,8 @@ internal object DesktopStampRecord {
     const val RPT10 = 0x5250540a // Local input controls. Brush packages use the shared manifest instead.
     const val RPT11 = 0x5250540b // Color-smudge settings. Dry tips in the same library have no extra payload.
     const val RPT12 = 0x5250540c // Tilt sensor IDs, strength and knots, independently of pressure.
-    const val LATEST = RPT12
+    const val RPT13 = 0x5250540d // Per-property speed, fade, distance, time and per-stroke random curves.
+    const val LATEST = RPT13
 
     fun readPipe(stream: DataInputStream, version: Int): String? {
         if (version < RPT7) return null
@@ -81,6 +84,7 @@ internal object DesktopStampRecord {
             if (version >= RPT10) stream.inputProfile() else DefaultStampInput,
             if (version >= RPT11 && stream.flag()) stream.smudge() else null,
             if (version >= RPT12) stream.curves(StampAxisChannel.entries) else emptyMap(),
+            if (version >= RPT13) stream.motion() else emptyList(),
         ) else null
         return DesktopTipSettings(name, spacing, angle, scatter, bothAxes, preset)
     }
@@ -113,6 +117,7 @@ internal object DesktopStampRecord {
                 } else check(it.input == DefaultStampInput)
                 if (version >= RPT11) data.smudge(it.smudge) else check(it.smudge == null)
                 if (version >= RPT12) data.curves(StampAxisChannel.entries, it.tilt) else check(it.tilt.isEmpty())
+                if (version >= RPT13) data.motion(it.motion) else check(it.motion.isEmpty())
             }
         }
     }
@@ -157,17 +162,7 @@ internal object DesktopStampRecord {
                 val enabled = flag()
                 val sensor = if (channel is StampAxisChannel) readUTF() else BrushSensor.PRESSURE.id
                 val strength = if (channel is StampAxisChannel) readFloat() else 1f
-                val length = readUnsignedByte()
-                if (length !in 2..StampChannel.MAX_POINTS) throw IOException("Invalid curve length")
-                var previous = -1f
-                val points = List(length) {
-                    val x = readFloat()
-                    val y = readFloat()
-                    if (x !in 0f..1f || y !in 0f..1f || x <= previous) throw IOException("Invalid curve point")
-                    previous = x
-                    CurvePoint(x, y)
-                }
-                put(channel, DynamicOptionConfig(name, enabled, sensor, points, strength))
+                put(channel, DynamicOptionConfig(name, enabled, sensor, points(), strength))
             }
         }
     }
@@ -182,11 +177,58 @@ internal object DesktopStampRecord {
                 writeUTF(option.sensorId)
                 writeFloat(option.strength)
             }
-            writeByte(option.points.size)
-            for (point in option.points) {
-                writeFloat(point.x)
-                writeFloat(point.y)
-            }
+            points(option.points)
+        }
+    }
+
+    private fun DataInputStream.points(): List<CurvePoint> {
+        val length = readUnsignedByte()
+        if (length !in 2..StampChannel.MAX_POINTS) throw IOException("Invalid curve length")
+        var previous = -1f
+        return List(length) {
+            val x = readFloat()
+            val y = readFloat()
+            if (x !in 0f..1f || y !in 0f..1f || x <= previous) throw IOException("Invalid curve point")
+            previous = x
+            CurvePoint(x, y)
+        }
+    }
+
+    private fun DataOutputStream.points(points: List<CurvePoint>) {
+        writeByte(points.size)
+        for (point in points) {
+            writeFloat(point.x)
+            writeFloat(point.y)
+        }
+    }
+
+    private fun DataInputStream.motion(): List<StampMotionCurve> {
+        val count = readUnsignedByte()
+        if (count > StampMotionCurve.limit) throw IOException("Too many motion curves")
+        return List(count) {
+            val name = readUTF()
+            val channel = StampAxisChannel.entries.firstOrNull { it.name == name }
+                ?: throw IOException("Unknown motion channel")
+            val enabled = flag()
+            val sensor = readUTF()
+            val strength = readFloat()
+            val span = readInt()
+            val periodic = flag()
+            val option = DynamicOptionConfig(name, enabled, sensor, points(), strength)
+            StampMotionCurve(channel, option, span, periodic)
+        }
+    }
+
+    private fun DataOutputStream.motion(curves: List<StampMotionCurve>) {
+        writeByte(curves.size)
+        for (curve in curves) {
+            writeUTF(curve.channel.name)
+            writeBoolean(curve.option.enabled)
+            writeUTF(curve.option.sensorId)
+            writeFloat(curve.option.strength)
+            writeInt(curve.span)
+            writeBoolean(curve.periodic)
+            points(curve.option.points)
         }
     }
 

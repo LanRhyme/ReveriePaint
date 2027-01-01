@@ -99,6 +99,24 @@ class PortableStampRecordTest {
         }
     }
 
+    @Test fun motionUsesVersionSevenWithRoomForCombinedCurvesOnlyOnThatVersion() {
+        val source = assertNotNull(PortableStampRecord.decode(entry()))
+        val body = Base64.encode(ByteArray(19_000).also { it[13] = 1 })
+        for (tip in listOf(main, main.removeSuffix(".png") + ".gih")) {
+            val record = source.copy(tip = tip, settings = PortableStampRecord.MOTION_PREFIX + body)
+            assertEquals(7, record.toJson().getInt("version"))
+            assertEquals(record, PortableStampRecord.decode(record.toJson()))
+            for (version in 1..6) assertNull(PortableStampRecord.decode(record.toJson().put("version", version)))
+            val old = record.copy(settings = PortableStampRecord.TILT_PREFIX + body)
+            assertNull(PortableStampRecord.decode(old.toJson()))
+            val excess = record.copy(settings = record.settings + body)
+            assertNull(PortableStampRecord.decode(excess.toJson()))
+            for (invalid in listOf(body, "RPT12.$body", "RPT13.RPT11.$body", "RPT13.$settings")) {
+                assertNull(PortableStampRecord.decode(record.toJson().put("settings", invalid)))
+            }
+        }
+    }
+
     @Test fun rejectUnsafeLabelsAndUnknownShapes() {
         for ((key, value) in listOf(
             "version" to 2, "version" to "1", "tip" to "../$main", "name" to "", "name" to "x".repeat(81),

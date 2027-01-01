@@ -140,7 +140,7 @@ private class StampKppXml(private val stamp: StudioStamp) {
         set("${id}UseCurve", sensor != null)
         if (sensor == null) return
         xml = KppSensors.writeSensor(xml, id, sensor)
-        // Pressure, tilt and jitter have independent curves.
+        // Pressure, tilt, progress and jitter have independent curves.
         set("${id}UseSameCurve", false)
         set("${id}curveMode", 0)
     }
@@ -173,7 +173,17 @@ private class StampKppXml(private val stamp: StudioStamp) {
         val tilt = StampAxisChannel.of(channel)?.let { stamp.preset?.tilt?.get(it) }
         if (tilt?.enabled == true) sensor = KppSensors.addSensor(sensor, tilt.sensorId, tilt.knots())
         if (jitter > 0f) sensor = KppSensors.addSensor(sensor, "fuzzy", ramp(1f - jitter))
-        option(channel.name, value, sensor)
+        option(channel.name, value, addMotion(channel.name, sensor))
+    }
+
+    private fun addMotion(channel: String, original: String?): String? {
+        var sensor = original
+        for (curve in stamp.preset?.motion.orEmpty()) {
+            if (!curve.option.enabled || curve.channel.name != channel) continue
+            val span = if (curve.hasSpan) KppSensors.Span(curve.span, curve.periodic) else null
+            sensor = KppSensors.addSensor(sensor, curve.option.sensorId, curve.option.knots(), span)
+        }
+        return sensor
     }
 
     private fun rotation(variation: StampVariation) {
@@ -182,7 +192,9 @@ private class StampKppXml(private val stamp: StudioStamp) {
         if (tilt != null) sensor = KppSensors.addSensor(sensor, tilt.sensorId, tilt.knots())
         if (variation.angleJitter > 0f) sensor = KppSensors.addSensor(sensor, "fuzzy")
         // KPP has one strength for all rotation sensors. The exact record keeps both controls.
-        val value = variation.angleJitter.takeIf { it > 0f } ?: tilt?.strength ?: 1f
+        sensor = addMotion("Rotation", sensor)
+        val turn = stamp.preset?.motion?.firstOrNull { it.channel == StampAxisChannel.Rotation && it.option.enabled }
+        val value = variation.angleJitter.takeIf { it > 0f } ?: tilt?.strength ?: turn?.option?.strength ?: 1f
         if (sensor != null) option("Rotation", value, sensor)
     }
 

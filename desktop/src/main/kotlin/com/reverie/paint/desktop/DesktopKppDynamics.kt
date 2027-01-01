@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop
 
+import com.reverie.paint.desktop.files.FileError
 import com.reverie.paint.desktop.files.ImportedTip
+import com.reverie.paint.desktop.files.fail
 import com.reverie.paint.desktop.files.valid
 import com.reverie.paint.document.LayerBlend
 import com.reverie.paint.document.kpp.BrushParams
@@ -15,15 +17,17 @@ import com.reverie.paint.studio.RasterSurface
 import com.reverie.paint.studio.StampAxisChannel
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampColor
+import com.reverie.paint.studio.StampMotionCurve
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampSmudge
 import com.reverie.paint.studio.StampVariation
 import com.reverie.paint.studio.StudioStamps
+import com.reverie.paint.studio.withMotionCurve
 import com.reverie.paint.studio.withPressureCurve
 import com.reverie.paint.studio.withTiltCurve
 import kotlin.math.sqrt
 
-/** Read pressure, tilt and fuzzy variation separately. A shared curve overrides individual child curves. */
+/** Each sensor keeps its own options. Only a shared curve overrides the individual child curves. */
 private class KppResponse(xml: String, channel: String) {
     private val sensor = if (KppSensors.isChecked(xml, channel) && KppSensors.useCurve(xml, channel)) {
         KppSensors.sensorXml(xml, channel)
@@ -60,17 +64,33 @@ private class KppResponse(xml: String, channel: String) {
     }
 
     fun applyTo(preset: StampPreset, channel: StampChannel): StampPreset {
-        val tilted = StampAxisChannel.of(channel)?.let { applyTilt(preset, it) } ?: preset
-        if (!pressure) return tilted
+        val axes = StampAxisChannel.of(channel)?.let { applyAxes(preset, it) } ?: preset
+        if (!pressure) return axes
         val id = if ("pressure" in ids) "pressure" else "pressurein"
         val option = DynamicOptionConfig(channel.name, enabled = true, points = points(id))
-        return tilted.withPressureCurve(channel, option)
+        return axes.withPressureCurve(channel, option)
     }
 
-    fun applyTilt(preset: StampPreset, channel: StampAxisChannel, strength: Double = 1.0): StampPreset {
-        val id = ids.firstOrNull { id -> channel.tiltSensors.any { it.id == id } } ?: return preset
-        val option = DynamicOptionConfig(channel.name, true, id, points(id), strength.unit())
-        return preset.withTiltCurve(channel, option)
+    fun applyAxes(preset: StampPreset, channel: StampAxisChannel, strength: Double = 1.0): StampPreset {
+        fun option(id: String) = DynamicOptionConfig(channel.name, true, id, points(id), strength.unit())
+        var result = preset
+        val tilt = ids.firstOrNull { id -> channel.tiltSensors.any { it.id == id } }
+        if (tilt != null) result = result.withTiltCurve(channel, option(tilt))
+        for (axis in StampMotionCurve.sensors) {
+            val id = axis.id
+            if (id !in ids) continue
+            valid(ids.count { it == id } == 1)
+            val default = StampMotionCurve.defaultSpan(id)
+            val curve = if (default == 1) {
+                StampMotionCurve(channel, option(id))
+            } else {
+                val span = KppSensors.span(sensor, id, default) ?: fail(FileError.DAMAGED)
+                StampMotionCurve(channel, option(id), span.length, span.periodic)
+            }
+            valid(curve.valid)
+            result = result.withMotionCurve(curve)
+        }
+        return result
     }
 
     fun jitter() = if ("fuzzy" in ids) 1f - minimum("fuzzy") else 0f
@@ -141,7 +161,7 @@ internal fun DesktopKppPreset.stamp(
     preset = opacity.applyTo(preset, StampChannel.Opacity)
     preset = flow.applyTo(preset, StampChannel.Flow)
     preset = ratio.applyTo(preset, StampChannel.Ratio)
-    preset = KppResponse(xml, "Rotation").applyTilt(
+    preset = KppResponse(xml, "Rotation").applyAxes(
         preset, StampAxisChannel.Rotation, KppSensors.readStrength(xml, "Rotation", 1.0),
     )
     preset = scatter.applyTo(preset, StampChannel.Scatter)
