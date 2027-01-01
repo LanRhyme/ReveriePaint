@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.reverie.paint.desktop.core
 
+import com.reverie.paint.desktop.BrushStart
+import com.reverie.paint.desktop.DesktopShapeReplay
 import com.reverie.paint.desktop.core.ReverieCoreBridge as Core
 import com.reverie.paint.desktop.stampPacket
 import com.reverie.paint.model.BrushSensor
 import com.reverie.paint.model.CurvePoint
 import com.reverie.paint.model.DynamicOptionConfig
+import com.reverie.paint.model.Point2D
+import com.reverie.paint.model.QuickShapeResult
+import com.reverie.paint.model.QuickShapeType
+import com.reverie.paint.studio.QuickShapeOptions
+import com.reverie.paint.studio.StudioQuickShape
 import com.reverie.paint.studio.StampAxisChannel as Axis
 import com.reverie.paint.studio.StampChannel
 import com.reverie.paint.studio.StampMotionCurve
@@ -51,6 +58,39 @@ class DesktopStampMotionTest {
     }
 
     @AfterTest fun close() = Core.closeDocument()
+
+    @Test fun quickShapeUsesTheAndroidReplayRateAcrossBatchesAndRestartsForEachPreview() {
+        // 144 px at 1500 px/s is 96 ms. A very dense capture crosses two native batch boundaries.
+        for (knots in listOf(2, 577)) {
+            val path = FloatArray(knots * 6)
+            for (i in 0 until knots) {
+                path[i * 6] = 16f + 144f * i / (knots - 1)
+                path[i * 6 + 1] = 32f
+                path[i * 6 + 2] = .5f
+                path[i * 6 + 3] = 30f
+            }
+            val end = Point2D(160f, 32f)
+            val line = QuickShapeResult(QuickShapeType.LINE, listOf(Point2D(16f, 32f), end))
+            val replay = DesktopShapeReplay(path, line, pressure = true, timed = true)
+            val tip = flat.drive(BrushSensor.TIME, 192)
+            val brush = BrushStart { _, _, _, _ -> press(tip) }
+            assertTrue(press(tip))
+            move(160f, 192)
+            assertEquals(255, at(160))
+            repeat(2) {
+                StudioQuickShape().begin(line, end, QuickShapeOptions(), replay::request) {}
+                assertTrue(replay.update(brush, final = true))
+                assertEquals(listOf(0, 21, 43, 64, 85, 106, 128), row(7))
+            }
+            assertTrue(replay.finish(brush, keepOriginal = false))
+            val image = pixels()
+            assertTrue(Core.undo())
+            assertEquals(0, at(160))
+            assertTrue(Core.redo())
+            assertContentEquals(image, pixels())
+            assertTrue(Core.undo())
+        }
+    }
 
     @Test fun speedIsSmoothedBeforeSpacingAndNormalizedToThirtyPixelsPerMs() {
         val preset = flat.drive(BrushSensor.SPEED)

@@ -289,7 +289,7 @@ private fun PaintViewModel.executePreviewStep(
     var fallbackBranches: List<FloatArray> = emptyList()
     try {
         ReverieCoreBridge.setStrokeReplaySeed(quickShapeReplaySeed)
-        ReverieCoreBridge.setStrokeReplayClock(1500.0)
+        ReverieCoreBridge.setStrokeReplayClock(QuickShapeReplay.PIXELS_PER_SECOND)
         fallbackBranches = replayQuickShapeOpenWithSymmetry(
             samples, draft.symmetryGuide, draft.width, draft.height, draft.batch,
         )
@@ -551,7 +551,7 @@ private fun PaintViewModel.replayAndCommitOriginalWithSymmetry(draft: QuickShape
     if (draft.original.size < 12) return
     try {
         ReverieCoreBridge.setStrokeReplaySeed(quickShapeReplaySeed)
-        ReverieCoreBridge.setStrokeReplayClock(1500.0)
+        ReverieCoreBridge.setStrokeReplayClock(QuickShapeReplay.PIXELS_PER_SECOND)
         val fallback = replayQuickShapeOpenWithSymmetry(
             draft.original,
             draft.symmetryGuide,

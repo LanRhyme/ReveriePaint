@@ -2598,7 +2598,7 @@ internal class DesktopSession(
                 if (stroke !== next || error != null || disposed || state.busy) return@begin
                 state.panelEvasion.cancel()
                 samples.finish { px, py, p -> next.append(px, py, p) }
-                val replay = DesktopShapeReplay(path, result, settings.perPointPressure)
+                val replay = DesktopShapeReplay(path, result, settings.perPointPressure, timed = clock != null)
                 state.quickShape.begin(result, anchor, settings, replay::request) { keep ->
                     if (stroke === next) {
                         resume = null

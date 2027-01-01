@@ -6,6 +6,8 @@ import kotlin.math.*
 object QuickShapeReplay {
     const val STEP_PX = 4f
     const val MAX_SAMPLES = 8192
+    // The edited path no longer has pointer timestamps. Advance by arc length on both platforms.
+    const val PIXELS_PER_SECOND = 1500.0
 
     fun samples(
         original: FloatArray,
