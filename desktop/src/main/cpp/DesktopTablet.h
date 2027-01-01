@@ -22,11 +22,14 @@ struct Sample {
     // Degrees away from perpendicular along the screen axes (positive right and down).
     // Absence of either optional axis must never invalidate a pressure packet.
     float tiltX = 0, tiltY = 0;
+    // A physical eraser is part of the matched contact, never a persistent tool toggle.
+    bool eraser = false;
 };
 
 // A position-checked snapshot for an AWT press with no matching motion event.
 struct PressSample {
     float pressure = 0, tiltX = 0, tiltY = 0;
+    bool eraser = false;
 };
 
 // Owned and polled on the AWT event thread. This supplemental stream never draws on its own.

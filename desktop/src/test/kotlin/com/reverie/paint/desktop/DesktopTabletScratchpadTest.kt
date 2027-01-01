@@ -43,6 +43,8 @@ class DesktopTabletScratchpadTest {
 
     private class Source : TabletPressureSource {
         var sample: Float? = null
+        var eraser = false
+        override fun matchedEraser() = eraser
         var users = 0
         val reads = mutableListOf<Float>()
         override fun acquire() { users++ }
@@ -56,7 +58,8 @@ class DesktopTabletScratchpadTest {
 
     private fun stroke(
         type: PointerType, expected: FloatArray, packets: List<Float?>? = null, resetCurveAfterDown: Boolean = false,
-    ) = compareStroke(type, packets, resetCurveAfterDown) {
+        erase: Boolean = false,
+    ) = compareStroke(type, packets, resetCurveAfterDown, erase = erase) {
         assertTrue(Core.beginStroke(xs[0], 32f, expected[0], Color.Red.toArgb(), 32f, Core.ROUND))
         val moves = FloatArray((xs.size - 1) * 3)
         for (i in 1 until xs.size) {
@@ -66,8 +69,16 @@ class DesktopTabletScratchpadTest {
         }
         assertTrue(Core.moveStroke(moves, xs.size - 1))
         assertTrue(Core.endStroke())
+        if (erase) {
+            assertTrue(Core.beginStroke(xs[1], 32f, 1f, Color.Red.toArgb(), 18f, Core.ERASER))
+            assertTrue(Core.endStroke())
+        }
         val pixels = IntArray(width * height)
         assertTrue(Core.render(pixels))
+        if (erase) {
+            assertEquals(0, pixels[32 * width + xs[1].toInt()] ushr 24)
+            assertEquals(255, pixels[32 * width + xs[2].toInt()] ushr 24)
+        }
         IntArray(pixels.size) { pixels[it] ushr 24 }
     }
 
@@ -76,11 +87,12 @@ class DesktopTabletScratchpadTest {
         packets: List<Float?>? = null,
         resetCurveAfterDown: Boolean = false,
         mask: (String) -> ByteArray? = { null },
+        erase: Boolean = false,
         expectedAlpha: () -> IntArray,
     ) {
         val source = packets?.let { Source() }
         val engine = Executors.newSingleThreadScheduledExecutor()
-        val finished = CountDownLatch(1)
+        val finished = CountDownLatch(if (erase) 2 else 1)
         var failure: Throwable? = null
         lateinit var pad: DesktopScratchpad
         pad = DesktopScratchpad(
@@ -88,6 +100,7 @@ class DesktopTabletScratchpadTest {
                 EventQueue.invokeLater {
                     update()
                     if (pad.canUndo || failure != null) finished.countDown()
+                    if (failure != null) finished.countDown()
                 }
             },
             preparePreset = { _, _ -> false }, surfaces = DesktopRasterSurface(null), tipMask = mask,
@@ -123,6 +136,19 @@ class DesktopTabletScratchpadTest {
                         assertEquals(pressed, pad.drawing)
                         if (i == 0 && resetCurveAfterDown) state.pressureCurve.select(0)
                     }
+                    if (erase) {
+                        source?.eraser = true
+                        source?.sample = 1f
+                        for (pressed in listOf(true, false)) {
+                            scene.sendPointerEvent(
+                                if (pressed) PointerEventType.Press else PointerEventType.Release,
+                                Offset(xs[1], 32f), timeMillis = if (pressed) 500L else 518L, type = type,
+                                buttons = PointerButtons(isPrimaryPressed = pressed), button = PointerButton.Primary,
+                            )
+                        }
+                        assertEquals(StudioTool.Brush, state.tool)
+                        assertFalse(pad.drawing)
+                    }
                 } finally {
                     scene.close()
                 }
@@ -131,7 +157,8 @@ class DesktopTabletScratchpadTest {
             assertNull(failure)
             if (source != null) {
                 assertEquals(0, source.users)
-                assertEquals(if (type == PointerType.Mouse) xs.toList() else emptyList(), source.reads)
+                val positions = if (erase) xs.toList() + xs[1] else xs.toList()
+                assertEquals(if (type == PointerType.Mouse) positions else emptyList(), source.reads)
             }
             val reference = engine.submit<IntArray> {
                 assertFalse(Core.info().canUndo)
@@ -156,6 +183,11 @@ class DesktopTabletScratchpadTest {
             PointerType.Mouse, floatArrayOf(.5f, .5f, .875f, .875f), listOf(.25f, null, .75f, Float.NaN),
             resetCurveAfterDown = true,
         )
+    }
+
+    @Test fun physicalEraserTipRemovesInkWithItsOwnDiameterOnTheScratchpadOnly() {
+        state.eraser.diameter = 18f
+        stroke(PointerType.Mouse, FloatArray(4) { 1f }, List(4) { 1f }, erase = true)
     }
 
     @Test fun mouseWithoutDriverRetainsFullPressure() {

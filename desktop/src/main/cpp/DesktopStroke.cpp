@@ -567,10 +567,11 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
             const float x = points[0], y = points[1], pressure = points[2];
             const auto tilt = PenTilt::at(tilts, 0);
             const auto begin = [&]() -> bool {
-                if (brush == -1) {
+                if (brush == -1 || brush == ScratchErasePreset) {
 #ifdef REVERIE_KRITA
                     pad.m_library = m_library;
-                    return pad.beginPresetStroke(x, y, pressure, ink, size, flow, angle, spacing, false,
+                    return pad.beginPresetStroke(x, y, pressure, ink, size, flow, angle, spacing,
+                                                 brush == ScratchErasePreset,
                                                  nullptr, 0, tilt);
 #else
                     return false;
@@ -586,7 +587,7 @@ int DesktopRaster::scratch(ScratchOp action, int width, int height, const float 
                                                 spacing, angle, false, nullptr, 0);
                 }
                 if (brush != Round && brush != Pencil && brush != Soft && brush != Calligraphy &&
-                    brush != Spray && brush != Pigment && brush != Smudge) return false;
+                    brush != Spray && brush != Pigment && brush != Smudge && brush != Eraser) return false;
                 return pad.beginStroke(x, y, pressure, ink, size, brush);
             };
             return pad.withSurface(size, surfaceKey, *this, begin) &&

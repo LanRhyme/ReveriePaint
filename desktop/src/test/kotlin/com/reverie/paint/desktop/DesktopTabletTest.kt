@@ -267,12 +267,16 @@ class DesktopTabletTest {
         assertNull(samples.match(20f, 25f, 1000L, 1010L))
         samples.pressAxes[0] = -33.5f
         samples.pressAxes[1] = 47f
+        samples.pressAxes[2] = 1f
         assertEquals(.39f, samples.matchPress(.39f))
+        assertTrue(samples.matchedEraser)
         assertEquals(PenTilt.of(-33.5f, 47f), samples.matchedTilt)
         assertEquals(.65f, samples.match(40f, 25f, 1008L, 1011L))
+        assertFalse(samples.matchedEraser)
         assertEquals(PenTilt.of(27f, -8f), samples.matchedTilt)
         for (pressure in listOf(0f, Float.NaN, -1f, 2f)) {
             assertNull(samples.matchPress(pressure))
+            assertFalse(samples.matchedEraser)
             assertEquals(PenTilt.Upright, samples.matchedTilt)
         }
     }
@@ -297,19 +301,23 @@ class DesktopTabletTest {
         assertEquals(PenTilt.Upright, samples.matchedTilt)
     }
 
-    @Test fun ringWrapDropsTiltAndPressureTogetherAndHandlesTheLastNativeSlot() {
+    @Test fun ringWrapDropsEraserTiltAndPressureTogetherAndHandlesTheLastNativeSlot() {
         for (index in 0 until 64) {
             packet(index * 10f, .75f, index)
             axes(-15f, index * .5f, index)
+            samples.buffer[TabletSamples.ERASER_OFFSET + index] = 1f
         }
         samples.accept(64, 1005L)
         packet(640f, .5f)
+        samples.buffer[TabletSamples.ERASER_OFFSET] = Float.NaN
         axes(42f, 29.5f)
         samples.accept(1, 1006L)
         assertNull(samples.match(0f, 25f, 1005L, 1006L))
         assertEquals(.75f, samples.match(630f, 25f, 1005L, 1006L))
+        assertTrue(samples.matchedEraser)
         assertEquals(PenTilt.of(-15f, 31.5f), samples.matchedTilt)
         assertEquals(.5f, samples.match(640f, 25f, 1006L, 1006L))
+        assertFalse(samples.matchedEraser)
         assertEquals(PenTilt.of(42f, 29.5f), samples.matchedTilt)
     }
 
@@ -319,10 +327,13 @@ class DesktopTabletTest {
         for (protocol in listOf(TabletProtocol.Auto, TabletProtocol.WinTab)) {
             val status = reader(TabletSettings(true).apply { select(protocol); readers = 1 })
             packet(247f, .498f, y = 155f, age = 1f)
+            samples.buffer[TabletSamples.ERASER_OFFSET] = 1f
             axes(-2.25f, 20f)
             samples.accept(1, 1010L)
             assertNull(samples.match(244f, 152f, 1009L, 1010L))
+            assertFalse(samples.matchedEraser)
             assertEquals(.498f, samples.matchAwt(61, 38, 4.0, 4.0, 1009L, 1010L, status))
+            assertTrue(samples.matchedEraser)
             assertEquals(PenTilt.of(-2.25f, 20f), samples.matchedTilt)
             assertNull(samples.matchAwt(61, 38, 4.0, 4.0, 1009L, 1010L, status))
             assertEquals(PenTilt.Upright, samples.matchedTilt)

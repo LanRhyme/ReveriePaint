@@ -48,6 +48,8 @@ constexpr UINT messages = 0x0004;       // CXO_MESSAGES
 constexpr UINT cursorMessages = 0x0008; // CXO_CSRMESSAGES
 
 // Absolute packet fields, in increasing PK_* bit order. No pointer-sized HCTX field.
+constexpr DWORD packetStatus = 0x0002; // PK_STATUS
+constexpr DWORD statusInverted = 0x0010; // TPS_INVERT
 constexpr DWORD packetTime = 0x0004; // PK_TIME
 constexpr DWORD packetOrientation = 0x1000; // PK_ORIENTATION
 constexpr DWORD fields = 0x0080 | 0x0100 | 0x0400; // PK_X | PK_Y | PK_NORMAL_PRESSURE
@@ -60,14 +62,15 @@ struct Packet {
 struct Orientation {
     int azimuth, altitude, twist;
 };
-struct TimedPacket {
+struct DecodedPacket {
     DWORD time;
     Packet point;
     Orientation orientation;
+    DWORD status;
 };
 static_assert(sizeof(Packet) == 12);
-static_assert(sizeof(TimedPacket) == 28 && offsetof(TimedPacket, point) == 4 &&
-              offsetof(TimedPacket, orientation) == 16);
+static_assert(sizeof(DecodedPacket) == 32 && offsetof(DecodedPacket, point) == 4 &&
+              offsetof(DecodedPacket, orientation) == 16 && offsetof(DecodedPacket, status) == 28);
 
 using Info = UINT (WINAPI *)(UINT, UINT, void *);
 
@@ -93,7 +96,7 @@ DWORD optionalPacketFields(Info info, UINT device)
 
     // PK_ORIENTATION can be advertised by a tablet without an inclinometer. DVC_ORIENTATION
     // is a single AXIS[3] record (azimuth, altitude, twist). Never probe with a null pointer.
-    DWORD result = mask & packetTime;
+    DWORD result = mask & (packetTime | packetStatus);
     Axis axes[3]{};
     if ((mask & packetOrientation) && readWinTabInfo(info, category, deviceOrientation, axes) &&
         axes[0].resolution && axes[1].resolution) result |= packetOrientation;
@@ -107,43 +110,59 @@ bool openPackets(Info info, const LogContext &config, Open open)
     const DWORD available = optionalPacketFields(info, config.device);
     for (const DWORD extra : {packetTime | packetOrientation, packetTime, packetOrientation, DWORD(0)}) {
         if ((available & extra) != extra) continue;
-        auto request = config;
-        request.pktData = fields | extra;
-        request.moveMask = request.pktData & ~packetTime;
-        if (open(request)) return true;
+        for (const DWORD status : {packetStatus, DWORD(0)}) {
+            if (status && !(available & status)) continue;
+            auto request = config;
+            request.pktData = fields | extra | status;
+            request.moveMask = request.pktData & ~(packetTime | packetStatus);
+            if (open(request)) return true;
+        }
     }
     return false;
 }
 
+// Decode the negotiated layout, including when the driver silently dropped an optional field.
 struct PacketBuffer {
-    alignas(TimedPacket) unsigned char bytes[packetLimit * sizeof(TimedPacket)]{};
+    explicit PacketBuffer(DWORD data)
+        : timed(data & packetTime), tilted(data & packetOrientation), withStatus(data & packetStatus),
+          stride(sizeof(Packet) + (timed ? sizeof(DWORD) : 0) + (tilted ? sizeof(Orientation) : 0) +
+                 (withStatus ? sizeof(DWORD) : 0)) {}
 
-    static size_t stride(bool timed, bool tilted)
+    const bool timed, tilted, withStatus;
+    const size_t stride;
+    alignas(DecodedPacket) unsigned char bytes[packetLimit * sizeof(DecodedPacket)]{};
+
+    bool eraser(const DecodedPacket &packet) const
     {
-        return sizeof(Packet) + (timed ? sizeof(DWORD) : 0) + (tilted ? sizeof(Orientation) : 0);
+        if (withStatus) return (packet.status & statusInverted) != 0;
+        const auto &o = packet.orientation;
+        return tilted && o.azimuth >= 0 && o.azimuth <= 3600 && o.altitude < 0 && o.altitude >= -900;
     }
 
     // WTPacketsGet reports only a record count. A stale or missing last word could make
     // coordinates from the next record look like a valid pressure in an extended layout.
-    void *prepare(int count, bool timed, bool tilted = false)
+    void *prepare(int count)
     {
-        std::memset(bytes, 0xfe, count * stride(timed, tilted));
+        std::memset(bytes, 0xfe, count * stride);
         return bytes;
     }
 
-    bool complete(int count, bool timed, bool tilted = false) const
+    bool complete(int count) const
     {
         if (!count) return true;
-        const auto last = at(count - 1, timed, tilted);
+        const auto last = at(count - 1);
         return last.point.pressure <= INT_MAX && (!tilted || DWORD(last.orientation.twist) != 0xfefefefeu);
     }
 
-    TimedPacket at(int index, bool timed, bool tilted = false) const
+    DecodedPacket at(int index) const
     {
-        TimedPacket p{};
-        const auto size = stride(timed, tilted);
-        auto *dest = reinterpret_cast<unsigned char*>(&p) + (timed ? 0 : offsetof(TimedPacket, point));
-        std::memcpy(dest, bytes + index * size, size);
+        DecodedPacket p{};
+        const auto *src = bytes + index * stride;
+        // PK_STATUS precedes PK_TIME on the wire. The remainder is always contiguous.
+        const size_t prefix = withStatus ? sizeof(p.status) : 0;
+        if (withStatus) std::memcpy(&p.status, src, prefix);
+        auto *dest = reinterpret_cast<unsigned char*>(&p) + (timed ? 0 : offsetof(DecodedPacket, point));
+        std::memcpy(dest, src + prefix, stride - prefix);
         return p;
     }
 };
@@ -173,9 +192,9 @@ bool validSystemMapping(const LogContext &context, int x, int y, int width, int 
            fits(context.sysOrgX, context.sysExtX, x, width) && fits(context.sysOrgY, context.sysExtY, y, height);
 }
 
-bool validPacketLayout(const LogContext &context, bool requestedTime = false, bool requestedTilt = false)
+bool validPacketLayout(const LogContext &context, DWORD requested = fields)
 {
-    const DWORD allowed = fields | (requestedTime ? packetTime : 0) | (requestedTilt ? packetOrientation : 0);
+    const DWORD allowed = requested & (fields | packetTime | packetOrientation | packetStatus);
     return (context.pktData & fields) == fields && !(context.pktData & ~allowed) &&
            !(context.moveMask & context.pktData & packetTime) && !(context.pktMode & context.pktData) &&
            !(context.options & cursorMessages) &&
@@ -298,13 +317,12 @@ public:
         config.outExtY = config.inExtY;
         return openPackets(info, config, [&](LogContext &request) {
             if (m_context && !m_close(m_context)) return false;
-            const bool timed = (request.pktData & packetTime) != 0;
-            const bool tilted = (request.pktData & packetOrientation) != 0;
+            const DWORD requested = request.pktData;
             const DWORD opened = GetTickCount();
             m_context = create(m_owner, &request, TRUE);
             LogContext actual{};
             if (!m_context || !get(m_context, &actual) || !validMapping(actual) ||
-                !validPacketLayout(actual, timed, tilted) || actual.device >= 100) return false;
+                !validPacketLayout(actual, requested) || actual.device >= 100) return false;
 
             // Drivers may substitute a different default tablet or silently drop optional fields.
             const DWORD extra = actual.pktData & ~fields;
@@ -328,21 +346,20 @@ public:
         int count = 0, next = 0;
         // A queue's worth of packets bounds work per message even while the pen is producing more.
         capacity = std::min(capacity, packetLimit);
-        const bool timed = (m_map.pktData & packetTime) != 0;
-        const bool tilted = (m_map.pktData & packetOrientation) != 0;
         DWORD times[packetLimit];
-        PacketBuffer packets;
+        PacketBuffer packets(m_map.pktData);
         for (int remaining = m_queueSize; remaining > 0;) {
             const int request = std::min(remaining, packetLimit);
-            const int n = m_packets(m_context, request, packets.prepare(request, timed, tilted));
-            if (n < 0 || n > request || !packets.complete(n, timed, tilted)) return 0;
+            const int n = m_packets(m_context, request, packets.prepare(request));
+            if (n < 0 || n > request || !packets.complete(n)) return 0;
             for (int i = 0; usable && i < n; ++i) {
-                const auto packet = packets.at(i, timed, tilted);
+                const auto packet = packets.at(i);
                 auto sample = mapPacket(packet.point, m_map, m_pressure, target.origin, target.client, m_contact);
                 if (!sample) continue;
-                if (tilted) applyOrientation(*sample, packet.orientation);
+                if (packets.tilted) applyOrientation(*sample, packet.orientation);
+                sample->eraser = sample->pressure > 0 && packets.eraser(packet);
                 m_contact = sample->pressure > 0;
-                if (timed) times[next] = packet.time;
+                if (packets.timed) times[next] = packet.time;
                 out[next] = *sample;
                 if (++next == capacity) next = 0;
                 if (count < capacity) ++count;
@@ -352,9 +369,9 @@ public:
         }
         if (count == capacity && next) {
             std::rotate(out, out + next, out + count);
-            if (timed) std::rotate(times, times + next, times + count);
+            if (packets.timed) std::rotate(times, times + next, times + count);
         }
-        return timed ? m_clock.apply(out, times, count, GetTickCount()) : count;
+        return packets.timed ? m_clock.apply(out, times, count, GetTickCount()) : count;
     }
 
 private:
@@ -603,6 +620,7 @@ public:
         m_lastInk = {int(x), int(y), float(message.pressure) / 1024.f};
         m_lastInk.tiltX = float(message.tiltX);
         m_lastInk.tiltY = float(message.tiltY);
+        m_lastInk.eraser = message.eraser && m_lastInk.pressure > 0;
         push(m_lastInk, p.dwTime);
         return false;
     }

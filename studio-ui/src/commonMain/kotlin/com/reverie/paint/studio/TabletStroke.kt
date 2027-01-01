@@ -12,6 +12,7 @@ fun interface TabletPressureSource {
     fun pressure(event: PointerEvent): Float?
     /** Only read immediately after a successful pressure match for this event. */
     fun matchedTilt(): PenTilt = PenTilt.Upright
+    fun matchedEraser(): Boolean = false
     fun acquire() {}
     fun release() {}
 }
@@ -32,6 +33,7 @@ fun rememberTabletPressureSource(): TabletPressureSource? {
 /** Keep the last matched pressure through a missing packet, never through a new press. */
 class TabletStroke(private val source: TabletPressureSource?) {
     private var last = 0f
+    private var eraser = false
     var tilt = PenTilt.Upright
         private set
     val active get() = last > 0f
@@ -39,9 +41,15 @@ class TabletStroke(private val source: TabletPressureSource?) {
     fun isStylus(change: PointerInputChange) =
         active || change.type == PointerType.Stylus || change.type == PointerType.Eraser
 
-    fun pressure(change: PointerInputChange, event: PointerEvent, enabled: Boolean = true): Float {
+    fun isEraser(change: PointerInputChange) = change.type == PointerType.Eraser ||
+        (change.type == PointerType.Mouse && change.pressed && eraser)
+
+    fun pressure(
+        change: PointerInputChange, event: PointerEvent, enabled: Boolean = true, pending: Boolean = false,
+    ): Float {
         if (!enabled || !change.previousPressed || change.type != PointerType.Mouse) {
             last = 0f
+            eraser = false
             tilt = PenTilt.Upright
         }
         if (enabled && source != null && change.type == PointerType.Mouse && change.pressed &&
@@ -51,6 +59,8 @@ class TabletStroke(private val source: TabletPressureSource?) {
             if (value != null && value > 0f && value <= 1f) {
                 last = value.coerceAtLeast(.01f)
                 tilt = source.matchedTilt()
+                // A delayed first packet may still select the tool until the first dab reaches the engine.
+                if (!change.previousPressed || pending) eraser = source.matchedEraser()
             }
         }
         return if (active) last else change.canvasPressure()

@@ -100,6 +100,7 @@ struct Pen {
     bool aligned = false;
     uint32_t lastTick = 0;
     TiltAxis tiltX{}, tiltY{};
+    bool eraser = false;
 
     void timestamp(Sample& sample, uint32_t tick, uint32_t now, uint32_t interval, bool verified) {
         const uint32_t age = now - tick; // XI2 time wraps through zero every 2^32 ms.
@@ -124,7 +125,7 @@ struct Pen {
     }
 };
 
-enum class Tool : uint8_t { Unknown, Pen, NonPen };
+enum class Tool : uint8_t { Unknown, Pen, Eraser, NonPen };
 struct Devices {
     uint32_t pressure = 0, x = 0, y = 0;
     int width = 0, height = 0;
@@ -153,7 +154,7 @@ Devices describe(Xcb& xcb, uint32_t root) {
     struct Atom { const char* name; Tool type = Tool::Unknown; };
     constexpr Atom names[] = {
         {"Abs Pressure"}, {"Abs X"}, {"Abs Y"}, {"Abs Tilt X"}, {"Abs Tilt Y"},
-        {"TABLET", Tool::Pen}, {"STYLUS", Tool::Pen}, {"ERASER", Tool::Pen}, {"PEN", Tool::Pen},
+        {"TABLET", Tool::Pen}, {"STYLUS", Tool::Pen}, {"ERASER", Tool::Eraser}, {"PEN", Tool::Pen},
         {"TOUCHPAD", Tool::NonPen}, {"TOUCHSCREEN", Tool::NonPen}, {"TOUCH", Tool::NonPen},
         {"MOUSE", Tool::NonPen}, {"TRACKBALL", Tool::NonPen},
     };
@@ -196,17 +197,29 @@ double fixed(xcb_input_fp3232_t value) {
     return value.integral + value.frac / 4294967296.0;
 }
 
+bool equalLower(char c, char lower) {
+    return (c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c) == lower;
+}
+
+// A reported device type takes precedence over marketing names like "Pen and Eraser".
+bool eraserDevice(std::string_view name, Tool type) {
+    if (type != Tool::Unknown) return type == Tool::Eraser;
+    const auto endsWith = [name](std::string_view suffix) {
+        return name.size() >= suffix.size() &&
+               std::equal(name.end() - suffix.size(), name.end(), suffix.begin(), equalLower);
+    };
+    return (name.size() == 6 && endsWith("eraser")) || endsWith(" pen eraser") || endsWith(" stylus eraser");
+}
+
 // Some older touchpads report Abs Pressure without an XI2 Touch class.
 bool penName(std::string_view name, Tool type) {
     auto contains = [name](std::string_view token) {
-        return std::search(name.begin(), name.end(), token.begin(), token.end(), [](char c, char lower) {
-            return (c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c) == lower;
-        }) != name.end();
+        return std::search(name.begin(), name.end(), token.begin(), token.end(), equalLower) != name.end();
     };
     if (type == Tool::NonPen || contains("touchpad") || contains("touch pad") || contains("trackpad") ||
         contains("track pad") || contains("touchscreen") || contains("touch screen") || contains("finger") ||
         contains("mouse") || contains("trackball")) return false;
-    return type == Tool::Pen || contains("stylus") || contains("eraser") ||
+    return type == Tool::Pen || type == Tool::Eraser || contains("stylus") || contains("eraser") ||
         (!contains("touch") && (contains("pen") || contains("tablet")));
 }
 
@@ -220,6 +233,7 @@ bool parseDevices(const uint8_t* bytes, size_t length, uint16_t count, const Dev
         bool candidate = device.enabled && device.type == SlavePointer && device.deviceid > 1 &&
             device.attachment > 1 && device.attachment != device.deviceid && penName(name, type);
         Pen pen{};
+        pen.eraser = eraserDevice(name, type);
         for (unsigned j = 0; j < device.num_classes; ++j) {
             size_t size;
             const auto* item = devices.nextClass(size);
@@ -319,6 +333,7 @@ bool decode(Pen& pen, const PointerEvent& event, const uint8_t* payload, size_t 
               values.position(pen.y, event.event_y, event.root_y), pen.pressure};
     sample.tiltX = values.tilt(pen.tiltX, pen.pressure > 0);
     sample.tiltY = values.tilt(pen.tiltY, pen.pressure > 0);
+    sample.eraser = pen.eraser && pen.pressure > 0;
     return true;
 }
 
@@ -443,7 +458,7 @@ PressSample pressedPen(const uint8_t* bytes, size_t length, uint16_t count,
             if (x < 0 || y < 0 || std::abs(x - rootX) >= 3 || std::abs(y - rootY) >= 3) return {};
             slave = pen->id;
             attached = device.attachment;
-            result = {static_cast<float>((raw - pen->min) / pen->range), tiltX, tiltY};
+            result = {static_cast<float>((raw - pen->min) / pen->range), tiltX, tiltY, pen->eraser};
             selected = &*pen;
         }
     }

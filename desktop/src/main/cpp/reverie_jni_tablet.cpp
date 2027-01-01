@@ -13,6 +13,7 @@ namespace {
 constexpr int capacity = 64;
 constexpr int stride = 4; // x, y, pressure, age in ms (TabletSamples)
 constexpr int tiltOffset = capacity * stride; // Optional pairs after the legacy sample buffer.
+constexpr int eraserOffset = tiltOffset + capacity * 2;
 std::mutex lock;
 std::unique_ptr<desktop::tablet::Source> tablet;
 jlong generation = 0;
@@ -48,11 +49,12 @@ extern "C" JNIEXPORT jfloat BRIDGE(tabletPress)(JNIEnv* env, jobject, jlong toke
                                                jint x, jint y, jfloatArray axes) {
     const std::unique_lock<std::mutex> guard(lock, std::try_to_lock);
     if (!guard || !tablet || token != generation) return 0;
-    if (axes && env->GetArrayLength(axes) < 2) return 0;
+    const auto length = axes ? env->GetArrayLength(axes) : 0;
+    if (axes && length < 2) return 0;
     const auto sample = tablet->press(request, x, y);
     if (axes && sample.pressure > 0) {
-        const jfloat pair[] = {sample.tiltX, sample.tiltY};
-        env->SetFloatArrayRegion(axes, 0, 2, pair);
+        const jfloat values[] = {sample.tiltX, sample.tiltY, sample.eraser ? 1.f : 0.f};
+        env->SetFloatArrayRegion(axes, 0, length >= 3 ? 3 : 2, values);
     }
     return sample.pressure;
 }
@@ -65,8 +67,10 @@ extern "C" JNIEXPORT jint BRIDGE(readTablet)(JNIEnv* env, jobject, jlong token, 
         desktop::tablet::Sample batch[capacity];
         const int count = tablet->read(batch, capacity);
         if (count <= 0 || count > capacity) return count == 0 ? 0 : -1;
-        const bool withTilt = env->GetArrayLength(samples) >= tiltOffset + capacity * 2;
-        jfloat buffer[tiltOffset + capacity * 2];
+        const auto length = env->GetArrayLength(samples);
+        const bool withTilt = length >= eraserOffset;
+        const bool withEraser = length >= eraserOffset + capacity;
+        jfloat buffer[eraserOffset + capacity];
         for (int i = 0; i < count; ++i) {
             const int at = i * stride;
             buffer[at] = static_cast<float>(batch[i].x);
@@ -77,10 +81,14 @@ extern "C" JNIEXPORT jint BRIDGE(readTablet)(JNIEnv* env, jobject, jlong token, 
                 buffer[tiltOffset + i * 2] = batch[i].tiltX;
                 buffer[tiltOffset + i * 2 + 1] = batch[i].tiltY;
             }
+            if (withEraser) buffer[eraserOffset + i] = batch[i].eraser ? 1.f : 0.f;
         }
         env->SetFloatArrayRegion(samples, 0, count * stride, buffer);
         if (withTilt && !env->ExceptionCheck()) {
             env->SetFloatArrayRegion(samples, tiltOffset, count * 2, buffer + tiltOffset);
+        }
+        if (withEraser && !env->ExceptionCheck()) {
+            env->SetFloatArrayRegion(samples, eraserOffset, count, buffer + eraserOffset);
         }
         return count;
     } catch (...) {

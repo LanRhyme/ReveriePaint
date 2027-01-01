@@ -36,6 +36,7 @@ struct Message {
     bool hasPressure = false;
     UINT32 pressure = 0;
     INT32 tiltX = 0, tiltY = 0;
+    bool eraser = false;
 };
 
 template<typename T>
@@ -225,6 +226,7 @@ inline Message currentMessage(const UserApi &user, HWND window, UINT code, WPARA
             (detail.penMask & PEN_MASK_PRESSURE)) {
             message.hasPressure = true;
             message.pressure = detail.pressure;
+            message.eraser = (detail.penFlags & (PEN_FLAG_ERASER | PEN_FLAG_INVERTED)) != 0;
             if ((detail.penMask & PEN_MASK_TILT_X) && detail.tiltX >= -90 && detail.tiltX <= 90)
                 message.tiltX = detail.tiltX;
             if ((detail.penMask & PEN_MASK_TILT_Y) && detail.tiltY >= -90 && detail.tiltY <= 90)

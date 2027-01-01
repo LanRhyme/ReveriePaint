@@ -109,10 +109,10 @@ object ReverieCoreBridge {
     // Independent of the document engine. Only accessed from the AWT event thread.
     external fun openTablet(window: Long, protocol: Int = 0): Long
     external fun tabletBackends(token: Long): Int
-    /** A positive reply also writes the two screen-axis angles into [axes], when supplied. */
+    /** A positive reply writes the two screen-axis angles and optional eraser flag into [axes]. */
     external fun tabletPress(token: Long, request: Boolean, rootX: Int, rootY: Int, axes: FloatArray? = null): Float
     // Up to 64 entries (client x, client y, pressure, age in ms), then optional (tiltX, tiltY) pairs at 256.
-    // A negative age is untimed. Screen-plane tilt is measured in degrees.
+    // A negative age is untimed. Tilt is measured in degrees. Optional eraser flags (0 or 1) start at 384.
     external fun readTablet(token: Long, samples: FloatArray): Int
     external fun closeTablet(token: Long)
 
@@ -1668,6 +1668,7 @@ object ReverieCoreBridge {
     const val SCRATCH_PRESET = -1
     const val SCRATCH_AUTO = -2
     const val SCRATCH_STAMP = -3
+    const val SCRATCH_ERASE_PRESET = -4
 
     external fun processScratchpad(
         action: Int, width: Int, height: Int, input: FloatArray, count: Int,

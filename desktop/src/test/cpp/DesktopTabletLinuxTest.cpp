@@ -154,6 +154,11 @@ void toolHints() {
     assert(pens.size() == 1 && pens[0].axis == 4 && pens[0].buttonless);
     assert(detect(device, Tool::Unknown).empty());
     assert(detect(probe("XP-Pen stylus"), Tool::Unknown).size() == 1);
+    assert(detect(device, Tool::Eraser).at(0).eraser);
+    assert(detect(probe("Wacom Pen ERASER"), Tool::Unknown).at(0).eraser);
+    assert(!detect(probe("Wacom Pen ERASER"), Tool::Pen).at(0).eraser);
+    assert(!detect(probe("Pen and Eraser"), Tool::Unknown).at(0).eraser);
+    assert(detect(probe("Tablet Trackpad"), Tool::Eraser).empty());
     assert(detect(probe("Wacom Pen and Touch stylus")).size() == 1);
     assert(detect(probe("Tablet"), Tool::NonPen).empty());
     for (auto name : {"Touchscreen", "Pen Touch Pad", "Tablet Trackpad", "Pen Finger", "Open Mouse"}) {
@@ -251,11 +256,14 @@ void currentTip() {
     auto snapshot = [&] { return pressedPen(tilted.data(), tilted.size(), 2, pens, 245, 141); };
     auto value = snapshot();
     assert(value.pressure == .39f && value.tiltX == -33.5f && value.tiltY == 47);
+    assert(!value.eraser);
+    pens[0].eraser = true;
+    assert(snapshot().eraser);
     assert(pens[0].tiltX.degrees == value.tiltX && pens[0].tiltY.degrees == value.tiltY);
     put(tilted.data(), axes + 44 + 28, int32_t(200));
     tilted[16] = 7; // Pressure came from a different pointing device. Do not replace either axis.
     value = snapshot();
-    assert(!value.pressure && !value.tiltX && !value.tiltY && pens[0].tiltY.degrees == 47);
+    assert(!value.pressure && !value.tiltX && !value.tiltY && !value.eraser && pens[0].tiltY.degrees == 47);
     tilted[16] = 11;
     value = snapshot();
     assert(value.pressure == .39f && value.tiltX == -33.5f && value.tiltY == 0);
@@ -351,14 +359,17 @@ void pressureAndContact() {
     sparse[88] = 3; // unchanged pressure omitted
     assert(pressure(sparse) == 0.5f);
     auto eraser = motion(0, 0, 0);
+    queue.pens[1].eraser = true;
     eraser[10] = eraser[56] = 12;
     eraser[88] = 1;
     eraser[89] = 2; // only axes 0 and 9
     eraser[4] = 18;
     put(eraser.data(), 100, int32_t(22));
     put(eraser.data(), 104, uint32_t(0x80000000));
-    assert(pressure(eraser) == 0.125f);
-    assert(pressure(sparse) == 0.5f);
+    assert(pressure(eraser) == 0.125f && result.eraser);
+    assert(pressure(sparse) == 0.5f && !result.eraser);
+    eraser[84] = 4;
+    assert(!pressure(eraser) && !result.eraser);
     assert(pressure(motion(1, 1, -1)) == 0);
     assert(pressure(motion(1, 1, 4096)) == 1);
     auto hover = motion(1, 1, 2048);

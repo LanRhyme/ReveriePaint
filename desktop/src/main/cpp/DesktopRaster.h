@@ -876,6 +876,7 @@ public:
     enum class ScratchOp { Clear, Begin, Move, End, Cancel, Undo };
     static constexpr int ScratchSide = 1024;
     static constexpr int ScratchStamp = -3;
+    static constexpr int ScratchErasePreset = -4;
     struct SampledTip {
         int width;
         int height;

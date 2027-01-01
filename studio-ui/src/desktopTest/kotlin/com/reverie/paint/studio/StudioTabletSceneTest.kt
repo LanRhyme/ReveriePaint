@@ -26,6 +26,8 @@ class StudioTabletSceneTest {
     private var reads = 0
     private var eligible = 0
     private val tilts = mutableListOf<PenTilt>()
+    private val tools = mutableListOf<StudioTool>()
+    private var inverted = false
     private var axes = PenTilt.Upright
     private val tablet = object : TabletPressureSource {
         override fun pressure(event: PointerEvent): Float? {
@@ -34,6 +36,7 @@ class StudioTabletSceneTest {
             return current
         }
         override fun matchedTilt() = axes
+        override fun matchedEraser() = inverted
     }
     private val input = object : CanvasInput {
         override fun down(
@@ -41,6 +44,7 @@ class StudioTabletSceneTest {
             density: Float, isStylus: Boolean, tilt: PenTilt,
         ) {
             tilts += tilt
+            tools += tool
             stylus += isStylus
             pressures += pressure
         }
@@ -105,6 +109,42 @@ class StudioTabletSceneTest {
             render(System.nanoTime() - start).close()
         }
         assertFalse(state.awaitingPick)
+    }
+
+    @Test fun invertedTipAppliesToOneStrokeWithoutTogglingTheToolbarOrForcingAHold() = scene {
+        state.penModeStylusEyedropperEnabled = false
+        inverted = true
+        mouse(PointerEventType.Press, .4f, 10)
+        assertEquals(listOf(StudioTool.Eraser), tools)
+        assertFalse(state.awaitingPick)
+        assertEquals(StudioTool.Brush, state.tool)
+        inverted = false
+        mouse(PointerEventType.Move, null, 12, 408)
+        mouse(PointerEventType.Move, .6f, 14, 416)
+        mouse(PointerEventType.Release, null, 16, 416)
+        assertEquals(listOf(.4f, .4f, .6f), pressures)
+        mouse(PointerEventType.Press, .3f, 21)
+        inverted = true
+        mouse(PointerEventType.Move, .7f, 24, 438)
+        mouse(PointerEventType.Release, null, 26, 438)
+        state.sampling.longPressAction = CanvasLongPress.None
+        mouse(PointerEventType.Press, null, 700)
+        mouse(PointerEventType.Release, null, 720)
+        assertEquals(listOf(StudioTool.Eraser, StudioTool.Brush, StudioTool.Brush), tools)
+        assertEquals(StudioTool.Brush, state.tool)
+        assertEquals(3, ended)
+    }
+
+    @Test fun firstPacketWhileWaitingForALongPressCanStillIdentifyThePhysicalEraser() = scene {
+        state.penModeStylusEyedropperEnabled = true
+        mouse(PointerEventType.Press, null, 10)
+        assertTrue(tools.isEmpty())
+        inverted = true
+        mouse(PointerEventType.Move, .6f, 12, 401)
+        assertEquals(listOf(StudioTool.Eraser), tools)
+        assertTrue(state.awaitingPick)
+        mouse(PointerEventType.Release, null, 22, 401)
+        assertEquals(1, ended)
     }
 
     @Test fun tiltTracksTheMatchedSampleThroughAPendingPressButNeverCrossesToANewMouseStroke() = scene {

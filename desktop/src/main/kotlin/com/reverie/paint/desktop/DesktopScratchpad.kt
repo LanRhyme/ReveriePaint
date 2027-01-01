@@ -111,9 +111,11 @@ internal fun DesktopScratchpadCanvas(pad: DesktopScratchpad, ink: Color, surface
                 }
                 val stroke = TabletStroke(source)
                 val pressure = stroke.pressure(down, currentEvent)
-                if (!pad.begin(down, size, currentInk, density, pressure, stroke.isStylus(down), stroke.tilt)) {
-                    return@awaitEachGesture
-                }
+                val started = pad.begin(
+                    down, size, currentInk, density, pressure,
+                    stroke.isStylus(down), stroke.tilt, stroke.isEraser(down),
+                )
+                if (!started) return@awaitEachGesture
                 down.consume()
                 try {
                     while (true) {
@@ -209,7 +211,7 @@ internal class DesktopScratchpad(
 
     fun begin(
         point: PointerInputChange, size: IntSize, ink: Color, density: Float, pressure: Float,
-        isStylus: Boolean = false, tilt: PenTilt = PenTilt.Upright,
+        isStylus: Boolean = false, tilt: PenTilt = PenTilt.Upright, eraser: Boolean = false,
     ): Boolean {
         if (closed || state.busy || drawing || pending.size >= 8 || size.width <= 0 || size.height <= 0) return false
         val pos = point.position
@@ -220,11 +222,12 @@ internal class DesktopScratchpad(
             height = (size.height * scale).roundToInt().coerceIn(1, 1024)
         }
         val zoom = size.width.toFloat() / width
-        val diameter = (state.diameter / zoom).coerceIn(BrushSizeLimits.DIAMETERS)
-        val stamp = state.stamps.current.takeUnless { state.smudgeActive || state.eraserActive }?.forStroke()
+        val tool = if (eraser) StudioTool.Eraser else state.tool
+        val diameter = (state.diameterFor(tool) / zoom).coerceIn(BrushSizeLimits.DIAMETERS)
+        val stamp = state.stamps.current.takeUnless { state.smudgeActive || tool == StudioTool.Eraser }?.forStroke()
         val input = stamp?.preset?.input
         val mask = stamp?.let { tipMask(it.id) ?: return false }
-        val preset = state.activePreset
+        val preset = state.presetFor(tool)
         val smoothing = input?.effectiveSmoothing(state.smoothing)
             ?: preset?.effectiveSmoothing(state.smoothing) ?: state.smoothing
         samples.begin(
@@ -238,16 +241,18 @@ internal class DesktopScratchpad(
         )
         val start = batch(Core.SCRATCH_BEGIN)
         start.preset = preset
-        start.surface = state.strokeSurface()
+        start.surface = state.strokeSurface(tool)
         start.stamp = stamp
         start.erase = state.brushEraseMode
         start.mask = mask
         start.secondary = state.secondaryColor.toArgb()
         start.tip = state.autoTip
-        start.ink = ink.copy(alpha = state.opacity).toArgb()
+        start.ink = ink.copy(alpha = state.opacityFor(tool)).toArgb()
         start.diameter = diameter
-        start.flow = state.brushFlow
+        start.flow = preset?.flow ?: state.builtinFlowFor(tool)
         start.brush = when {
+            // The physical eraser removes ink. Previewing an eraser preset with the tip still shows its mark.
+            eraser -> if (preset != null) Core.SCRATCH_ERASE_PRESET else Core.ERASER
             stamp != null -> Core.SCRATCH_STAMP
             start.preset != null -> Core.SCRATCH_PRESET
             state.smudgeActive -> Core.SMUDGE

@@ -190,6 +190,13 @@ void checkLookup(Checks &check)
     check.expect(!query(false).hasPressure && !penQueries, "touch listener alone never queries pen data");
     auto down = query();
     check.expect(down.valid && down.hasPressure && down.pressure == 768 && penQueries == 1, "SDK pen pressure");
+    penData.penFlags = PEN_FLAG_ERASER;
+    check.expect(query().eraser, "Ink eraser tool");
+    penData.penFlags = PEN_FLAG_INVERTED;
+    check.expect(query().eraser, "Ink inverted tool");
+    penData.penFlags = PEN_FLAG_BARREL;
+    check.expect(!query().eraser, "Ink side button is not an eraser");
+    penData.penFlags = PEN_FLAG_NONE;
     penData.tiltX = -30;
     penData.tiltY = 45;
     check.expect(!query().tiltX && !query().tiltY, "unmarked axes ignored");
@@ -235,6 +242,7 @@ void checkInk(Checks &check)
     auto down = stylus(WM_POINTERDOWN, 0xfffffffe, 1);
     down.tiltX = 16;
     down.tiltY = -38;
+    down.eraser = true;
     check.expect(!queue.handle(down) && !queue.handle(stylus(WM_POINTERUPDATE, 0xffffffff, 600)) &&
                  !queue.handle(stylus(WM_POINTERUPDATE, 0, 1024)), "primary messages never consumed");
     check.expect(queue.read(nullptr, 4, 1, 0) == 0 && queue.read(samples, 0, 1, 0) == 0, "invalid read does not drain");
@@ -244,6 +252,7 @@ void checkInk(Checks &check)
     check.sample(samples[2], {260, 135, 1.f}, "maximum pen pressure");
     check.expect(samples[0].tiltX == 16 && samples[0].tiltY == -38 && !samples[1].tiltX && !samples[2].tiltY,
                  "Ink axes travel with their own pressure and do not persist after a vertical sample");
+    check.expect(samples[0].eraser && !samples[1].eraser && !samples[2].eraser, "Ink eraser follows its packet");
     check.expect(samples[0].ageMs == 3 && samples[1].ageMs == 2 && samples[2].ageMs == 1,
                  "Ink age stays ordered across DWORD wrap");
     check.expect(!queue.read(samples, 4, 2, 1), "no duplicate WinTab samples");
@@ -569,17 +578,17 @@ void checkWinTabNegotiation(Checks &check)
     check.expect(!optionalPacketFields(query, 100) && queries == 4, "out-of-range devices never reach the driver");
     config.pktData = 0x0584;
     config.moveMask = 0x0580;
-    check.expect(validPacketLayout(config, true) && !validPacketLayout(config), "confirmed 16-byte record only");
+    check.expect(validPacketLayout(config, 0x0584) && !validPacketLayout(config), "confirmed 16-byte record only");
     config.pktMode = 0x0004;
-    check.expect(!validPacketLayout(config, true), "relative time field rejected");
+    check.expect(!validPacketLayout(config, 0x0584), "relative time field rejected");
     config.pktMode = 0;
     config.moveMask = config.pktData;
-    check.expect(!validPacketLayout(config, true), "reject a driver enabling time-only notifications");
+    check.expect(!validPacketLayout(config, 0x0584), "reject a driver enabling time-only notifications");
     config.moveMask = 0x0580;
     config.pktData |= 0x0001;
-    check.expect(!validPacketLayout(config, true), "unknown fields change timed stride");
+    check.expect(!validPacketLayout(config, 0x0584), "unknown fields change timed stride");
     config.pktData = 0x0580;
-    check.expect(validPacketLayout(config, true), "silent rejection keeps the 12-byte stride");
+    check.expect(validPacketLayout(config, 0x0584), "silent rejection keeps the 12-byte stride");
     config.moveMask |= packetTime;
     check.expect(validPacketLayout(config), "a legacy driver may retain move flags for absent fields");
 }
@@ -616,6 +625,17 @@ void checkWinTabTilt(Checks &check)
         request.device = 30;
         return index == 3;
     }) && calls == 4, "extended layout rejected down to the legacy pressure request");
+    mask |= 0x0002; // PK_STATUS
+    calls = 0;
+    check.expect(openPackets(query, config, [&](LogContext &request) {
+        const int index = calls++;
+        check.expect(index < 8 && request.device == 3 && request.pktData == (attempts[index / 2] |
+                     (index % 2 ? 0 : 2)) && request.moveMask == (attempts[index / 2] & ~4u),
+                     "optional status before falling back to each original layout");
+        request.device = 30;
+        return index == 7;
+    }) && calls == 8, "a driver refusing status still delivers pressure");
+    mask &= ~0x0002u;
     size = 32;
     check.expect(optionalPacketFields(query, 3) == 4, "partial orientation record ignored");
     size = 48;
@@ -626,16 +646,16 @@ void checkWinTabTilt(Checks &check)
     check.expect(optionalPacketFields(query, 3) == 0x1000 && !nullOutput, "safe queries without PK_TIME");
     config.pktData = 0x1584;
     config.moveMask = 0x1580;
-    check.expect(validPacketLayout(config, true, true) && !validPacketLayout(config, true),
+    check.expect(validPacketLayout(config, 0x1584) && !validPacketLayout(config, 0x0584),
                  "only request a confirmed 28-byte layout");
     config.pktData = 0x1580;
-    check.expect(validPacketLayout(config, false, true) && validPacketLayout(config, true, true),
+    check.expect(validPacketLayout(config, 0x1580) && validPacketLayout(config, 0x1584),
                  "driver can omit time and retain tilt");
     config.pktMode = 0x1000;
-    check.expect(!validPacketLayout(config, false, true), "reject relative orientation");
+    check.expect(!validPacketLayout(config, 0x1580), "reject relative orientation");
     for (bool timed : {false, true}) {
-        PacketBuffer buffer;
-        auto *bytes = static_cast<uint8_t*>(buffer.prepare(2, timed, true));
+        PacketBuffer buffer(timed ? 0x1584 : 0x1580);
+        auto *bytes = static_cast<uint8_t*>(buffer.prepare(2));
         const int raw[] = {4096, 1024, 2048, 900, -450, 0};
         const size_t stride = timed ? 28 : 24;
         for (int i = 0; i < 2; ++i) {
@@ -643,15 +663,16 @@ void checkWinTabTilt(Checks &check)
             if (timed) std::memcpy(bytes + i * stride, &tick, 4);
             std::memcpy(bytes + i * stride + (timed ? 4 : 0), raw, sizeof(raw));
         }
-        const auto packet = buffer.at(1, timed, true);
-        check.expect(buffer.complete(2, timed, true) && packet.point.pressure == 2048 &&
+        const auto packet = buffer.at(1);
+        check.expect(buffer.eraser(packet), "negative altitude fallback when status is unavailable");
+        check.expect(buffer.complete(2) && packet.point.pressure == 2048 &&
                      packet.time == (timed ? 1011u : 0u), "second oriented packet, with or without a clock");
         Sample sample = mapPacket(packet.point, monitor(), pen, {}, screen).value_or(Sample{});
         applyOrientation(sample, packet.orientation);
         check.expect(sample.pressure == .25f && sample.tiltX == 45 && std::abs(sample.tiltY) < .0001f,
                      "east with inverted pen");
-        std::memcpy(buffer.prepare(2, timed, true), raw, sizeof(raw));
-        check.expect(!buffer.complete(2, timed, true), "truncated extended layout");
+        std::memcpy(buffer.prepare(2), raw, sizeof(raw));
+        check.expect(!buffer.complete(2), "truncated extended layout");
     }
     Sample sample{1, 2, .5f};
     applyOrientation(sample, {0, 600, 0});
@@ -667,26 +688,74 @@ void checkWinTabTilt(Checks &check)
     }
 }
 
+void checkWinTabStatus(Checks &check)
+{
+    auto config = monitor();
+    for (const DWORD data : {0x0582u, 0x0586u, 0x1582u, 0x1586u}) {
+        config.pktData = data;
+        config.moveMask = data & ~6u;
+        check.expect(validPacketLayout(config, data) && !validPacketLayout(config, data & ~2u),
+                     "status allowed only when requested");
+        config.pktMode = 2;
+        check.expect(!validPacketLayout(config, data), "relative status rejected");
+        config.pktMode = 0;
+        PacketBuffer buffer(data);
+        DWORD raw[packetLimit * 8]{};
+        int count = 0;
+        for (int i = 0; i < packetLimit; ++i) {
+            raw[count++] = i % 2 ? 0x12 : 0x02;
+            if (data & 4) raw[count++] = 520 + i;
+            raw[count++] = 400 + i;
+            raw[count++] = 100 + i;
+            raw[count++] = 200 + i;
+            if (data & 0x1000) {
+                raw[count++] = 160;
+                raw[count++] = DWORD(-520);
+                raw[count++] = 0;
+            }
+        }
+        const auto size = sizeof(DWORD) * count;
+        std::memcpy(buffer.prepare(packetLimit), raw, size - 4);
+        check.expect(!buffer.complete(packetLimit), "status layout requires the last word");
+        std::memcpy(buffer.prepare(packetLimit), raw, size);
+        check.expect(buffer.complete(packetLimit), "full status buffer accepted");
+        for (int i = 0; i < packetLimit; ++i) {
+            const auto packet = buffer.at(i);
+            check.expect(packet.point.x == 400 + i && packet.point.y == 100 + i &&
+                         packet.point.pressure == DWORD(200 + i) &&
+                         packet.time == ((data & 4) ? DWORD(520 + i) : 0) &&
+                         packet.orientation.altitude == ((data & 0x1000) ? -520 : 0) &&
+                         buffer.eraser(packet) == bool(i % 2), "TPS_INVERT wins over tilt without shifting other fields");
+        }
+    }
+    PacketBuffer tiltOnly(0x1580);
+    DecodedPacket packet{};
+    for (auto axis : {Orientation{0, 0, 0}, {0, 200, 0}, {-1, -900, 0}, {0, -901, 0}, {0, INT_MIN, 0}}) {
+        packet.orientation = axis;
+        check.expect(!tiltOnly.eraser(packet), "invalid or normal orientation must not erase");
+    }
+}
+
 void checkWinTabTime(Checks &check)
 {
-    PacketBuffer buffer;
+    PacketBuffer legacy(fields), buffer(fields | packetTime);
     const DWORD plain[] = {0, 4096, 2048, 8192, 2048, 4096};
-    std::memcpy(buffer.prepare(2, false), plain, sizeof(plain));
-    const auto second = buffer.at(1, false);
+    std::memcpy(legacy.prepare(2), plain, sizeof(plain));
+    const auto second = legacy.at(1);
     check.sample(mapPacket(second.point, monitor(), pen, {}, screen), {1919, 540, .5f}, "legacy packet stride");
 
     const DWORD wire[] = {1002, 4096, 2048, 2048, 1015, 4096, 2048, 0};
-    std::memcpy(buffer.prepare(2, true), wire, sizeof(wire));
-    check.expect(buffer.complete(2, true), "complete 16-byte records");
+    std::memcpy(buffer.prepare(2), wire, sizeof(wire));
+    check.expect(buffer.complete(2), "complete 16-byte records");
     DWORD times[2]{};
     Sample tap[2]{};
     for (int i = 0; i < 2; ++i) {
-        const auto packet = buffer.at(i, true);
+        const auto packet = buffer.at(i);
         times[i] = packet.time;
         tap[i] = mapPacket(packet.point, monitor(), pen, {}, screen).value_or(Sample{});
     }
-    std::memcpy(buffer.prepare(2, true), plain, sizeof(plain));
-    check.expect(!buffer.complete(2, true), "a short write cannot reuse the previous packet tail");
+    std::memcpy(buffer.prepare(2), plain, sizeof(plain));
+    check.expect(!buffer.complete(2), "a short write cannot reuse the previous packet tail");
 
     PacketClock clock(1000);
     check.expect(clock.apply(tap, times, 2, 1020) == 2 && tap[0].pressure == .25f && tap[0].x == 960 &&
@@ -996,6 +1065,7 @@ int main(int argc, char **argv)
     checkWinTabInfo(check);
     checkWinTabNegotiation(check);
     checkWinTabTilt(check);
+    checkWinTabStatus(check);
     checkWinTabTime(check);
     checkWinTabClockErrors(check);
     checkWinTabQueue(check);

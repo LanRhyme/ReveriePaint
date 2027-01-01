@@ -338,8 +338,11 @@ internal class PendingCanvasPress(
     fun moved(to: Offset) = (to - point).getDistanceSquared() > slop * slop
     fun draw(
         input: CanvasInput, doc: FloatArray, penPressure: Float? = null,
-        isStylus: Boolean = false, tilt: PenTilt = PenTilt.Upright,
-    ) = input.down(doc[0], doc[1], penPressure ?: pressure, tool, time, density, isStylus, tilt)
+        isStylus: Boolean = false, tilt: PenTilt = PenTilt.Upright, eraser: Boolean = false,
+    ) = input.down(
+        doc[0], doc[1], penPressure ?: pressure, if (eraser) StudioTool.Eraser else tool,
+        time, density, isStylus, tilt,
+    )
 }
 
 private fun StudioState.canHoldPen() = when (sampling.longPressAction) {
@@ -623,7 +626,6 @@ private fun Modifier.canvasInput(
                     if (outside) cursor.leave()
                     else cursor.moveTo(point, viewport, change.changedToDown() || event.type == PointerEventType.Enter)
                     state.keyboard.drag.pointer = cursor.position
-                    cursor.eraser = change.type == PointerType.Eraser
                     // Keep the raw canvas position independent of the brush cursor and picker offsets.
                     when {
                         outside -> viewport.shortcutZoom.leave()
@@ -648,9 +650,13 @@ private fun Modifier.canvasInput(
                     }
                     if (change.pressed) {
                         val wasPen = tablet.active && change.previousPressed
-                        pressure = tablet.pressure(change, event, state.tool.usesBrushCursor)
+                        pressure = tablet.pressure(
+                            change, event, state.tool.usesBrushCursor, pending = gesture == Gesture.Pending,
+                        )
                         if (tablet.active && !wasPen) taps.cancel()
                     }
+                    val eraser = tablet.isEraser(change)
+                    cursor.eraser = eraser
                     if (change.changedToDown()) {
                         state.layerFlash.cancel()
                         val pickingLayer = state.layerHit.waiting
@@ -687,7 +693,7 @@ private fun Modifier.canvasInput(
                             event.buttons.isTertiaryPressed -> StudioTool.Hand
                             state.quickShape.active -> StudioTool.Brush
                             event.buttons.isSecondaryPressed -> StudioTool.Picker
-                            change.type == PointerType.Eraser -> StudioTool.Eraser
+                            eraser -> StudioTool.Eraser
                             else -> state.tool
                         }
                         if ((tool == StudioTool.EncloseFill || tool == StudioTool.Zoom ||
@@ -831,8 +837,10 @@ private fun Modifier.canvasInput(
                         }
                         state.keyboard.pendingPress = null
                         mapPoint(pending.point)
+                        if (eraser) state.keyboard.down(StudioTool.Eraser)
                         pending.draw(
-                            input, doc, if (tablet.active) pressure else null, tablet.isStylus(change), tablet.tilt,
+                            input, doc, if (tablet.active) pressure else null,
+                            tablet.isStylus(change), tablet.tilt, eraser,
                         )
                         // The first OS pressure packet may arrive on the first small mouse move.
                         if (tablet.active && state.canHoldPen()) state.keyboard.pendingPress = pending

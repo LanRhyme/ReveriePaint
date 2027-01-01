@@ -143,6 +143,7 @@ internal class DesktopTabletSource(
 
     override fun pressure(event: PointerEvent) = tablet?.pressure(event)
     override fun matchedTilt() = tablet?.matchedTilt ?: PenTilt.Upright
+    override fun matchedEraser() = tablet?.matchedEraser == true
 }
 
 internal class DesktopTablet(
@@ -200,6 +201,7 @@ internal class DesktopTablet(
     private val status = settings?.let { TabletReaderStatus(it, backends) }
     private val queue = TabletSamples(System.currentTimeMillis(), status?.stats)
     val matchedTilt get() = queue.matchedTilt
+    val matchedEraser get() = queue.matchedEraser
     private var closed = false
     // Bound the age of queued packets even when the pen leaves the drawing area.
     private val drain = Timer(32) {
@@ -234,6 +236,7 @@ internal class DesktopTablet(
         val matched = queue.matchAwt(point.x, point.y, transform.scaleX, transform.scaleY, mouse.`when`, now, status)
         val value = if (matched == null && mouse === pressed && queue.timely(mouse.`when`, now)) {
             pressed = null
+            queue.pressAxes.fill(0f)
             val pressure = ReverieCoreBridge.tabletPress(
                 pressToken, false,
                 (mouse.xOnScreen * transform.scaleX).toInt(), (mouse.yOnScreen * transform.scaleY).toInt(),
@@ -265,6 +268,7 @@ internal class TabletSamples(
         const val STRIDE = 4 // x, y, pressure, age in ms. See reverie_jni_tablet.cpp.
         private const val CAPACITY = 64
         const val TILT_OFFSET = CAPACITY * STRIDE // optional degree pairs, same index as pressure
+        const val ERASER_OFFSET = TILT_OFFSET + CAPACITY * 2
         private const val AGE_MS = 64L
         private const val RADIUS_PX = 4f
         private const val DRIVER_DELAY_MS = 8L
@@ -273,12 +277,15 @@ internal class TabletSamples(
 
     fun timely(eventTime: Long, now: Long) = now - eventTime in 0..AGE_MS
 
-    val buffer = FloatArray(TILT_OFFSET + CAPACITY * 2)
-    val pressAxes = FloatArray(2)
+    val buffer = FloatArray(ERASER_OFFSET + CAPACITY)
+    val pressAxes = FloatArray(3)
     var matchedTilt = PenTilt.Upright
+        private set
+    var matchedEraser = false
         private set
     private val points = FloatArray(CAPACITY * 3)
     private val tilt = FloatArray(CAPACITY * 2)
+    private val eraser = BooleanArray(CAPACITY)
     private val received = LongArray(CAPACITY)
     private val firstEvent = LongArray(CAPACITY)
     private val lifted = LongArray(CAPACITY)
@@ -352,6 +359,7 @@ internal class TabletSamples(
         val axes = TILT_OFFSET + at / STRIDE * 2
         tilt[head * 2] = buffer[axes]
         tilt[head * 2 + 1] = buffer[axes + 1]
+        eraser[head] = buffer[ERASER_OFFSET + at / STRIDE] == 1f
         received[head] = time
         firstEvent[head] = earliest
         lifted[head] = Long.MAX_VALUE
@@ -399,6 +407,7 @@ internal class TabletSamples(
 
     fun match(x: Float, y: Float, eventTime: Long, now: Long): Float? {
         matchedTilt = PenTilt.Upright
+        matchedEraser = false
         if (!timely(eventTime, now) || !x.isFinite() || !y.isFinite()) return null
         var best = -1
         var distance = RADIUS_PX * RADIUS_PX
@@ -427,6 +436,7 @@ internal class TabletSamples(
     fun matchPress(pressure: Float): Float? {
         val valid = pressure > 0f && pressure <= 1f
         matchedTilt = if (valid) PenTilt.of(pressAxes[0], pressAxes[1]) else PenTilt.Upright
+        matchedEraser = valid && pressAxes[2] == 1f
         return if (valid) pressure else null
     }
 
@@ -436,6 +446,7 @@ internal class TabletSamples(
         size = best - 1
         val index = (head - best + CAPACITY) % CAPACITY
         matchedTilt = PenTilt.of(tilt[index * 2], tilt[index * 2 + 1])
+        matchedEraser = eraser[index]
         return points[index * 3 + 2]
     }
 }
