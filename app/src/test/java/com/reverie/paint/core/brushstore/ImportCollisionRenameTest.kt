@@ -191,6 +191,55 @@ class ImportCollisionRenameTest {
     }
 
     @Test
+    fun `long portable names preserve the tip when the filename and resource both collide`() {
+        boot(emptyList())
+        val name = "墨".repeat(60) + "🖌"
+        val asset = "rp_b_${"a".repeat(64)}.png"
+        val occupied = brushDir.resolve(asset).apply { writeText("reserved") }
+        val main = File(assetsRoot, "brushes/3_brush.png").readBytes()
+        val tip = """<Brush type="png_brush" filename="$asset" BrushVersion="2" spacing="0.25"/>"""
+        val xml = KppXml.set("""<Preset name="$name" paintopid="paintbrush"></Preset>""", KppXml.BRUSH_DEF, tip)
+        val kpp = KppHelper.replacePresetXml(main, KppXml.set(xml, "paintop", "paintbrush"))
+        val entry = JSONObject().put("controls", JSONObject()).put("stamp", JSONObject().put("version", 1))
+        val settings = ReverieBrushManifest.encode(JSONObject().put("paintoppresets/$name.kpp", entry))
+        val bundle = root.resolve("$name.revquill")
+        BrushBundleArchive.write(
+            bundle.outputStream(), name, name, listOf(BrushBundleItem("$name.kpp") { kpp.inputStream() }),
+            listOf(BrushBundleItem(asset) { main.inputStream() }), settings = settings,
+        )
+        val copies = List(3) {
+            BrushImportPipeline.importArchive(bundle, bundle.name, presetDir, brushDir, patternDir).imported.single()
+        }
+        assertEquals(name, copies.first().name)
+        assertEquals(3, copies.map { it.name }.toSet().size)
+        assertEquals("reserved", occupied.readText())
+        for (copy in copies) {
+            assertTrue("${copy.name}.kpp.tmp".toByteArray().size <= 255)
+            val alias = PresetPropertyMap.readParams(effXml(copy.name)).tipAsset
+            assertTrue(alias.endsWith("__$asset"))
+            assertTrue("$alias.tmp".toByteArray().size <= 255)
+            assertArrayEquals(main, brushDir.resolve(alias).readBytes())
+        }
+    }
+
+    @Test
+    fun `copy and pack suffixes remain unique after truncating UTF-8 without splitting emoji`() {
+        val base = "字".repeat(81) + "🖌🌙"
+        val names = BrushIdentity.DisplayNames(emptySet())
+        val assigned = List(14) { names.reserve(base, "$base.revquill") }
+        assertEquals("字".repeat(81) + "🖌", assigned.first())
+        assertEquals(14, assigned.map { it.lowercase() }.toSet().size)
+        assertTrue(assigned.last().endsWith(" 13"))
+        val copied = BrushImportPipeline.uniqueCopyName(base, assigned.toSet())
+        assertTrue(copied.endsWith(" 2"))
+        for (label in assigned + copied) {
+            assertTrue("$label.myb.tmp".toByteArray().size <= 255)
+            assertEquals(label, label.toByteArray().decodeToString())
+            assertFalse('\ufffd' in label)
+        }
+    }
+
+    @Test
     fun `portable tip mask and paper keep independent aliases after repeated import reset and restart`() {
         boot(emptyList())
         fun png(stem: String) = File(assetsRoot, "brushes/$stem.png").readBytes()

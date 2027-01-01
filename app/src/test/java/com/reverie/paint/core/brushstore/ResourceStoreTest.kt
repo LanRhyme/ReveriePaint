@@ -307,6 +307,24 @@ class ResourceStoreTest {
     }
 
     @Test
+    fun `long resource collisions preserve the extension digest and sequence number`() {
+        val stem = "画".repeat(81) + "🖌"
+        val first = store.register(byteArrayOf(11), ResourceStore.Kind.TIP, "$stem.png")
+        val second = store.register(byteArrayOf(12), ResourceStore.Kind.TIP, "$stem.png")
+        store.fileFor(second).writeText("edited")
+        val third = store.registerPng(ResourceStore.Kind.TIP, "$stem.png") { it.write(12) }
+        assertEquals("$stem.png", first.file)
+        assertTrue(second.file.endsWith("_${second.md5.take(8)}.png"))
+        assertTrue(third.file.endsWith("_${third.md5.take(8)}_2.png"))
+        assertEquals("edited", store.fileFor(second).readText())
+        for (ref in listOf(first, second, third)) {
+            assertTrue(store.fileFor(ref).isFile)
+            assertTrue("${ref.file}.tmp".toByteArray().size <= 255)
+            assertEquals(ref.file, ref.file.toByteArray().decodeToString())
+        }
+    }
+
+    @Test
     fun `streamed resources reuse the byte index repair missing files and preserve changed files`() {
         val png = testPngTranscoder(createTestJpeg())
         val kind = ResourceStore.Kind.TIP

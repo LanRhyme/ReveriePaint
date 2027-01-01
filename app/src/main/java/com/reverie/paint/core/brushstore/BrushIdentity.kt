@@ -58,14 +58,14 @@ object BrushIdentity {
         private val lower = taken.mapTo(HashSet()) { it.lowercase() }
 
         fun reserve(base: String, pack: String): String {
-            if (lower.add(base.lowercase())) return base
-            val packLabel = pack.substringBeforeLast('.').ifBlank { "import" }
-            val first = "$base ($packLabel)"
-            val key = first.lowercase()
-            if (lower.add(key)) return first
-            var n = 2
-            while (!lower.add("$key $n")) n++
-            return "$first $n"
+            val stem = presetFileStem(base)
+            if (lower.add(stem.lowercase())) return stem
+            val label = presetFileStem(pack.substringBeforeLast('.'))
+            var n = 1
+            while (true) {
+                val candidate = presetVariant(stem, label, n++)
+                if (lower.add(candidate.lowercase())) return candidate
+            }
         }
     }
 

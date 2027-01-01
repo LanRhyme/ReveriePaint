@@ -223,9 +223,7 @@ class ResourceStore(
             // 磁盘上的文件已被外部改写、字节不再匹配 md5：不覆盖它，按新文件另起名落盘
         }
 
-        val cleanPreferred = File(preferredName).name.ifBlank { "resource" }
-        val base = if (cleanPreferred.contains('.')) cleanPreferred.substringBeforeLast('.') else cleanPreferred
-        val ext = if (cleanPreferred.contains('.')) "." + cleanPreferred.substringAfterLast('.') else ""
+        val cleanPreferred = resourceFileName(preferredName)
 
         val existingOnDisk = File(targetDir, cleanPreferred)
         val matchesDisk = existingOnDisk.exists() &&
@@ -234,17 +232,13 @@ class ResourceStore(
         val chosenName: String = if (matchesDisk || !isTakenLocked(kind, targetDir, cleanPreferred)) {
             cleanPreferred
         } else {
-            val md5Prefix = md5.take(8)
-            val firstChoice = "${base}_${md5Prefix}$ext"
-            if (!isTakenLocked(kind, targetDir, firstChoice)) {
-                firstChoice
-            } else {
-                var n = 2
-                while (isTakenLocked(kind, targetDir, "${base}_${md5Prefix}_$n$ext")) {
-                    n++
-                }
-                "${base}_${md5Prefix}_$n$ext"
+            val suffix = "_${md5.take(8)}"
+            var candidate = resourceFileName(cleanPreferred, suffix)
+            var n = 2
+            while (isTakenLocked(kind, targetDir, candidate)) {
+                candidate = resourceFileName(cleanPreferred, "${suffix}_${n++}")
             }
+            candidate
         }
 
         val targetFile = File(targetDir, chosenName)

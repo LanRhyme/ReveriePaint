@@ -294,10 +294,13 @@ object BrushImportPipeline {
     /** 复制/新建用：撞名时 "名字 2"、"名字 3"… */
     fun uniqueCopyName(base: String, taken: Set<String>): String {
         val lower = taken.mapTo(HashSet()) { it.lowercase() }
-        if (base.lowercase() !in lower) return base
+        val stem = presetFileStem(base)
+        if (stem.lowercase() !in lower) return stem
         var n = 2
-        while ("$base $n".lowercase() in lower) n++
-        return "$base $n"
+        while (true) {
+            val candidate = presetVariant(stem, null, n++)
+            if (candidate.lowercase() !in lower) return candidate
+        }
     }
 
     private fun safePack(pack: String): String =
@@ -326,7 +329,7 @@ object BrushImportPipeline {
             val kind = if (r.kind == "patterns") ResourceStore.Kind.PATTERN else ResourceStore.Kind.TIP
             val existing = File(store.dirFor(kind), r.name)
             val preferredName = if (existing.exists() && !existing.matchesBytes(r.bytes)) {
-                "${safePack(pack)}__${r.name}"
+                resourceAlias(safePack(pack), r.name)
             } else {
                 r.name
             }
@@ -662,7 +665,7 @@ object BrushImportPipeline {
                             val rBytes = zip.readBrushEntry(e)
                             val existingFile = File(store.dirFor(kind), file)
                             val preferredName = if (existingFile.exists() && !existingFile.matchesBytes(rBytes)) {
-                                "${safePack(fileName)}__$file"
+                                resourceAlias(safePack(fileName), file)
                             } else {
                                 file
                             }
