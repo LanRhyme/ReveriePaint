@@ -51,13 +51,16 @@ struct Hsv {
 
 } // namespace
 
-bool StampColorField::prepare(const StampColor& options, size_t pixels, uint32_t ink, uint64_t seed) noexcept
+bool StampColorField::prepare(const StampColor& options, size_t pixels, uint32_t ink, uint64_t seed, bool normal) noexcept
 {
+    if (mode == Mode::Normal && !normal) release();
     mode = Mode::Plain;
-    if (!options.active()) return true;
+    if (!normal && !options.active()) return true;
     const bool pressure = options.pressure && options.mix > 0;
     const bool both = pressure && options.jitter();
-    const size_t bytes = both ? pixels * 2 : pixels;
+    const size_t stride = normal ? 3 : both ? 2 : 1;
+    if (pixels > samples.max_size() / stride) return false;
+    const size_t bytes = pixels * stride;
     try {
         // Never grow by a geometric factor on a large canvas. Reuse storage between strokes.
         if (samples.capacity() < bytes || samples.capacity() / 2 > bytes) {
@@ -66,6 +69,11 @@ bool StampColorField::prepare(const StampColor& options, size_t pixels, uint32_t
         samples.resize(bytes);
     } catch (...) {
         return false;
+    }
+    if (normal) {
+        alpha = ink & 0xff000000u;
+        mode = Mode::Normal;
+        return true;
     }
     secondary = options.secondary;
     mix = options.mix;
@@ -89,12 +97,14 @@ bool StampColorField::prepare(const StampColor& options, size_t pixels, uint32_t
 
 uint32_t StampColorField::ink(size_t at) const
 {
+    if (mode == Mode::Normal) return ink({samples[3 * at], samples[3 * at + 1], samples[3 * at + 2]});
     if (mode != Mode::Both) return palette[samples[at]];
     return mixed(palette[samples[2 * at]], secondary, samples[2 * at + 1]);
 }
 
 uint32_t StampColorField::ink(Sample dab) const
 {
+    if (mode == Mode::Normal) return alpha | (uint32_t(dab.index) << 16) | (uint32_t(dab.amount) << 8) | dab.blue;
     return mode == Mode::Both ? mixed(palette[dab.index], secondary, dab.amount) : palette[dab.index];
 }
 

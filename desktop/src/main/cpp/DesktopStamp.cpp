@@ -370,10 +370,19 @@ DirtyRect DesktopRaster::stampImpression(const Stamp &tip, std::vector<uint8_t> 
     // The secondary stamp is a mask applied to completed coverage. Never apply brush flow twice.
     const bool buildUp = &field == &m_coverage && flow.amount < 1;
     const bool pressureTexture = &field == &m_coverage && m_surface && m_surface->pressureTexture();
-    // Secondary tips affect coverage only. All symmetry branches use the same color for a dab.
+    // Secondary tips affect coverage only. Mirrored branches share jitter but have their own tangent.
     auto* colors = &field == &m_coverage && tip.colors.active() ? &m_stamp->colors : nullptr;
     StampColorField::Sample color{};
-    if (colors) {
+    if (colors && response.tangent.active()) {
+        double dx = tip.normalY, dy = -tip.normalX;
+        if (branch && response.tangent.needsDirection()) {
+            const auto &m = m_copies[branch - 1];
+            const double x = m.a * dx + m.b * dy;
+            dy = m.c * dx + m.d * dy;
+            dx = x;
+        }
+        color = StampColorField::Sample::rgb(response.tangent.rgb(tilt, dx, dy));
+    } else if (colors) {
         const auto bits = mixBits((tip.seed ^ 0xa4093822299f31d0ULL) + index);
         color = colors->sample(uint8_t(bits >> 56), pressure);
     }
@@ -482,7 +491,10 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
     const int used = prepareCopies(copies, count);
     if (used < 0) return false;
     auto &tip = *m_stamp;
-    if (erase) response.color = {};
+    if (erase) {
+        response.color = {};
+        response.tangent = {};
+    }
     // Advance once per randomized stroke. Quick-shape drags reuse the captured pattern.
     const bool randomPipe = pipe && pipe->mode == TipPipe::Random;
     const bool perStroke = response.curves && response.curves->randomStroke;
@@ -490,7 +502,7 @@ bool DesktopRaster::beginStampStroke(float x, float y, float pressure, Pixel col
                          !m_freehand.image;
     const auto seed = advance ? mixBits(tip.seed + 0x9e3779b97f4a7c15ULL) : tip.seed;
     const size_t pixels = wet ? 0 : size_t(m_current.width) * m_current.height;
-    if (!tip.colors.prepare(response.color, pixels, color, seed)) return false;
+    if (!tip.colors.prepare(response.color, pixels, color, seed, response.tangent.active())) return false;
     if (wet && !beginWetStamp(response.smudge, blank ? *blank : strokeBase(), color >> 24)) return false;
     setStrokeBlank(std::move(blank));
     m_copyCount = used;
@@ -604,7 +616,7 @@ bool DesktopRaster::moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point poin
 {
     if ((tip && !tip->maximum) || !m_brushFlow || !(m_color >> 24)) return true;
     const uint64_t firstIndex = tip ? tip->dabIndex : 0;
-    const bool tilted = tip && tip->response.tilted();
+    const bool tilted = tip && (tip->response.tilted() || tip->response.tangent.needsTilt());
     const auto emit = [&](int branch, double x, double y, float pressure, int offset = 0, double t = 1.) {
         if (!tip) return flowDab(branch, x, y, pressure);
         const auto tilt = tilted ? m_last.tilt.mix(point.tilt, t) : PenTilt{};
@@ -640,7 +652,8 @@ bool DesktopRaster::moveDabs(Stamp *tip, std::vector<uint8_t> &field, Point poin
     // A stationary pressure increase above reuses the last dab without advancing.
     if (tip && !budget) {
         tip->dabIndex += steps;
-        if (steps && (tip->response.followDirection || (tip->scatterRadius && !tip->scatterBothAxes))) {
+        if (steps && (tip->response.followDirection || tip->response.tangent.needsDirection() ||
+                      (tip->scatterRadius && !tip->scatterBothAxes))) {
             tip->normalX = float((double(origin.y) - point.y) / length);
             tip->normalY = float((double(point.x) - origin.x) / length);
         }

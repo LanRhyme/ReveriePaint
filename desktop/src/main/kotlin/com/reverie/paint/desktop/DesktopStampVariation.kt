@@ -11,13 +11,16 @@ import com.reverie.paint.studio.StampColor
 import com.reverie.paint.studio.StampMotionCurve
 import com.reverie.paint.studio.StampPreset
 import com.reverie.paint.studio.StampSmudge
+import com.reverie.paint.studio.StampTangent
 import com.reverie.paint.studio.StampVariation
 
 private const val CURVE_STEPS = 1024
 private const val CURVE_HEADER = 19
 private const val SMUDGE_HEADER = CURVE_HEADER + 7
+private const val TANGENT_HEADER = CURVE_HEADER + 6
 private const val SMUDGE_FLAG = 256
 private const val MOTION_FLAG = 1 shl 14
+private const val TANGENT_FLAG = 1 shl 15
 private const val MOTION_FIELDS = 5
 
 /** The original image-tip response, including the KPP knots used to approximate sqrt(pressure). */
@@ -36,7 +39,7 @@ internal object ImageTipPressure {
     fun matches(preset: StampPreset) = with(preset) {
         sizeMinimum == MIN_SIZE && opacityMinimum == 0f && flowMinimum == 1f &&
             variation == StampVariation.None && !usesComposite && smudge == null && curves == defaultCurves &&
-            tilt.values.none { it.enabled } && motion.none { it.option.enabled }
+            tangent == null && tilt.values.none { it.enabled } && motion.none { it.option.enabled }
     }
 }
 
@@ -44,7 +47,9 @@ internal object ImageTipPressure {
 internal fun StampPreset.nativeResponse() = takeUnless(ImageTipPressure::matches)
 
 internal fun StampPreset.stampPacket(secondary: Int = -1, erase: Boolean = eraser) =
-    variation.stampVariationPacket(secondary, if (erase) LayerBlend.Erase else composite, curves, smudge, tilt, motion)
+    variation.stampVariationPacket(
+        secondary, if (erase) LayerBlend.Erase else composite, curves, smudge, tilt, motion, tangent,
+    )
 
 /** A single packet per stroke. Keep the order synchronized with readStampVariation in the desktop bridge. */
 internal fun StampVariation.stampVariationPacket(
@@ -53,14 +58,20 @@ internal fun StampVariation.stampVariationPacket(
     smudge: StampSmudge? = null,
     tilt: Map<StampAxisChannel, DynamicOptionConfig> = emptyMap(),
     motion: List<StampMotionCurve> = emptyList(),
+    tangent: StampTangent? = null,
 ): FloatArray? {
     fun flag(value: Boolean) = if (value) 1f else 0f
     val wet = smudge?.takeUnless { composite == LayerBlend.Erase }
-    val header = if (wet != null) SMUDGE_HEADER else CURVE_HEADER
+    val normal = tangent?.takeUnless { composite == LayerBlend.Erase }
+    val header = when {
+        wet != null -> SMUDGE_HEADER
+        normal != null -> TANGENT_HEADER
+        else -> CURVE_HEADER
+    }
     val active = curves.count { it.value.enabled && (wet != null || !it.key.smudgeOnly) }
     val tilted = tilt.values.count { it.enabled }
     val moving = motion.count { it.option.enabled }
-    val hasCurves = wet != null || active > 0 || tilted > 0 || moving > 0
+    val hasCurves = header > CURVE_HEADER || active > 0 || tilted > 0 || moving > 0
     val length = when {
         hasCurves -> header + active * (CURVE_STEPS + 1) + tilted * (CURVE_STEPS + 3) +
             moving * (CURVE_STEPS + 1 + MOTION_FIELDS)
@@ -99,10 +110,21 @@ internal fun StampVariation.stampVariationPacket(
         packet[23] = flag(wet.smearAlpha)
         packet[24] = flag(wet.overlayMode)
         packet[25] = flag(wet.useNewEngine)
+    } else if (normal != null) {
+        packet[19] = normal.source.wire.toFloat()
+        packet[20] = normal.red.toFloat()
+        packet[21] = normal.green.toFloat()
+        packet[22] = normal.blue.toFloat()
+        packet[23] = normal.sensitivity
+        packet[24] = normal.mix
     }
     if (hasCurves) {
         // Sample the editor spline once at stroke start. Native dabs interpolate adjacent levels.
-        var mask = if (wet != null) SMUDGE_FLAG else 0
+        var mask = when {
+            wet != null -> SMUDGE_FLAG
+            normal != null -> TANGENT_FLAG
+            else -> 0
+        }
         var offset = header
         fun sample(curve: DynamicOptionConfig) {
             for (level in 0..CURVE_STEPS) packet[offset++] = curve.evaluate(level.toFloat() / CURVE_STEPS)

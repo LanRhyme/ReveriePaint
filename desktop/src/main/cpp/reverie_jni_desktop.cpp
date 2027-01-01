@@ -474,10 +474,11 @@ bool readStampMotion(JNIEnv *env, jfloatArray values, jsize offset, jsize size, 
 bool readStampCurves(JNIEnv *env, jfloatArray values, jsize length, DesktopRaster::StampPressure &out)
 {
     using Curves = DesktopRaster::StampCurves;
-    constexpr jsize base = 19, extra = 7, count = Curves::Steps + 1;
+    constexpr jsize base = 19, wetFields = 7, normalFields = 6, count = Curves::Steps + 1;
     constexpr jsize axisFields = 2;
     constexpr jsize motionSize = count + MotionFields;
-    constexpr jsize maxLength = base + extra + (Curves::Count - 2) * (count + axisFields) + MotionLimit * motionSize;
+    constexpr jsize maxLength = base + wetFields + (Curves::Count - 3) * (count + axisFields) +
+                                MotionLimit * motionSize;
     if (length < base || length > maxLength) return false;
     jfloat mask;
     env->GetFloatArrayRegion(values, base - 1, 1, &mask);
@@ -485,23 +486,35 @@ bool readStampCurves(JNIEnv *env, jfloatArray values, jsize length, DesktopRaste
     std::bitset<Curves::Count> active{static_cast<unsigned>(mask)};
     const bool wet = active[Curves::SmudgeSettings];
     const bool moving = active[Curves::MotionSettings];
+    const bool normal = active[Curves::TangentSettings];
+    if (normal && wet) return false;
     active.reset(Curves::SmudgeSettings);
     active.reset(Curves::MotionSettings);
-    const jsize header = wet ? base + extra : base;
+    active.reset(Curves::TangentSettings);
+    const jsize header = base + (wet ? wetFields : normal ? normalFields : 0);
     const auto axes = (active >> Curves::TiltSize).count();
     const jsize tail = length - header - count * jsize(active.count()) - axisFields * jsize(axes);
     if (tail < 0 || tail % motionSize || (tail != 0) != moving || tail > MotionLimit * motionSize ||
         (active[Curves::Scatter] && !out.scatterPressure)) return false;
     if (wet) {
         if (out.composite == BlendMode::Erase) return false;
-        jfloat v[extra];
-        env->GetFloatArrayRegion(values, base, extra, v);
+        jfloat v[wetFields];
+        env->GetFloatArrayRegion(values, base, wetFields, v);
         if (env->ExceptionCheck()) return false;
         for (int i : {0, 4, 5, 6}) if (v[i] != 0 && v[i] != 1) return false;
         out.smudge = {true, v[0] != 0, v[1], v[2], v[3], v[4] != 0, v[5] != 0, v[6] != 0};
         if (!out.smudge.valid()) return false;
     } else if (active[Curves::SmudgeRate] || active[Curves::ColorRate] || active[Curves::SmudgeRadius]) {
         return false;
+    }
+    if (normal) {
+        if (out.composite == BlendMode::Erase || out.color.active()) return false;
+        jfloat v[normalFields];
+        env->GetFloatArrayRegion(values, base, normalFields, v);
+        if (env->ExceptionCheck()) return false;
+        for (int i = 0; i < 4; ++i) if (!(v[i] >= 0 && v[i] <= (i ? 5 : 3)) || v[i] != int(v[i])) return false;
+        out.tangent = {StampTangent::Direction(int(v[0])), int(v[1]), int(v[2]), int(v[3]), v[4], v[5]};
+        if (!out.tangent.valid()) return false;
     }
     if (!active.any() && !moving) return true;
     return edit([&] {

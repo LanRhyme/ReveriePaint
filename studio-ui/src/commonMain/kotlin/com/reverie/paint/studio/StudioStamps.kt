@@ -68,6 +68,21 @@ data class StampSmudge(
     }
 }
 
+/** A tangent-space normal is the ink itself. Each pair selects the positive or inverted X, Y or Z axis. */
+@Immutable
+data class StampTangent(
+    val source: Source = Source.Tilt,
+    val red: Int = 0,
+    val green: Int = 2,
+    val blue: Int = 4,
+    val sensitivity: Float = 1f,
+    val mix: Float = .5f,
+) {
+    enum class Source(val wire: Int) { Tilt(0), Drawing(1), Rotation(2), Mix(3) }
+
+    val valid get() = red in 0..5 && green in 0..5 && blue in 0..5 && sensitivity in 0f..1f && mix in 0f..1f
+}
+
 /** Defaults from an imported brush. Without a curve, a minimum of one disables pressure on that channel. */
 data class StampPreset(
     val diameter: Float,
@@ -89,6 +104,7 @@ data class StampPreset(
     val smudge: StampSmudge? = null,
     val tilt: Map<StampAxisChannel, DynamicOptionConfig> = emptyMap(),
     val motion: List<StampMotionCurve> = emptyList(),
+    val tangent: StampTangent? = null,
 ) {
     val usesComposite get() = eraser || composite != LayerBlend.Normal
     val needsClock get() = motion.any { it.option.enabled && it.option.sensorId in clockSensors }
@@ -96,7 +112,8 @@ data class StampPreset(
     val valid: Boolean get() = diameter in BrushSizeLimits.DIAMETERS && opacity in 0f..1f && flow in 0f..1f &&
         sizeMinimum in 0f..1f && opacityMinimum in 0f..1f && flowMinimum in 0f..1f && variation.valid &&
         surface?.valid != false && composite != LayerBlend.Erase && validPressureCurves() && input.validStampInput() &&
-        validTiltCurves() && validMotion() && (smudge == null || smudge.valid && surface?.masking != true)
+        validTiltCurves() && validMotion() && (smudge == null || smudge.valid && surface?.masking != true) &&
+        (tangent == null || tangent.valid && smudge == null && variation.color == StampColor.None)
 
     private companion object {
         val clockSensors = setOf(BrushSensor.SPEED.id, BrushSensor.TIME.id)

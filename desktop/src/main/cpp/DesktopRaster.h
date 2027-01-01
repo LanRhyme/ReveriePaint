@@ -5,6 +5,7 @@
 #include "DesktopSelection.h"
 #include "DesktopStampColor.h"
 #include "DesktopStampMotion.h"
+#include "DesktopStampTangent.h"
 #include "DesktopVectorInk.h"
 #include "PixelAlpha.h"
 #include <algorithm>
@@ -785,7 +786,7 @@ public:
         // Wire bits mirror StampChannel, the smudge header, tilt curves and optional motion tables.
         enum Channel {
             Size, Opacity, Flow, Ratio, Scatter, SmudgeRate, ColorRate, SmudgeRadius, SmudgeSettings,
-            TiltSize, TiltOpacity, TiltFlow, TiltRatio, TiltRotation, MotionSettings, Count,
+            TiltSize, TiltOpacity, TiltFlow, TiltRatio, TiltRotation, MotionSettings, TangentSettings, Count,
         };
         enum Axis { Elevation, Horizontal, Vertical, Direction };
         static constexpr int Steps = 1024;
@@ -823,6 +824,7 @@ public:
         BlendMode composite = BlendMode::Normal;
         std::shared_ptr<const StampCurves> curves{};
         StampSmudge smudge{};
+        StampTangent tangent{};
         bool hasCurve(StampCurves::Channel channel) const
         {
             return curves && !curves->tables[channel].empty();
@@ -847,13 +849,14 @@ public:
         bool usesMotion() const { return curves && !curves->motion.empty(); }
         bool varied() const
         {
-            return smudge.enabled || curves || roundnessMinimum != 1 || scatterCount != 1 || scatterPressure ||
-                   followDirection || jittered();
+            return tangent.active() || smudge.enabled || curves || roundnessMinimum != 1 || scatterCount != 1 ||
+                   scatterPressure || followDirection || jittered();
         }
         bool valid() const
         {
             if (!smudge.valid() || !color.valid() ||
                 (composite != BlendMode::Normal && !supportsBlendMode(composite))) return false;
+            if (!tangent.valid() || (tangent.active() && (smudge.enabled || color.active()))) return false;
             if (!active()) return sizeMinimum == -1 && opacityMinimum == -1 && flowMinimum == -1 &&
                                   !varied() && !color.active() && composite == BlendMode::Normal;
             const auto unit = [](float v) { return v >= 0 && v <= 1; };
