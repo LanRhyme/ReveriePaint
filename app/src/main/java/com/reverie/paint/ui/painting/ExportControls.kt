@@ -51,14 +51,14 @@ internal fun ExportCategoryBar(animation: Boolean, onSelect: (Boolean) -> Unit) 
         onSelect = { onSelect(it == 1) },
         modifier = Modifier.fillMaxWidth().height(labelHeight + 18.dp),
         trackColor = settingsPanelContainerColor(darkAlpha = 1f),
-        pillColor = colors.accent.copy(alpha = 0.18f),
+        pillColor = colors.accent.copy(alpha = 0.12f),
         trackCornerRadius = 10.dp * corners.scale,
         pillCornerRadius = corners.sm,
         trackPadding = 3.dp,
     ) { index, selected ->
         Text(
             stringResource(if (index == 0) R.string.export_static_image else R.string.export_animation_tab),
-            color = if (selected) colors.accent else colors.text,
+            color = if (selected) colors.text else colors.subText,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
         )
@@ -78,7 +78,7 @@ internal fun ExportFormatGrid(formats: List<ExportFormatItem>, selected: String,
                 row.forEach { item ->
                     val active = selected == item.format
                     val source = remember { MutableInteractionSource() }
-                    val fill = if (active) colors.accent.copy(alpha = 0.18f) else surface
+                    val fill = if (active) colors.accent.copy(alpha = 0.14f) else surface
                     Row(
                         modifier = Modifier.weight(1f)
                             .pressScale(source, pressedScale = 0.94f)
@@ -93,13 +93,12 @@ internal fun ExportFormatGrid(formats: List<ExportFormatItem>, selected: String,
                     ) {
                         Text(
                             item.format,
-                            color = if (active) colors.accent else colors.text,
+                            color = colors.text,
                             fontSize = 12.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         )
                         if (item.isLayered) {
-                            val dot = if (active) colors.accent else colors.subText
-                            Box(Modifier.size(4.dp).background(dot, CircleShape))
+                            Box(Modifier.size(4.dp).background(colors.subText, CircleShape))
                         }
                     }
                 }

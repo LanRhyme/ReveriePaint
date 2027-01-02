@@ -636,7 +636,7 @@ internal fun SettingsTabPage(
                     // 卡片 1: 画笔触控调节 (独立的连续交互开关)
                     Text(
                         stringResource(R.string.gesture_brush_adjust_group),
-                        color = colors.accent,
+                        color = colors.subText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 4.dp, top = 2.dp),
@@ -669,7 +669,7 @@ internal fun SettingsTabPage(
                     // 卡片 2: 快捷手势映射 (核心离散手势)
                     Text(
                         stringResource(R.string.gesture_mappings_title),
-                        color = colors.accent,
+                        color = colors.subText,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 4.dp, top = 4.dp),
@@ -1506,7 +1506,7 @@ private fun ActionPickerSheet(
                 )
                 Text(
                     stringResource(trigger.labelRes()),
-                    color = colors.accent,
+                    color = colors.subText,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(top = 2.dp),
@@ -1543,7 +1543,7 @@ private fun ActionPickerSheet(
                         Icon(
                             painterResource(action.iconRes()),
                             contentDescription = null,
-                            tint = if (isSelected) colors.accent else colors.subText,
+                            tint = if (isSelected) colors.icon else colors.subText,
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(8.dp))
@@ -1551,7 +1551,7 @@ private fun ActionPickerSheet(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     stringResource(action.labelRes()),
-                                    color = if (isSelected) colors.accent else colors.text,
+                                    color = colors.text,
                                     fontSize = 13.sp,
                                     fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                                 )
@@ -1579,7 +1579,7 @@ private fun ActionPickerSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                RevoTextButton(onClick = onDismiss, contentColor = colors.accent) {
+                RevoTextButton(onClick = onDismiss, contentColor = colors.text) {
                     Text(stringResource(R.string.close), fontSize = 13.sp)
                 }
             }
@@ -1635,14 +1635,8 @@ private fun GestureTriggerRow(
         Box(
             modifier = Modifier
                 .clip(chipShape)
-                .background(
-                    if (inactive) colors.panelHi.copy(alpha = 0.4f) else colors.accent.copy(alpha = 0.15f),
-                )
-                .border(
-                    1.dp,
-                    if (inactive) colors.hairline else colors.accent.copy(alpha = 0.35f),
-                    chipShape,
-                ),
+                .background(if (inactive) Color.Transparent else colors.panelHi)
+                .border(1.dp, colors.hairline, chipShape),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1653,20 +1647,20 @@ private fun GestureTriggerRow(
                     Icon(
                         painterResource(displayAction.iconRes()),
                         contentDescription = null,
-                        tint = colors.accent,
+                        tint = colors.icon,
                         modifier = Modifier.size(13.dp),
                     )
                 }
                 Text(
                     stringResource(displayAction.labelRes()),
-                    color = if (inactive) colors.subText.copy(alpha = 0.7f) else colors.accent,
+                    color = if (inactive) colors.subText.copy(alpha = 0.7f) else colors.text,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                 )
                 Icon(
                     painterResource(R.drawable.ic_chevron),
                     contentDescription = null,
-                    tint = if (inactive) colors.subText.copy(alpha = 0.4f) else colors.accent,
+                    tint = if (inactive) colors.subText.copy(alpha = 0.4f) else colors.icon,
                     modifier = Modifier.size(14.dp),
                 )
             }

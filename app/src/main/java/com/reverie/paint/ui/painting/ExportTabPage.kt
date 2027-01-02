@@ -341,12 +341,12 @@ private fun StaticExportSection(
                 Box(
                     modifier = Modifier
                         .clip(RevoTheme.corners.paintShape(6.dp))
-                        .background(colors.accent.copy(alpha = 0.14f))
+                        .background(colors.panelHi)
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
                     Text(
                         stringResource(detail.tagRes),
-                        color = colors.accent,
+                        color = colors.text,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -370,7 +370,7 @@ private fun StaticExportSection(
                     Icon(
                         painter = painterResource(R.drawable.ic_layerstack),
                         contentDescription = stringResource(R.string.export_has_layers),
-                        tint = colors.accent,
+                        tint = colors.icon,
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -586,13 +586,13 @@ private fun StaticExportSection(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(RevoTheme.corners.paintShape(8.dp))
-                    .background(colors.accent.copy(alpha = 0.16f)),
+                    .background(colors.panelHi),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_layers),
                     contentDescription = null,
-                    tint = colors.accent,
+                    tint = colors.icon,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -654,13 +654,13 @@ private fun StaticExportSection(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(RevoTheme.corners.paintShape(8.dp))
-                    .background(colors.accent.copy(alpha = 0.16f)),
+                    .background(colors.panelHi),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_play),
                     contentDescription = null,
-                    tint = colors.accent,
+                    tint = colors.icon,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -1108,12 +1108,12 @@ private fun AnimationExportSection(
             Box(
                 modifier = Modifier
                     .clip(RevoTheme.corners.paintShape(6.dp))
-                    .background(colors.accent.copy(alpha = 0.14f))
+                    .background(colors.panelHi)
                     .padding(horizontal = 7.dp, vertical = 2.dp),
             ) {
                 Text(
                     stringResource(currentItem.tagRes),
-                    color = colors.accent,
+                    color = colors.text,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                 )
@@ -1725,7 +1725,7 @@ private fun AnimationExportSection(
                     )
                     Text(
                         text = "${(progress * 100).roundToInt()}%",
-                        color = colors.accent,
+                        color = colors.text,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                     )

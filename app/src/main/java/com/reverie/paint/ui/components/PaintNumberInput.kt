@@ -48,7 +48,13 @@ internal fun PaintNumberField(
             .then(if (filled) Modifier.padding(horizontal = 8.dp, vertical = 5.dp) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Text(display, color = colors.accent, fontWeight = FontWeight.SemiBold, fontSize = fontSize, maxLines = 1)
+        Text(
+            display,
+            color = if (open) colors.accent else colors.text,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = fontSize,
+            maxLines = 1,
+        )
         PaintNumberPad(spec, open, { open = false }) {
             open = false
             onConfirm(it)

@@ -5,7 +5,6 @@
 package com.reverie.paint.ui.painting.panels
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -411,6 +410,15 @@ fun AllToolsPanel(
 }
 
 @Composable
+private fun Modifier.toolCellSurface(source: MutableInteractionSource, selected: Boolean): Modifier {
+    val fill = if (selected) Morandi.accent.copy(alpha = 0.14f) else Morandi.panelHi.copy(alpha = 0.35f)
+    return pressScale(source, pressedScale = 0.95f)
+        .clip(PaintCornerShape(Theme.corners.sm))
+        .background(fill)
+        .liquidHighlight(source, Color.Unspecified, radius = 24.dp)
+}
+
+@Composable
 private fun AllToolCell(
     item: AllToolItem,
     tool: Tool,
@@ -421,7 +429,6 @@ private fun AllToolCell(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cellShape = PaintCornerShape(Theme.corners.sm)
     when (item) {
         is AllToolItem.Regular -> {
             val t = item.tool
@@ -446,17 +453,7 @@ private fun AllToolCell(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = modifier
                     .height(34.dp)
-                    .pressScale(cellSource, pressedScale = 0.95f)
-                    .clip(cellShape)
-                    .background(
-                        if (isSelected) Morandi.accent.copy(alpha = 0.22f)
-                        else Morandi.panelHi.copy(alpha = 0.35f)
-                    )
-                    .then(
-                        if (isSelected) Modifier.border(0.8.dp, Morandi.accent.copy(alpha = 0.55f), cellShape)
-                        else Modifier
-                    )
-                    .liquidHighlight(cellSource, if (isSelected) Morandi.accent else Color.Unspecified, radius = 24.dp)
+                    .toolCellSurface(cellSource, isSelected)
                     .clickable(interactionSource = cellSource, indication = null) {
                         if (isLockedOut) {
                             onTool(t)
@@ -492,11 +489,8 @@ private fun AllToolCell(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = toolLabel,
-                    color = when {
-                        isSelected -> Morandi.accentHi
-                        isLockedOut -> Morandi.text.copy(alpha = 0.35f)
-                        else -> Morandi.text
-                    },
+                    color = if (isLockedOut && !isSelected) Morandi.text.copy(alpha = 0.35f) else Morandi.text,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                     fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -514,17 +508,7 @@ private fun AllToolCell(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = modifier
                     .height(34.dp)
-                    .pressScale(cellSource, pressedScale = 0.95f)
-                    .clip(cellShape)
-                    .background(
-                        if (isSelected) Morandi.accent.copy(alpha = 0.22f)
-                        else Morandi.panelHi.copy(alpha = 0.35f)
-                    )
-                    .then(
-                        if (isSelected) Modifier.border(0.8.dp, Morandi.accent.copy(alpha = 0.55f), cellShape)
-                        else Modifier
-                    )
-                    .liquidHighlight(cellSource, if (isSelected) Morandi.accent else Color.Unspecified, radius = 24.dp)
+                    .toolCellSurface(cellSource, isSelected)
                     .clickable(interactionSource = cellSource, indication = null) {
                         vm.selectPluginToolKey(e.key)
                         onClose()
@@ -549,7 +533,8 @@ private fun AllToolCell(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = toolLabel,
-                    color = if (isSelected) Morandi.accentHi else Morandi.text,
+                    color = Morandi.text,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                     fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -568,17 +553,7 @@ private fun AllToolCell(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = modifier
                     .height(34.dp)
-                    .pressScale(cellSource, pressedScale = 0.95f)
-                    .clip(cellShape)
-                    .background(
-                        if (isSelected) Morandi.accent.copy(alpha = 0.22f)
-                        else Morandi.panelHi.copy(alpha = 0.35f)
-                    )
-                    .then(
-                        if (isSelected) Modifier.border(0.8.dp, Morandi.accent.copy(alpha = 0.55f), cellShape)
-                        else Modifier
-                    )
-                    .liquidHighlight(cellSource, if (isSelected) Morandi.accent else Color.Unspecified, radius = 24.dp)
+                    .toolCellSurface(cellSource, isSelected)
                     .clickable(interactionSource = cellSource, indication = null) {
                         vm.togglePluginPanel(e.key)
                         onClose()
@@ -603,7 +578,8 @@ private fun AllToolCell(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = toolLabel,
-                    color = if (isSelected) Morandi.accentHi else Morandi.text,
+                    color = Morandi.text,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                     fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -622,17 +598,7 @@ private fun AllToolCell(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = modifier
                     .heightIn(min = 34.dp)
-                    .pressScale(cellSource, pressedScale = 0.95f)
-                    .clip(cellShape)
-                    .background(
-                        if (isSelected) Morandi.accent.copy(alpha = 0.22f)
-                        else Morandi.panelHi.copy(alpha = 0.35f)
-                    )
-                    .then(
-                        if (isSelected) Modifier.border(0.8.dp, Morandi.accent.copy(alpha = 0.55f), cellShape)
-                        else Modifier
-                    )
-                    .liquidHighlight(cellSource, if (isSelected) Morandi.accent else Color.Unspecified, radius = 24.dp)
+                    .toolCellSurface(cellSource, isSelected)
                     .clickable(interactionSource = cellSource, indication = null) {
                         PluginOverlayState.toggleUserVisible()
                     }
@@ -652,7 +618,8 @@ private fun AllToolCell(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = toolLabel,
-                        color = if (isSelected) Morandi.accentHi else Morandi.text,
+                        color = Morandi.text,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                         fontSize = 11.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -676,17 +643,7 @@ private fun AllToolCell(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = modifier
                     .height(34.dp)
-                    .pressScale(cellSource, pressedScale = 0.95f)
-                    .clip(cellShape)
-                    .background(
-                        if (isSelected) Morandi.accent.copy(alpha = 0.22f)
-                        else Morandi.panelHi.copy(alpha = 0.35f)
-                    )
-                    .then(
-                        if (isSelected) Modifier.border(0.8.dp, Morandi.accent.copy(alpha = 0.55f), cellShape)
-                        else Modifier
-                    )
-                    .liquidHighlight(cellSource, if (isSelected) Morandi.accent else Color.Unspecified, radius = 24.dp)
+                    .toolCellSurface(cellSource, isSelected)
                     .clickable(interactionSource = cellSource, indication = null) {
                         vm.toggleDrawingGuideLines()
                     }
@@ -701,7 +658,8 @@ private fun AllToolCell(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = toolLabel,
-                    color = if (isSelected) Morandi.accentHi else Morandi.text,
+                    color = Morandi.text,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                     fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -717,10 +675,7 @@ private fun AllToolCell(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = modifier
                     .height(34.dp)
-                    .pressScale(cellSource, pressedScale = 0.95f)
-                    .clip(cellShape)
-                    .background(Morandi.panelHi.copy(alpha = 0.35f))
-                    .liquidHighlight(cellSource, Color.Unspecified, radius = 24.dp)
+                    .toolCellSurface(cellSource, selected = false)
                     .clickable(interactionSource = cellSource, indication = null) {
                         val targets = vm.editTargetLayers().filter { idx ->
                             idx >= 0 && vm.layers.getOrNull(idx)?.let { !vm.activeTextLayers.containsKey(it.id) } != false

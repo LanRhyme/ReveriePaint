@@ -273,7 +273,7 @@ private fun SettingsPaneDestination(
     val colors = RevoTheme.colors
     val source = remember { MutableInteractionSource() }
     val tint by animateColorAsState(
-        colors.accent.copy(alpha = if (selected) 0.15f else 0f),
+        colors.accent.copy(alpha = if (selected) 0.12f else 0f),
         RevoTheme.motion.colorSpec(),
         label = "settingsPaneSelection",
     )
@@ -289,13 +289,13 @@ private fun SettingsPaneDestination(
             .pressScale(source, pressedScale = 0.985f),
     ) {
         if (badge != null) {
-            RevoBadge(badge, containerColor = colors.accent.copy(alpha = 0.15f), contentColor = colors.accent)
+            RevoBadge(badge, containerColor = colors.panelHi, contentColor = colors.text)
             Spacer(Modifier.width(8.dp))
         }
         RevoChevronIcon(
             expanded = false,
             modifier = Modifier.rotate(if (LocalLayoutDirection.current == LayoutDirection.Rtl) 90f else -90f),
-            tint = if (selected) colors.accent.copy(alpha = 0.8f) else colors.subText.copy(alpha = 0.45f),
+            tint = colors.icon.copy(alpha = if (selected) 0.80f else 0.54f),
             size = 16.dp,
         )
     }
