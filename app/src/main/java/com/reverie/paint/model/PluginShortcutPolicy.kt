@@ -32,9 +32,9 @@ internal object PluginShortcutPolicy {
             "filter_oil", "filter_scanline", "brush_rotate_left", "brush_rotate_right", "brush_rotate_reset",
             "brush_opacity_full", "brush_opacity_half", "layer_clip", "layer_inherit", "layer_mask_apply",
             "layer_flip_h", "layer_flip_v", "layer_opacity_inc", "layer_opacity_dec", "guide_show",
-            "guide_symmetry", "guide_perspective", "anim_first", "anim_last", "anim_new", "anim_duplicate",
-            "anim_copy", "anim_cut", "anim_paste", "anim_clear", "anim_delete", "anim_track_onion", "anim_all",
-            "anim_none",
+            "guide_snap", "guide_symmetry", "guide_perspective", "anim_first", "anim_last", "anim_new",
+            "anim_duplicate", "anim_copy", "anim_cut", "anim_paste", "anim_clear", "anim_delete", "anim_track_onion",
+            "anim_all", "anim_none",
         ))
         allow(PALETTE_WRITE, ids = listOf(
             "swap_colors", "reset_colors",
@@ -47,7 +47,7 @@ internal object PluginShortcutPolicy {
             "tool_panel", "tool_zoom", "tool_drawing_guide", "zoom_in", "zoom_out", "zoom_100", "fit_canvas",
             "rotate_canvas", "rotate_canvas_ccw", "rotate_fine_cw", "rotate_fine_ccw", "rotate_reset",
             "flip_canvas", "flip_canvas_vertical", "toggle_view_lock", "toggle_pixel_grid", "toggle_zen_mode",
-            "panel_brush", "panel_layers", "panel_color", "panel_settings", "panel_drawing_guide",
+            "panel_brush", "panel_layers", "panel_color", "panel_settings", "panel_drawing_guide", "guide_close",
             "toggle_quick_menu", "toggle_quick_actions", "toggle_quick_brush", "toggle_quick_color",
             "toggle_quick_oklch", "toggle_quick_layer", "toggle_mixing_palette", "toggle_ref_window",
             "anim_timeline",

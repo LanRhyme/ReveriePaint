@@ -130,6 +130,12 @@ data class DrawingGuideConfig(
     val fisheyeRayCount: Int = 24, // 中心放射线数量 (始终显示)
     val fisheyeSnapTarget: Int = FISHEYE_SNAP_CURVES, // 吸附: 连续鱼眼弧线 / 中心射线
 ) {
+    internal val canAssistDrawing: Boolean
+        get() = mode != GuideMode.OFF && !(mode == GuideMode.PERSPECTIVE && perspective3d)
+
+    internal fun toggleAssistance(): DrawingGuideConfig =
+        if (canAssistDrawing) copy(assistedDrawing = !assistedDrawing) else this
+
     /**
      * 计算输入点对应的对称镜像分支点列表 (支持对称轴任意角度旋转)
      */

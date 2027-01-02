@@ -12,6 +12,19 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 class GuideModelsTest {
+    @Test
+    fun `guide snapping toggles without changing the configured guide`() {
+        for (mode in GuideMode.entries) {
+            val guide = DrawingGuideConfig(mode = mode, gridSize = 73f, symmetryRotationDeg = 33f)
+            val toggled = guide.toggleAssistance()
+            assertEquals(guide.copy(assistedDrawing = mode != GuideMode.OFF), toggled)
+            assertEquals(guide, toggled.toggleAssistance())
+        }
+        val space = DrawingGuideConfig(mode = GuideMode.PERSPECTIVE, perspective3d = true)
+        assertEquals(space, space.toggleAssistance())
+        val fisheye = DrawingGuideConfig(mode = GuideMode.PERSPECTIVE, perspectiveFisheye = true)
+        assertTrue(fisheye.toggleAssistance().assistedDrawing)
+    }
 
     @Test
     fun `fit straight line with angle snapping`() {

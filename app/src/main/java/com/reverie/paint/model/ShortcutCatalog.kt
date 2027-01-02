@@ -631,6 +631,10 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
         R.string.shortcut_def_selection_sample)
     extra("guide_show", ShortcutSection.PANEL_WINDOW,
         R.string.shortcut_def_guide_show)
+    extra("guide_snap", ShortcutSection.PANEL_WINDOW,
+        R.string.shortcut_def_guide_snap)
+    extra("guide_close", ShortcutSection.PANEL_WINDOW,
+        R.string.shortcut_def_guide_close)
     extra("guide_symmetry", ShortcutSection.PANEL_WINDOW,
         R.string.shortcut_def_guide_symmetry)
     extra("guide_perspective", ShortcutSection.PANEL_WINDOW,

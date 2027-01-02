@@ -5679,6 +5679,8 @@
     <string name="shortcut_def_selection_intersect">與選區相交</string>
     <string name="shortcut_def_selection_sample">切換選區取樣範圍</string>
     <string name="shortcut_def_guide_show">顯示或隱藏輔助線</string>
+    <string name="shortcut_def_guide_snap">切換輔助線吸附</string>
+    <string name="shortcut_def_guide_close">關閉繪圖輔助面板</string>
     <string name="shortcut_def_guide_symmetry">開啟對稱繪畫</string>
     <string name="shortcut_def_guide_perspective">開啟透視輔助</string>
     <string name="shortcut_def_anim_first">跳到播放範圍起點</string>

@@ -593,6 +593,7 @@ fun PaintingPage(
                 }
             }
             "open_guide" -> drawingGuidePanelOpen = true
+            "close_guide" -> drawingGuidePanelOpen = false
             "layer_pick" -> canvasTouchView?.pickShortcutLayer()
             "filter_reset" -> filterController?.reset()
                 ?: vm.showActionToast(R.string.shortcut_no_filter, R.drawable.ic_image_adjust)

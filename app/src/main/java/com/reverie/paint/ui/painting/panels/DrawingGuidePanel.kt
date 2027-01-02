@@ -177,7 +177,7 @@ fun DrawingGuidePanel(
 
                 if (guide.mode != GuideMode.OFF) {
                     // 双胶囊快捷控制行：显隐参考线 + 辅助吸附（保持双列稳定不跳动）
-                    val canAssist = guide.mode != GuideMode.PERSPECTIVE || !guide.perspective3d
+                    val canAssist = guide.canAssistDrawing
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -200,11 +200,7 @@ fun DrawingGuidePanel(
                             ),
                             active = canAssist && guide.assistedDrawing,
                             enabled = canAssist,
-                            onClick = {
-                                if (canAssist) {
-                                    vm.drawingGuide = guide.copy(assistedDrawing = !guide.assistedDrawing)
-                                }
-                            },
+                            onClick = { vm.drawingGuide = guide.toggleAssistance() },
                             modifier = Modifier.weight(1f),
                         )
                     }

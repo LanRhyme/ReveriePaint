@@ -20,7 +20,7 @@ class PluginShortcutPolicyTest {
     }
 
     @Test fun `basic view and panel actions do not require destructive permissions`() {
-        for (id in listOf("zoom_100", "tool_brush", "panel_layers", "rotate_reset")) {
+        for (id in listOf("zoom_100", "tool_brush", "panel_layers", "rotate_reset", "guide_close")) {
             assertNull(policy.missing(id, setOf(DOCUMENT_META)))
             assertEquals(DOCUMENT_META, policy.missing(id, setOf(LAYER_WRITE)))
         }
@@ -42,6 +42,7 @@ class PluginShortcutPolicyTest {
             "undo" to "undo",
             "anim_new" to "animation.keyframe.add",
             "guide_symmetry" to "guide.set",
+            "guide_snap" to "guide.set",
             "brush_fav" to "brush.presets.update",
         )
         for ((id, method) in routes) {

@@ -5876,6 +5876,8 @@
     <string name="shortcut_def_selection_intersect">Intersect selection</string>
     <string name="shortcut_def_selection_sample">Toggle selection sampling</string>
     <string name="shortcut_def_guide_show">Toggle guide visibility</string>
+    <string name="shortcut_def_guide_snap">Toggle guide snapping</string>
+    <string name="shortcut_def_guide_close">Close drawing guide panel</string>
     <string name="shortcut_def_guide_symmetry">Open symmetry guides</string>
     <string name="shortcut_def_guide_perspective">Open perspective guides</string>
     <string name="shortcut_def_anim_first">Go to playback start</string>
