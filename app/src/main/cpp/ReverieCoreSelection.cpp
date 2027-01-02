@@ -16,9 +16,9 @@
 
 // The mask belongs to the selection, not to the initial paper rectangle. Keep
 // undo snapshots as copy-on-write devices, including distant and negative tiles.
-void ReverieCore::applyInfiniteSelection(KisSelectionSP next, int mode)
+KisSelectionSP ReverieCore::mergedInfiniteSelection(KisSelectionSP before, KisSelectionSP next, int mode) const
 {
-    const auto before = m_selection;
+    if (!before && (mode == SelSubtract || mode == SelIntersect)) return {};
     if (next && mode != SelReplace && before) {
         const auto src = before->pixelSelection();
         auto added = next->pixelSelection();
@@ -33,10 +33,48 @@ void ReverieCore::applyInfiniteSelection(KisSelectionSP next, int mode)
             added->writeBytes(combined.constData(), r.x(), r.y(), r.width(), r.height());
         });
     }
-    if (next && next->selectedExactRect().isEmpty()) next = nullptr;
+    if (next && next->selectedExactRect().isEmpty()) return {};
+    return next;
+}
+
+void ReverieCore::applyInfiniteSelection(KisSelectionSP next, int mode)
+{
+    const auto before = m_selection;
+    next = mergedInfiniteSelection(before, next, mode);
     setSelection(next);
     pushUndoCommand(new ReverieSelectionCommand(this, before, {}, 0, 0, next));
     markDirty();
+}
+
+// Compute each block from the original mask, including all neighbours needed by
+// grow/shrink, both smoothing passes and feather. Distant islands stay sparse.
+KisSelectionSP ReverieCore::modifiedInfiniteSelection(KisSelectionSP source, int expand, int smooth, int feather) const
+{
+    if (!source) return {};
+    expand = qBound(-64, expand, 64);
+    smooth = qBound(0, smooth, 32);
+    feather = qBound(0, feather, 64);
+    const int margin = qAbs(expand) + 2 * smooth + feather;
+    if (!margin) return new KisSelection(*source);
+
+    KisSelectionSP result = new KisSelection(
+        new KisSelectionDefaultBounds(m_document->projection()), toQShared(new KisImageResolutionProxy(m_document)));
+    const auto pixels = source->pixelSelection();
+    const auto parts = reverie::sparse::strokeRegion(pixels, qMax(0, expand) + feather, paintingBounds());
+    QVector<quint8> mask;
+    reverie::sparse::forEachBlock(parts, [&](const QRect &r) {
+        const auto read = r.adjusted(-margin, -margin, margin, margin);
+        mask.resize(read.width() * read.height());
+        pixels->readBytes(mask.data(), read.x(), read.y(), read.width(), read.height());
+        applySelectionModifierPipeline(mask, read.width(), read.height(), expand, smooth, feather);
+        for (int y = 0; y < r.height(); ++y) {
+            const auto *row = mask.constData() + (margin + y) * read.width() + margin;
+            if (std::any_of(row, row + r.width(), [](quint8 a) { return a != 0; })) {
+                result->pixelSelection()->writeBytes(row, r.x(), r.y() + y, r.width(), 1);
+            }
+        }
+    });
+    return result;
 }
 
 bool ReverieCore::selectionFromLayer(int index, int mode)
@@ -206,6 +244,10 @@ void ReverieCore::featherSelection(int radius)
     if (!image || !m_selection || radius <= 0) {
         return;
     }
+    if (m_infiniteCanvas) {
+        applyInfiniteSelection(modifiedInfiniteSelection(m_selection, 0, 0, radius), SelReplace);
+        return;
+    }
     const int iw = image->width();
     const int ih = image->height();
     const KisSelectionSP oldSel = m_selection;
@@ -226,6 +268,10 @@ void ReverieCore::expandSelection(int px)
     if (!image || !m_selection || px <= 0) {
         return;
     }
+    if (m_infiniteCanvas) {
+        applyInfiniteSelection(modifiedInfiniteSelection(m_selection, px, 0, 0), SelReplace);
+        return;
+    }
     const int iw = image->width();
     const int ih = image->height();
     const KisSelectionSP oldSel = m_selection;
@@ -243,6 +289,10 @@ void ReverieCore::contractSelection(int px)
 {
     KisImageSP image = m_document;
     if (!image || !m_selection || px <= 0) {
+        return;
+    }
+    if (m_infiniteCanvas) {
+        applyInfiniteSelection(modifiedInfiniteSelection(m_selection, -px, 0, 0), SelReplace);
         return;
     }
     const int iw = image->width();
@@ -266,6 +316,20 @@ void ReverieCore::applySelectionModifiers(int expandPx, int smoothRadius, int fe
 {
     KisImageSP image = m_document;
     if (!image || !m_selection) {
+        return;
+    }
+    if (m_infiniteCanvas) {
+        if (!m_selModBaselineValid || m_selection != m_selModResultSel || !m_selModInfiniteBase) {
+            m_selModInfiniteBase = m_selection;
+            m_selModInfiniteBefore.clear();
+            m_selModMergeMode = SelReplace;
+            m_selModBaselineValid = true;
+        }
+        const auto before = m_selection;
+        auto next = modifiedInfiniteSelection(m_selModInfiniteBase, expandPx, smoothRadius, featherRadius);
+        m_selModResultSel = mergedInfiniteSelection(m_selModInfiniteBefore, next, m_selModMergeMode);
+        setSelection(m_selModResultSel);
+        pushUndoCommand(new ReverieSelectionCommand(this, before, {}, 0, 0, m_selection));
         return;
     }
     const int iw = image->width();
@@ -293,6 +357,10 @@ void ReverieCore::smoothSelection(int radius)
 {
     KisImageSP image = m_document;
     if (!image || !m_selection || radius <= 0) {
+        return;
+    }
+    if (m_infiniteCanvas) {
+        applyInfiniteSelection(modifiedInfiniteSelection(m_selection, 0, radius, 0), SelReplace);
         return;
     }
     const int iw = image->width();

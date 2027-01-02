@@ -1618,7 +1618,7 @@ std::shared_ptr<const reverie::ink::Drawing> finishVectorTrim(
     const float *samples, int count, float radius, QRect &dirty, bool localErase);
 bool paintVectorBrush(reverie::ink::Stroke &line, bool bridge, const reverie::ink::Drawing &before,
                       const KisPaintOpPresetSP &preset, const KisResourcesInterfaceSP &resources,
-                      KisImageSP image, float size, const QColor &secondary,
+                      KisImageSP image, const QRect &canvas, float size, const QColor &secondary,
                       const std::shared_ptr<VectorBrushStroke> &live);
 KisPaintOpPresetSP loadVectorPreset(const QByteArray &data, const KisResourcesInterfaceSP &resources);
 

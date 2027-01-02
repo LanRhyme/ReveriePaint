@@ -8,6 +8,7 @@
  * ReverieCoreInternal.h, public API in ReverieCore.h)
  * ============================================================ */
 #include "ReverieCoreInternal.h"
+#include "InfiniteEdit.h"
 #include "ReverieCoreUndoStore.h"
 #include "RenderLockGate.h"
 #include "PixelAlpha.h"
@@ -568,7 +569,7 @@ bool ReverieCore::liquifyPreviewHostDraw() const
 bool ReverieCore::liquifyPreviewWanted() const
 {
     // Complex stacks need normal document projection, not a target-layer overlay.
-    if (m_liquifyPreviewHostDrawMode == 2 || m_liquifyGraphProjection) return false;
+    if (m_infiniteCanvas || m_liquifyPreviewHostDrawMode == 2 || m_liquifyGraphProjection) return false;
     // Kotlin 侧显式写了绘制模式(>= 0)就等于"这次手势要预览": 没有数据线时靠构建档位
     // (app/build.gradle.kts 的 -PlqTestProfile)也能测, 不必先设 property。
     // 0 = 引擎侧 CPU 叠加, 1 = 主机侧(AGSL)绘制。
@@ -629,7 +630,9 @@ static void liquifyWaitForIdle(KisImageSP image)
 
 void ReverieCore::liquifyRecomposeProjection(const QRect &area)
 {
-    if (!m_document || m_soloedNode || area.isEmpty()) return;
+    // Infinite display tiles composite the edited devices directly. The union
+    // of distant symmetry branches can be much larger than the visible window.
+    if (!m_document || m_infiniteCanvas || m_soloedNode || area.isEmpty()) return;
     if (m_liquifyGraphProjection) {
         if (m_liquifyFullGraphRefresh) {
             recompositeProjection();
@@ -715,10 +718,13 @@ void ReverieCore::liquifyApplyLocked(const QRect &deltaRect, bool compositeProje
     // back - the same KisPainter-level constraint every other paint path
     // here uses. The exact rect additionally keeps the writeback (and the
     // recomposite it triggers) off untouched areas.
-    QRect clipRect(0, 0, m_document->width(), m_document->height());
+    const QRect docRect = paintingBounds();
+    QRect clipRect = docRect;
     if (m_selection) {
         clipRect &= m_selection->selectedExactRect();
     }
+    const QRect area = deltaRect.intersected(clipRect);
+    if (area.isEmpty()) return;
     // 阶段 1: 各目标的 clear + grid warp。
     // 目标之间完全独立 (各自的 src/dst/worker), 却原先只用一个核 —— 多图层液化时
     // 单次 apply 的墙钟时间随图层数线性增长, 拖长一次拖动就是成倍的卡顿与发热。
@@ -729,10 +735,8 @@ void ReverieCore::liquifyApplyLocked(const QRect &deltaRect, bool compositeProje
     for (LiquifyTarget &t : m_liquifyTargets) {
         if (t.src && t.dst) warped.append(&t);
     }
-    const QRect docRect(0, 0, m_document->width(), m_document->height());
     const bool parallelWarp = (warped.size() == 1 && kLiquifyParallelTargets);
     const auto warp = [&](LiquifyTarget *t) {
-        const QRect area = deltaRect.intersected(clipRect);
         if (!warpInverseField(m_liquifyInverseField, t->src, t->dst, area, docRect, parallelWarp)) {
             // Unsupported formats retain the source instead of copying stale destination pixels.
             t->dst->makeCloneFrom(t->src, area);
@@ -752,10 +756,7 @@ void ReverieCore::liquifyApplyLocked(const QRect &deltaRect, bool compositeProje
     // 阶段 2: 串行写回 (选区/透明像素锁/脏区标记语义与改动前完全一致)
     liquifyWaitForIdle(m_document);
     for (LiquifyTarget &t : m_liquifyTargets) {
-        if (!t.src || !t.dst) continue;
-        const QRect area = deltaRect.intersected(clipRect);
-        if (!area.isEmpty()) {
-            // 先补掉 warp 未覆盖的透明像素, 否则 COMPOSITE_COPY 会把它们擦进图层
+        if (t.src && t.dst) {
             const qint64 ts0 = QDateTime::currentMSecsSinceEpoch();
             // Transparent samples are valid warped pixels, not holes to fill.
             tSeedMs += QDateTime::currentMSecsSinceEpoch() - ts0;
@@ -841,17 +842,20 @@ void ReverieCore::liquifyApplyLocked(const QRect &deltaRect, bool compositeProje
 void ReverieCore::liquifyEnqueueMaterialize(const QRect &rect)
 {
     if (rect.isEmpty() || !m_document) return;
-    const QRect clipped = rect & QRect(0, 0, m_document->width(), m_document->height());
+    const QRect bounds = paintingBounds();
+    const QRect clipped = rect & bounds;
+    if (clipped.isEmpty()) return;
     // Stable tile keys: differing dab rectangles must not queue overlapping bands
     // or discard the wider part of a rectangle with the same top-left key.
     constexpr int width = 128, height = 32;
-    for (int y = clipped.top() / height * height; y <= clipped.bottom(); y += height) {
-        for (int x = clipped.left() / width * width; x <= clipped.right(); x += width) {
-            const qint64 key = (qint64(y) << 32) | quint32(x);
+    const int left = qFloor(double(clipped.left()) / width) * width;
+    const int top = qFloor(double(clipped.top()) / height) * height;
+    for (int y = top; y <= clipped.bottom(); y += height) {
+        for (int x = left; x <= clipped.right(); x += width) {
+            const quint64 key = (quint64(quint32(y)) << 32) | quint32(x);
             if (m_liquifyMatKeys.contains(key)) continue;
             m_liquifyMatKeys.insert(key);
-            m_liquifyMatQueue.append(QRect(x, y, width, height).intersected(
-                QRect(0, 0, m_document->width(), m_document->height())));
+            m_liquifyMatQueue.append(QRect(x, y, width, height).intersected(bounds));
         }
     }
 }
@@ -1014,7 +1018,7 @@ void ReverieCore::liquifyBegin(const QVector<int> &layers)
     if (m_liquifyTargets.isEmpty()) {
         return;
     }
-    bool canStaticUnderlay = !m_liquifyGraphProjection;
+    bool canStaticUnderlay = !m_infiniteCanvas && !m_liquifyGraphProjection;
     if (canStaticUnderlay) {
         for (const LayerEntry &e : m_layers) {
             if (!e.node) continue;
@@ -1062,7 +1066,8 @@ void ReverieCore::liquifyBegin(const QVector<int> &layers)
     const int fieldStep = LiquifyInverseField::stepForDocument(
         m_liquifyProfessional ? 0 : m_document->width(), m_liquifyProfessional ? 0 : m_document->height(),
         float(m_liquifyBrushSize / (m_liquifyProfessional ? 4 : 1)));
-    m_liquifyInverseField.reset(m_document->width(), m_document->height(), fieldStep);
+    const auto bounds = paintingBounds();
+    m_liquifyInverseField.reset(bounds.width(), bounds.height(), fieldStep, bounds.x(), bounds.y());
     m_liquifyTxnActive = true;
     // The grid workers need the dab position - they are created lazily by
     // the first liquify() call (and rebased whenever the brush wanders out)
@@ -1091,6 +1096,9 @@ void ReverieCore::liquifyEnd()
     QVector<KUndo2Command *> children;
     QVector<QPair<int, KisPaintDeviceSP>> collabBeforeBatch;
     for (LiquifyTarget &t : m_liquifyTargets) {
+        if (t.written && t.layerIndex >= 0 && t.layerIndex < m_layers.size()) {
+            bumpLayerThumbGen(m_layers[t.layerIndex].node);
+        }
         if (t.written && t.collabBefore && t.layerIndex >= 0) {
             collabBeforeBatch.append(qMakePair(t.layerIndex, t.collabBefore));
         }
@@ -1160,7 +1168,7 @@ void ReverieCore::liquifyCancel()
 bool ReverieCore::liquifyFieldSource(int x, int y, int w, int h)
 {
     // 只允许"手势进行中"取源: 这条路唯一的调用点是 liquifyBegin 之后, 手滑传进来也不该动状态
-    if (!m_document || !m_liquifyTxnActive || m_liquifyGraphProjection ||
+    if (!m_document || m_infiniteCanvas || !m_liquifyTxnActive || m_liquifyGraphProjection ||
         m_liquifyTargets.size() != 1) return false;
     const QRect docRect(0, 0, m_document->width(), m_document->height());
     const QRect b = QRect(x, y, w, h).intersected(docRect);
@@ -1825,6 +1833,12 @@ void ReverieCore::liquify(int fx, int fy, int tx, int ty, qreal strength, int mo
 
 void ReverieCore::liquifyAt(qreal fx, qreal fy, qreal tx, qreal ty, qreal strength, int mode)
 {
+    if (m_infiniteCanvas) {
+        if (!reverie::edit::acceptsPoint(fx, fy) || !reverie::edit::acceptsPoint(tx, ty)) return;
+        // Input is resampled into short dabs. A discontinuity in a single
+        // dab must not enqueue the entire gap between two distant islands.
+        if (qMax(qAbs(tx - fx), qAbs(ty - fy)) > 4096) return;
+    }
     if (!std::isfinite(fx) || !std::isfinite(fy) || !std::isfinite(tx) || !std::isfinite(ty)
         || !std::isfinite(strength) || strength <= 0 || !std::isfinite(m_liquifyBrushSize) ||
         mode < 0 || mode > (m_liquifyProfessional ? 6 : 4) ||
@@ -2058,7 +2072,7 @@ void ReverieCore::liquifyAt(qreal fx, qreal fy, qreal tx, qreal ty, qreal streng
     const int infl = qCeil(size * (m_liquifyProfessional ? .5 : 2.5)) + fieldStep + 2;
     const QRect dab = QRectF(qMin(fx, tx) - infl, qMin(fy, ty) - infl,
                     qAbs(tx - fx) + 2 * infl, qAbs(ty - fy) + 2 * infl).toAlignedRect()
-                    .intersected(QRect(0, 0, image->width(), image->height()));
+                    .intersected(paintingBounds());
     // 累积前先看预算: 超预算或新 dab 与已累积区脱开就先 flush 再重新累积。
     // build-up 语义下旧位移不会再变, 提前回写与最终结果逐像素一致。
     if (!m_liquifyPendingDelta.isNull()) {

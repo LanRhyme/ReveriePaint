@@ -4,8 +4,39 @@
 #include <chrono>
 #include <cstdio>
 
+static void signedField()
+{
+    for (int step : {1, 2, 4, 8, 16}) {
+        LiquifyInverseField field, reference;
+        field.reset(524288, 524288, step, -262144, -262144);
+        reference.reset(512, 512, step);
+        assert(field.tileCount() == 0);
+        field.apply(-18, -9, 6, -9, .8f, 96, 0, true);
+        reference.apply(238, 247, 262, 247, .8f, 96, 0, true);
+        LiquifyInverseField::SamplingCache cache;
+        // The first lookup must hit tile (-1,-1) even on a cold cache.
+        assert(field.sample(-10, -10, &cache).x > 10.f);
+        LiquifyInverseField::Point row[160];
+        for (int y = -80; y < 80; ++y) {
+            field.sampleRow(-80, y, 160, row, cache);
+            for (int x = -80; x < 80; ++x) {
+                const auto ref = reference.sample(x + 256.5f, y + 256.5f);
+                const auto sample = field.sample(x + .5f, y + .5f);
+                assert(sample.x == row[x + 80].x && sample.y == row[x + 80].y);
+                assert(std::abs(sample.x - ref.x) < .001f && std::abs(sample.y - ref.y) < .001f);
+            }
+        }
+        field.apply(120000, -120000, 120016, -120000, .8f, 96, 0, true);
+        assert(field.sample(120008, -120000).x > 8.f);
+        assert(field.sample(60000, -60000).x == 0.f);
+        assert(field.tileCount() < 64);
+    }
+    std::puts("PASS signed field, negative tile cache, origin seams and sparse remote dabs");
+}
+
 int main()
 {
+    signedField();
     LiquifyInverseField field;
     for (int step : {1, 2, 4}) {
         for (int mode = 0; mode <= 4; ++mode) {

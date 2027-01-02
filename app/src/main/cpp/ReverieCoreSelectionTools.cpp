@@ -183,6 +183,11 @@ void ReverieCore::selectPolygon(const QVector<QPoint> &points)
 
 void ReverieCore::selectContiguousAt(int x, int y, int tolerance, int sampleLayers, int expand, int feather, int closeGap, int smooth)
 {
+    if (m_infiniteCanvas) {
+        if (beginSelectionPreview(false, x, y, tolerance, sampleLayers, expand, feather, closeGap, smooth))
+            commitSelectionPreview();
+        return;
+    }
     ensureRgbU8DifferenceHook();
     KisImageSP image = m_document;
     if (!image) {
@@ -246,6 +251,11 @@ void ReverieCore::selectContiguousAt(int x, int y, int tolerance, int sampleLaye
 
 void ReverieCore::selectSimilarAt(int x, int y, int tolerance, int sampleLayers, int expand, int feather, int smooth)
 {
+    if (m_infiniteCanvas) {
+        if (beginSelectionPreview(true, x, y, tolerance, sampleLayers, expand, feather, 0, smooth))
+            commitSelectionPreview();
+        return;
+    }
     KisImageSP image = m_document;
     if (!image) {
         return;
@@ -330,27 +340,35 @@ bool ReverieCore::beginSelectionPreview(bool isSimilar, int x, int y, int tolera
     ensureRgbU8DifferenceHook();
     KisImageSP image = m_document;
     if (!image) return false;
-    const int iw = image->width();
-    const int ih = image->height();
-    if (x < 0 || y < 0 || x >= iw || y >= ih) return false;
-
-    KisPaintDeviceSP sourceDevice = samplingDevice(sampleLayers, currentPaintDevice());
-    if (!sourceDevice) return false;
-
     if (m_selPreview.active) {
         cancelSelectionPreview();
     }
+    QRect window = image->bounds(), openLimit;
+    KisPaintDeviceSP sourceDevice;
+    if (m_infiniteCanvas) {
+        if (!prepareInfiniteSample(x, y, sampleLayers, currentPaintDevice(), false,
+                                   window, openLimit, sourceDevice)) return false;
+    } else {
+        if (!window.contains(x, y)) return false;
+        sourceDevice = samplingDevice(sampleLayers, currentPaintDevice());
+    }
+    if (!sourceDevice || (isSimilar && sourceDevice->pixelSize() != 4 && sourceDevice->pixelSize() != 1)) {
+        return false;
+    }
+    const int iw = window.width(), ih = window.height();
 
     m_selPreview.active = true;
+    m_selPreview.window = window;
+    m_selPreview.openLimit = openLimit;
     m_selPreview.isSimilar = isSimilar;
-    m_selPreview.x = x;
-    m_selPreview.y = y;
+    m_selPreview.x = x - window.x();
+    m_selPreview.y = y - window.y();
     m_selPreview.expand = expand;
     m_selPreview.feather = feather;
     m_selPreview.closeGap = closeGap;
     m_selPreview.smooth = smooth;
     m_selPreview.oldSel = m_selection;
-    m_selPreview.oldMask = readSelectionMaskBytes(image, m_selection);
+    m_selPreview.oldMask = m_infiniteCanvas ? QVector<quint8>() : readSelectionMaskBytes(image, m_selection);
     m_selPreview.oldHasSelection = hasSelection() && !m_selPreview.oldMask.isEmpty();
     if (m_selPreview.oldHasSelection) {
         bool any = false;
@@ -369,6 +387,14 @@ bool ReverieCore::beginSelectionPreview(bool isSimilar, int x, int y, int tolera
         }
         m_selPreview.similarSourceBytes.resize(size_t(iw) * ih * 4);
         sourceDevice->readBytes(m_selPreview.similarSourceBytes.data(), 0, 0, iw, ih);
+        if (sourceDevice->pixelSize() == 1) {
+            auto *p = m_selPreview.similarSourceBytes.data();
+            for (int i = iw * ih - 1; i >= 0; --i) {
+                const auto gray = p[i];
+                p[4*i] = p[4*i + 1] = p[4*i + 2] = gray;
+                p[4*i + 3] = 255;
+            }
+        }
     }
 
     updateSelectionPreview(tolerance);
@@ -379,19 +405,17 @@ void ReverieCore::updateSelectionPreview(int tolerance)
 {
     if (!m_selPreview.active || !m_document) return;
     KisImageSP image = m_document;
-    const int iw = image->width();
-    const int ih = image->height();
+    const int iw = m_selPreview.window.width();
+    const int ih = m_selPreview.window.height();
     const auto &sourceDevice = m_selPreview.sourceDevice;
     if (!sourceDevice) return;
 
     // Restore pre-preview selection so setSelectionFromMask / createFloodSelection
     // combines against the original selection state rather than the previous preview.
-    if (!m_selPreview.oldSel) {
-        setSelection(KisSelectionSP());
-    } else {
-        KisPixelSelectionSP ps = m_selPreview.oldSel->pixelSelection();
-        if (ps && !m_selPreview.oldMask.isEmpty()) {
-            ps->writeBytes(m_selPreview.oldMask.constData(), 0, 0, iw, ih);
+    if (!m_infiniteCanvas) {
+        if (m_selPreview.oldSel && !m_selPreview.oldMask.isEmpty()) {
+            auto ps = m_selPreview.oldSel->pixelSelection();
+            if (ps) ps->writeBytes(m_selPreview.oldMask.constData(), 0, 0, iw, ih);
         }
         setSelection(m_selPreview.oldSel);
     }
@@ -412,11 +436,12 @@ void ReverieCore::updateSelectionPreview(int tolerance)
 
         fillPainter.createFloodSelection(
             newPixelSel, m_selPreview.x, m_selPreview.y, m_selPreview.sourceDevice,
-            (m_selection ? m_selection->pixelSelection() : KisPixelSelectionSP()));
+            (!m_infiniteCanvas && m_selection ? m_selection->pixelSelection() : KisPixelSelectionSP()));
 
         QVector<quint8> rawMask(size_t(iw) * ih, 0);
         newPixelSel->readBytes(rawMask.data(), 0, 0, iw, ih);
         m_selPreview.rawMask = rawMask;
+        if (m_infiniteCanvas) return updateInfiniteSelectionPreview();
         QVector<quint8> modMask = rawMask;
         applySelectionModifierPipeline(modMask, iw, ih, m_selPreview.expand, m_selPreview.smooth, m_selPreview.feather);
         setSelectionFromMask(this, image, modMask, int(m_selectionMode));
@@ -451,6 +476,7 @@ void ReverieCore::updateSelectionPreview(int tolerance)
             }
         }
         m_selPreview.rawMask = rawMask;
+        if (m_infiniteCanvas) return updateInfiniteSelectionPreview();
         if (matched == nPix && m_selPreview.expand == 0 && m_selPreview.smooth == 0 &&
             m_selPreview.feather == 0 && int(m_selectionMode) == int(SelReplace)) {
             setSelection(selectionFromMask(image, rawMask, true));
@@ -463,10 +489,43 @@ void ReverieCore::updateSelectionPreview(int tolerance)
     markDirty();
 }
 
+void ReverieCore::updateInfiniteSelectionPreview()
+{
+    auto &session = m_selPreview;
+    const auto &mask = session.rawMask;
+    const auto &window = session.window;
+    const int w = window.width(), h = window.height();
+    // A flood touching the sampling edge may be unbounded. Use the same
+    // viewport limit as fill while retaining closed areas outside the view.
+    bool open = false;
+    for (int x = 0; x < w && !open; ++x) open = mask[x] || mask[(h - 1) * w + x];
+    for (int y = 0; y < h && !open; ++y) open = mask[y * w] || mask[y * w + w - 1];
+    const auto area = open ? window.intersected(session.openLimit) : window;
+    KisSelectionSP raw = new KisSelection(
+        new KisSelectionDefaultBounds(m_document->projection()), toQShared(new KisImageResolutionProxy(m_document)));
+    for (int y = area.top(); y <= area.bottom(); ++y) {
+        const auto *row = mask.constData() + (y - window.top()) * w + (area.left() - window.left());
+        const auto *end = row + area.width();
+        const auto *first = std::find_if(row, end, [](quint8 a) { return a != 0; });
+        if (first == end) continue;
+        while (end[-1] == 0) --end;
+        raw->pixelSelection()->writeBytes(first, area.left() + int(first - row), y, int(end - first), 1);
+    }
+    session.rawSelection = raw;
+    auto next = modifiedInfiniteSelection(raw, session.expand, session.smooth, session.feather);
+    setSelection(mergedInfiniteSelection(session.oldSel, next, m_selectionMode));
+}
+
 void ReverieCore::commitSelectionPreview()
 {
     if (!m_selPreview.active || !m_document) return;
-    if (!m_selPreview.rawMask.isEmpty()) {
+    if (m_infiniteCanvas) {
+        m_selModInfiniteBase = m_selPreview.rawSelection;
+        m_selModInfiniteBefore = m_selPreview.oldSel;
+        m_selModMergeMode = m_selectionMode;
+        m_selModResultSel = m_selection;
+        m_selModBaselineValid = true;
+    } else if (!m_selPreview.rawMask.isEmpty()) {
         m_selModBaseMask = m_selPreview.rawMask;
         m_selModHasMerge = (int(m_selectionMode) != int(SelReplace) && m_selPreview.oldHasSelection);
         m_selModMergeMode = int(m_selectionMode);
@@ -477,12 +536,7 @@ void ReverieCore::commitSelectionPreview()
     pushUndoCommand(new ReverieSelectionCommand(
         this, m_selPreview.oldSel, m_selPreview.oldMask,
         m_document->width(), m_document->height(), m_selection));
-    m_selPreview.active = false;
-    m_selPreview.oldSel.clear();
-    m_selPreview.oldMask.clear();
-    m_selPreview.rawMask.clear();
-    m_selPreview.sourceDevice.clear();
-    m_selPreview.similarSourceBytes.clear();
+    m_selPreview = {};
 }
 
 void ReverieCore::cancelSelectionPreview()
@@ -501,14 +555,11 @@ void ReverieCore::cancelSelectionPreview()
         }
         markDirty();
     }
-    m_selModBaselineValid = false;
-    m_selModResultSel.clear();
-    m_selPreview.active = false;
-    m_selPreview.oldSel.clear();
-    m_selPreview.oldMask.clear();
-    m_selPreview.rawMask.clear();
-    m_selPreview.sourceDevice.clear();
-    m_selPreview.similarSourceBytes.clear();
+    if (!m_infiniteCanvas) {
+        m_selModBaselineValid = false;
+        m_selModResultSel.clear();
+    }
+    m_selPreview = {};
 }
 
 void ReverieCore::moveLayerContent(int dx, int dy)

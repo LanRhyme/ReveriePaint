@@ -297,6 +297,8 @@ void ReverieCore::closeDocument()
     cancelSelectionPreview();
     m_selModBaselineValid = false;
     m_selModResultSel.clear();
+    m_selModInfiniteBase.clear();
+    m_selModInfiniteBefore.clear();
     m_selModBaseMask.clear();
     m_selModHasMerge = false;
     m_selModMergeMode = 0;

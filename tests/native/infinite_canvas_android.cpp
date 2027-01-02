@@ -24,6 +24,7 @@ QString KCatalog::catalogLocaleDir(const QByteArray &, const QString &) { return
 #include "infinite_layers_android.inc"
 #include "infinite_edit_android.inc"
 #include "infinite_export_android.inc"
+#include "infinite_tools_android.inc"
 
 // Check both the partially painted stamp and the empty area left by undo.
 static void checkTileRegion(ReverieCore *engine)
@@ -181,6 +182,9 @@ int main()
     checkInfiniteLayers(engine);
     checkInfiniteEdit(engine);
     checkInfiniteExport(engine);
+    checkInfiniteVector(engine);
+    checkInfiniteLiquify(engine);
+    checkInfiniteSelectionTools(engine);
     std::fflush(stdout);
     std::_Exit(0);
 }

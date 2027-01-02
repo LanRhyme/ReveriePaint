@@ -621,6 +621,7 @@ internal fun PaintViewModel.selectContiguous(
     smooth: Int = selectionSmoothRadius,
 ) {
     discardTransientTransformSelection()
+    val viewport = infiniteFillViewport()
     var ov: SelectionOverlay? = null
     val t0 = System.nanoTime()
     runCore(render = false, after = {
@@ -631,6 +632,7 @@ internal fun PaintViewModel.selectContiguous(
         selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
+        viewport?.setFillViewportLocked()
         ReverieCoreBridge.selectContiguousAt(x, y, tolerance, sampleLayers, expand, feather, closeGap, smooth)
         ov = buildSelectionOverlayLocked()
     }
@@ -641,6 +643,7 @@ internal fun PaintViewModel.selectSimilar(
     y: Int,
 ) {
     discardTransientTransformSelection()
+    val viewport = infiniteFillViewport()
     val tol = selectionTolerance
     val sampleLayers = selectionSampleLayers
     val expand = selectionExpand
@@ -656,6 +659,7 @@ internal fun PaintViewModel.selectSimilar(
         selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
+        viewport?.setFillViewportLocked()
         ReverieCoreBridge.selectSimilarAt(x, y, tol, sampleLayers, expand, feather, smooth)
         ov = buildSelectionOverlayLocked()
     }
@@ -835,9 +839,9 @@ internal fun PaintViewModel.beginLiveTolerancePreview(
 
     val isFill = tool == Tool.FILL
     val isSimilar = tool == Tool.SELECT_SIMILAR
-    val viewport = if (isFill) infiniteFillViewport() else null
-    val ix = if (isFill) kotlin.math.floor(docX).toInt() else docX.toInt()
-    val iy = if (isFill) kotlin.math.floor(docY).toInt() else docY.toInt()
+    val viewport = infiniteFillViewport()
+    val ix = kotlin.math.floor(docX).toInt()
+    val iy = kotlin.math.floor(docY).toInt()
     val pattern = if (isFill) fillPattern else null
     val patternOp = if (fillCompositeOp == "difference") "diff" else fillCompositeOp
     val opacity = fillOpacity.coerceIn(0.0, 1.0)
@@ -866,8 +870,8 @@ internal fun PaintViewModel.beginLiveTolerancePreview(
         }
     }) {
         if (!liveTolSessionActive) return@runCore
+        viewport?.setFillViewportLocked()
         started = if (isFill) {
-            viewport?.setFillViewportLocked()
             if (pattern != null) {
                 ReverieCoreBridge.beginPatternFillPreview(
                     ix, iy, tol, fillSource, fExpand, fFeather, fCloseGap,

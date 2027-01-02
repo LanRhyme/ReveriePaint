@@ -11,6 +11,7 @@ import androidx.core.graphics.withTranslation
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.core.VectorInkPreview.Companion.STRIDE
+import com.reverie.paint.model.InfiniteTileWindow
 import com.reverie.paint.model.StrokeFilters
 import com.reverie.paint.model.StrokeFinishPath
 import com.reverie.paint.model.StrokeLift
@@ -39,6 +40,7 @@ internal class VectorInkGesture {
     private var docToDpScale = 1f
     private var docW = 1
     private var docH = 1
+    private var infinite = false
     val active get() = length > 0
 
     val showsEditCursor get() = active && mode != VectorInkMode.DRAW
@@ -76,6 +78,7 @@ internal class VectorInkGesture {
         if (mode == VectorInkMode.DRAW) vm.activeSmoothing = vm.effectiveSmoothing
         docW = vm.docWidth.coerceAtLeast(1)
         docH = vm.docHeight.coerceAtLeast(1)
+        infinite = vm.isInfiniteCanvas
         val renderW = vm.displayTiles.drawable()?.grid?.width ?: vm.displayBitmap?.width ?: docW
         scale = (zoom * renderW / docW).coerceAtLeast(.001f)
         docToDpScale = scale / density.coerceAtLeast(.5f)
@@ -135,6 +138,9 @@ internal class VectorInkGesture {
         terminal: Boolean = false,
     ) {
         if (!pos.x.isFinite() || !pos.y.isFinite() || !pressure.isFinite()) return
+        if (infinite && (pos.x < -InfiniteTileWindow.LIMIT || pos.x >= InfiniteTileWindow.LIMIT ||
+                pos.y < -InfiniteTileWindow.LIMIT || pos.y >= InfiniteTileWindow.LIMIT)
+        ) return
         if (mode == VectorInkMode.JOIN && active) {
             length = STRIDE
             path.rewind()
@@ -216,7 +222,7 @@ internal class VectorInkGesture {
     fun draw(canvas: Canvas, imgW: Float, imgH: Float) {
         if (!showsEditCursor) return
         canvas.withTranslation(-imgW * .5f, -imgH * .5f) {
-            canvas.clipRect(0f, 0f, imgW, imgH)
+            if (!infinite) canvas.clipRect(0f, 0f, imgW, imgH)
             canvas.scale(imgW / docW, imgH / docH)
             paint.style = Paint.Style.STROKE
             paint.strokeCap = Paint.Cap.ROUND

@@ -16,17 +16,16 @@ QVector<QPoint> ReverieCore::magneticLasso(const QPoint &from, const QPoint &to,
     if (!image) {
         return {};
     }
-    const int iw = image->width();
-    const int ih = image->height();
-    const int r = qMax(2, radius);
+    const int r = m_infiniteCanvas ? qBound(2, radius, 512) : qMax(2, radius);
     // Search region: bounding box of both points plus a margin, clipped to
     // the document (the magnetic path only ever lives inside the canvas)
     QRect region(QPoint(qMin(from.x(), to.x()), qMin(from.y(), to.y())),
                  QPoint(qMax(from.x(), to.x()), qMax(from.y(), to.y())));
-    region = region.adjusted(-r, -r, r, r).intersected(QRect(0, 0, iw, ih));
+    region = region.adjusted(-r, -r, r, r).intersected(paintingBounds());
     const int rw = region.width();
     const int rh = region.height();
-    if (rw < 3 || rh < 3) {
+    if (rw < 3 || rh < 3 || !region.contains(from) || !region.contains(to) ||
+        (m_infiniteCanvas && qint64(rw) * rh > 2 * 1024 * 1024)) {
         return {from, to};
     }
 
@@ -234,10 +233,8 @@ void ReverieCore::lassoFill(const QVector<QPoint> &points)
     painter.setAntiAliasPolygonFill(true);
     painter.paintPolygon(pts);
 
-    const int iw = image->width();
-    const int ih = image->height();
     QRect bbox(minX - 2, minY - 2, (maxX - minX) + 5, (maxY - minY) + 5);
-    bbox = bbox.intersected(QRect(0, 0, iw, ih));
+    bbox = bbox.intersected(paintingBounds());
     if (!bbox.isEmpty()) {
         device->setDirty(bbox);
         markDirty(bbox);
@@ -299,10 +296,8 @@ void ReverieCore::lassoClear(const QVector<QPoint> &points)
     painter.setAntiAliasPolygonFill(true);
     painter.paintPolygon(pts);
 
-    const int iw = image->width();
-    const int ih = image->height();
     QRect bbox(minX - 2, minY - 2, (maxX - minX) + 5, (maxY - minY) + 5);
-    bbox = bbox.intersected(QRect(0, 0, iw, ih));
+    bbox = bbox.intersected(paintingBounds());
     if (!bbox.isEmpty()) {
         device->setDirty(bbox);
         markDirty(bbox);

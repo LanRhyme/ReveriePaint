@@ -8,6 +8,7 @@
  * ReverieCoreInternal.h, public API in ReverieCore.h)
  * ============================================================ */
 #include "ReverieCoreInternal.h"
+#include "InfiniteEdit.h"
 #include "RenderLockGate.h"
 #include "ReverieCoreUndoStore.h"
 #include "PaintOpTraits.h"
@@ -182,7 +183,7 @@ void ReverieCore::ParallelStrokeJobsExecutor::clearPendingJobs()
 
 void ReverieCore::touchStrokeStart(qreal x, qreal y, qreal pressure, qreal tiltX, qreal tiltY, qreal rotation, qreal timeSeconds)
 {
-    if (m_infiniteCanvas && (x < -131072 || y < -131072 || x >= 131072 || y >= 131072)) return;
+    if (m_infiniteCanvas && !reverie::edit::acceptsPoint(x, y)) return;
     if (!m_document || std::isnan(x) || std::isnan(y) || !std::isfinite(x) || !std::isfinite(y)) {
         return;
     }
@@ -281,7 +282,7 @@ void ReverieCore::touchStrokeStart(qreal x, qreal y, qreal pressure, qreal tiltX
 
 bool ReverieCore::touchStrokeMove(qreal x, qreal y, qreal pressure, qreal tiltX, qreal tiltY, qreal rotation, qreal timeSeconds, bool allowTimeFlush, bool terminal)
 {
-    if (m_infiniteCanvas && (x < -131072 || y < -131072 || x >= 131072 || y >= 131072)) return false;
+    if (m_infiniteCanvas && !reverie::edit::acceptsPoint(x, y)) return false;
     if (!m_drawing || !m_strokeBatchOpen || std::isnan(x) || std::isnan(y) || !std::isfinite(x) || !std::isfinite(y)) {
         return false;
     }

@@ -1672,7 +1672,7 @@ private:
     QVector<QRect> m_liquifyMatQueue;
     // Phase 7: 队列去重键(=(y<<32)|x)。同一行带重复入队会让队列随帧数线性膨胀,
     // 收口时一次性消费就是几百 ms 的尖峰(test17: rebase 峰值 975ms)。
-    QSet<qint64> m_liquifyMatKeys;
+    QSet<quint64> m_liquifyMatKeys;
     // Phase 5 · C3-2: 本次手势是否走"GPU 场一次性落盘"(拖动期不收 dab)。由 Kotlin 侧在
     // liquifyFieldSource 成功后置位; liquifyEnd / liquifyCancel 复位。纯状态, 不改任何几何。
     bool m_liquifyFieldMode = false;
@@ -2226,6 +2226,8 @@ private:
     void ensureFilterBuffers(int width, int height);
 
     QRect m_nextFillViewport;
+    bool prepareInfiniteSample(int x, int y, int sampleLayers, KisPaintDeviceSP target, bool restrictToSelection,
+                               QRect &window, QRect &openLimit, KisPaintDeviceSP &snapshot);
     bool prepareInfiniteFill(int x, int y, int sampleLayers, KisPaintDeviceSP target);
     void applyInfiniteFill(int tolerance, KisPaintDeviceSP target);
     struct FillPreviewSession {
@@ -2249,6 +2251,8 @@ private:
     FillPreviewSession m_fillPreview;
 
     struct SelectionPreviewSession {
+        QRect window, openLimit;
+        KisSelectionSP rawSelection;
         bool active = false;
         bool isSimilar = false;
         int x = 0;
@@ -2265,10 +2269,14 @@ private:
         QVector<quint8> similarSourceBytes;
     };
     SelectionPreviewSession m_selPreview;
+    KisSelectionSP mergedInfiniteSelection(KisSelectionSP before, KisSelectionSP next, int mode) const;
+    KisSelectionSP modifiedInfiniteSelection(KisSelectionSP source, int expand, int smooth, int feather) const;
+    void updateInfiniteSelectionPreview();
 
     // Baseline for non-compounding selection modifiers (expand/contract, smooth, feather)
     bool m_selModBaselineValid = false;
     KisSelectionSP m_selModResultSel;
+    KisSelectionSP m_selModInfiniteBase, m_selModInfiniteBefore;
     QVector<quint8> m_selModBaseMask;
     bool m_selModHasMerge = false;
     int m_selModMergeMode = 0;

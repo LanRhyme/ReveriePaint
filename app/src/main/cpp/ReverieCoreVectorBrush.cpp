@@ -3,6 +3,7 @@
 #include "StrokePaintInfo.h"
 #include "StrokeEndpoint.h"
 #include "ReverieCoreLayerExtras.h"
+#include "InfiniteEdit.h"
 #include <optional>
 #include "VectorInk.h"
 
@@ -65,9 +66,9 @@ void bindTip(const KisPaintOpPresetSP &preset)
 // isolated device for the entire gesture. Only the engine thread touches it.
 class VectorBrushStroke {
 public:
-    VectorBrushStroke(KisImageSP doc, KisPaintOpPresetSP brush, float diameter, QRgb argb,
+    VectorBrushStroke(KisImageSP doc, const QRect &bounds, KisPaintOpPresetSP brush, float diameter, QRgb argb,
                       QColor background, quint32 randomSeed)
-        : image(doc), preset(brush), size(diameter), color(argb), secondary(background),
+        : image(doc), canvas(bounds), preset(brush), size(diameter), color(argb), secondary(background),
           seed(randomSeed), path{argb, {}, {}, {}} {}
 
     bool start(const Point &first);
@@ -75,6 +76,7 @@ public:
     bool capture(Stroke &line, bool bridge);
 
     KisImageSP image;
+    const QRect canvas;
     KisPaintOpPresetSP preset;
     float size;
     QRgb color;
@@ -195,20 +197,12 @@ QRect VectorBrushStroke::advance(const QVector<Point> &points, bool bridge)
     }
     // Scatter and bristle engines can under-report their changed rectangle.
     const int pad = qCeil(size) + 2;
-    span = span.adjusted(-pad, -pad, pad, pad) & image->bounds();
+    span = span.adjusted(-pad, -pad, pad, pad) & canvas;
     if (!preset) {
         // Pixel-reading tools have the same round-line fallback as committed ink.
         path.updateBounds();
         const Drawing draft{{path}};
-        for (int y = span.top(); y <= span.bottom(); y += 512) {
-            for (int x = span.left(); x <= span.right(); x += 512) {
-                const auto rect = span & QRect(x, y, 512, 512);
-                QImage tile(rect.size(), QImage::Format_ARGB32);
-                if (tile.isNull()) throw std::bad_alloc();
-                render(draft, tile, rect.topLeft());
-                output->convertFromQImage(tile, nullptr, x, y);
-            }
-        }
+        if (!renderVectorRegion(draft, output, span)) throw std::bad_alloc();
         painted = points.size();
         return span;
     }
@@ -225,7 +219,7 @@ QRect VectorBrushStroke::advance(const QVector<Point> &points, bool bridge)
         prev = cur;
         if ((painted + 1) % 16 == 0 && painted + 1 < points.size()) changed |= drain();
     }
-    return (changed | drain() | span) & image->bounds();
+    return (changed | drain() | span) & canvas;
 }
 
 bool VectorBrushStroke::capture(Stroke &line, bool bridge)
@@ -239,29 +233,32 @@ bool VectorBrushStroke::capture(Stroke &line, bool bridge)
         painter->paintAt(reverie::makePaintInfo(tip, 0., random, perStroke));
         drain();
     }
-    const QRect bounds = target->exactBounds() & image->bounds();
+    const QRect bounds = target->exactBounds() & canvas;
     if (bounds.isEmpty()) return false;
+    const auto occupied = target->region().toQRegion().intersected(bounds);
     if (indirect) {
         KisPainter merge(output);
         merge.setCompositeOpId(QStringLiteral("normal"));
         merge.setOpacityF(opacity);
-        merge.bitBlt(bounds.topLeft(), target, bounds);
+        reverie::sparse::forEachBlock(occupied, [&](const QRect &r) {
+            merge.bitBlt(r.topLeft(), target, r);
+        });
         merge.end();
     }
-    const auto occupied = output->region().toQRegion();
-    for (int y = bounds.y(); y <= bounds.bottom(); y += TileSide) {
-        for (int x = bounds.x(); x <= bounds.right(); x += TileSide) {
-            const auto rect = bounds & QRect(x, y, TileSide, TileSide);
-            if (!occupied.intersects(rect)) continue;
-            QImage tile(rect.size(), QImage::Format_ARGB32);
-            if (tile.isNull()) return false;
-            if (output->pixelSize() == 4 && output->colorSpace() == KoColorSpaceRegistry::instance()->rgb8()) {
-                output->readBytes(tile.bits(), x, y, rect.width(), rect.height());
-            } else {
-                tile = output->convertToQImage(nullptr, x, y, rect.width(), rect.height())
-                           .convertToFormat(QImage::Format_ARGB32);
+    for (const auto &part : occupied) {
+        for (int y = part.y(); y <= part.bottom(); y += TileSide) {
+            for (int x = part.x(); x <= part.right(); x += TileSide) {
+                const auto rect = part & QRect(x, y, TileSide, TileSide);
+                QImage tile(rect.size(), QImage::Format_ARGB32);
+                if (tile.isNull()) return false;
+                if (output->pixelSize() == 4 && output->colorSpace() == KoColorSpaceRegistry::instance()->rgb8()) {
+                    output->readBytes(tile.bits(), x, y, rect.width(), rect.height());
+                } else {
+                    tile = output->convertToQImage(nullptr, x, y, rect.width(), rect.height())
+                               .convertToFormat(QImage::Format_ARGB32);
+                }
+                appendPatch(line.ink, tile, rect.topLeft());
             }
-            appendPatch(line.ink, tile, rect.topLeft());
         }
     }
     return !line.ink.isEmpty();
@@ -273,6 +270,8 @@ bool ReverieCore::previewVectorInk(quint64 id, quint64 gestureId, const float *s
     const bool trimming = action == Trim;
     const bool erasing = action == Erase;
     if (action != Draw && !trimming && !erasing) return false;
+    if (m_infiniteCanvas && (count > MaxSamples || !reverie::edit::acceptsPath(samples, count, SampleStride)))
+        return false;
     if (action == Draw && !qAlpha(color)) return false;
     if (!(radius >= .05f && radius <= 10000)) return false;
     const int index = m_currentLayer;
@@ -288,7 +287,7 @@ bool ReverieCore::previewVectorInk(quint64 id, quint64 gestureId, const float *s
             preset = m_brushPreset->clone().dynamicCast<KisPaintOpPreset>();
             if (!preset || !preset->valid() || !preset->settings()) return false;
         }
-        m_vectorPreview = std::make_shared<VectorBrushStroke>(m_document, preset, size, color,
+        m_vectorPreview = std::make_shared<VectorBrushStroke>(m_document, paintingBounds(), preset, size, color,
             m_brushSecondaryColor, QRandomGenerator::global()->generate());
         m_vectorPreview->gesture = gestureId;
         m_vectorPreview->owner = e.node;
@@ -310,7 +309,7 @@ bool ReverieCore::previewVectorInk(quint64 id, quint64 gestureId, const float *s
     live->received += count;
     QRect changed;
     if (erasing) {
-        const QRect canvas = m_document->bounds();
+        const QRect canvas = live->canvas;
         auto dev = layerPaintDeviceFor(e);
         if (!dev || !live->eraser->advance(live->path.points, canvas)) return false;
         if (!live->target) {
@@ -336,7 +335,7 @@ bool ReverieCore::previewVectorInk(quint64 id, quint64 gestureId, const float *s
         }
     } else if (trimming) {
         if (live->trimRadius != radius || !live->trim->advance(live->path.points, changed)) return false;
-        changed &= m_document->bounds();
+        changed &= live->canvas;
         if (changed.isEmpty()) return true;
         if (!live->target) {
             auto dev = layerPaintDeviceFor(e);
@@ -366,7 +365,7 @@ Snapshot finishVectorTrim(const std::shared_ptr<VectorBrushStroke> &live, const 
         !appendSamples(live->path, samples + live->received * SampleStride, count - live->received,
                        live->size, false)) return {};
     if (localErase) {
-        const auto canvas = live->image->bounds();
+        const auto canvas = live->canvas;
         if (!live->eraser->advance(live->path.points, canvas)) return {};
         auto after = std::make_shared<Drawing>();
         const auto region = live->eraser->region(vectorSelectionRegion(live->selection, canvas));
@@ -420,7 +419,8 @@ KisPaintLayer *ReverieCore::attachVectorPreview()
 }
 
 bool paintVectorBrush(Stroke &line, bool bridge, const Drawing &before, const KisPaintOpPresetSP &active,
-                      const KisResourcesInterfaceSP &resources, KisImageSP image, float size, const QColor &secondary,
+                      const KisResourcesInterfaceSP &resources, KisImageSP image, const QRect &canvas,
+                      float size, const QColor &secondary,
                       const std::shared_ptr<VectorBrushStroke> &live)
 {
     if (!image || line.points.isEmpty()) return false;
@@ -469,7 +469,7 @@ bool paintVectorBrush(Stroke &line, bool bridge, const Drawing &before, const Ki
     // draw needs a fresh brush, so random dabs never restart on pen-up.
     auto session = live;
     if (!session) {
-        session = std::make_shared<VectorBrushStroke>(image, preset, size, line.color, background, seed);
+        session = std::make_shared<VectorBrushStroke>(image, canvas, preset, size, line.color, background, seed);
         if (!session->start(line.points.first())) return false;
     }
     session->advance(line.points, bridge);

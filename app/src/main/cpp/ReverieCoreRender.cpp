@@ -11,6 +11,7 @@
 #include <KisRegion.h>
 #include <QRegion>
 #include "ReverieCoreInternal.h"
+#include "InfiniteEdit.h"
 #include "LayerMotion.h"
 #include "PixelAlpha.h"
 #include "ReverieCoreLayerExtras.h"
@@ -901,8 +902,19 @@ bool ReverieCore::renderTileToBuffer(quint8 *buffer, int bufW, int bufH, int doc
 // seed together, then translate just the mask back. Never move the actual layer.
 bool ReverieCore::prepareInfiniteFill(int x, int y, int sampleLayers, KisPaintDeviceSP target)
 {
+    auto &session = m_fillPreview;
+    session.affected = {};
+    return prepareInfiniteSample(x, y, sampleLayers, target, true, session.fillWindow,
+                                 session.openLimit, session.srcSnapshot);
+}
+
+bool ReverieCore::prepareInfiniteSample(int x, int y, int sampleLayers, KisPaintDeviceSP target,
+                                        bool restrictToSelection, QRect &window, QRect &openLimit,
+                                        KisPaintDeviceSP &snapshot)
+{
     constexpr int side = 4096;
-    const QRect domain(-131072, -131072, 262144, 262144);
+    constexpr int limit = reverie::edit::InputLimit;
+    const QRect domain(-limit, -limit, 2 * limit, 2 * limit);
     const QRect viewport = m_nextFillViewport.intersected(domain);
     m_nextFillViewport = {};
     if (!domain.contains(x, y)) return false;
@@ -915,13 +927,11 @@ bool ReverieCore::prepareInfiniteFill(int x, int y, int sampleLayers, KisPaintDe
         return QRect(start(r.left(), r.right(), x), start(r.top(), r.bottom(), y),
                      qMin(side, r.width()), qMin(side, r.height()));
     };
-    auto &session = m_fillPreview;
-    session.affected = {};
-    session.openLimit = bounded(viewport.contains(x, y) ? viewport : QRect(x - 512, y - 512, 1024, 1024));
-    if (m_selection) {
+    openLimit = bounded(viewport.contains(x, y) ? viewport : QRect(x - 512, y - 512, 1024, 1024));
+    if (restrictToSelection && m_selection) {
         const QRect selected = m_selection->selectedExactRect().intersected(domain);
         if (selected.isEmpty()) return false;
-        if (selected.contains(x, y)) session.openLimit = bounded(selected);
+        if (selected.contains(x, y)) openLimit = bounded(selected);
     }
     const QRect nearby(x - side, y - side, 2 * side, 2 * side);
     QRect ink;
@@ -944,8 +954,7 @@ bool ReverieCore::prepareInfiniteFill(int x, int y, int sampleLayers, KisPaintDe
     }
 
     // Include off-screen outlines, but constrain open areas to the visible document footprint.
-    const QRect window = bounded((ink | session.openLimit).adjusted(-8, -8, 8, 8).intersected(domain));
-    session.fillWindow = window;
+    window = bounded((ink | openLimit).adjusted(-8, -8, 8, 8).intersected(domain));
     if (sampleLayers == SampleAll) {
         src = new KisPaintDevice(m_document->colorSpace());
         src->setDefaultPixel(m_document->defaultProjectionColor());
@@ -955,7 +964,7 @@ bool ReverieCore::prepareInfiniteFill(int x, int y, int sampleLayers, KisPaintDe
         src = new KisPaintDevice(*src);
     }
     src->moveTo(src->x() - window.x(), src->y() - window.y());
-    session.srcSnapshot = src;
+    snapshot = src;
     return true;
 }
 

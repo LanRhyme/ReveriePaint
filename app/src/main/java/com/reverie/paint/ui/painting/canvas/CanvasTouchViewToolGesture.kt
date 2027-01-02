@@ -23,6 +23,7 @@ import com.reverie.paint.model.*
 import com.reverie.paint.model.plugin.PluginManifest
 import com.reverie.paint.ui.theme.parseColor
 import kotlin.math.atan2
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -2439,7 +2440,7 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
                 val currentScale = maxOf(0.001f, canvasZoom * canvasFitScale)
                 if (dragDist < (12f * density) / currentScale) {
                     wandFlash?.value = firstDocPos
-                    v.selectContiguous(firstDocPos.x.toInt(), firstDocPos.y.toInt())
+                    v.selectContiguous(floor(firstDocPos.x).toInt(), floor(firstDocPos.y).toInt())
                 }
             }
         }
@@ -2458,7 +2459,7 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
                 val currentScale = maxOf(0.001f, canvasZoom * canvasFitScale)
                 if (dragDist < (12f * density) / currentScale) {
                     wandFlash?.value = firstDocPos
-                    v.selectSimilar(firstDocPos.x.toInt(), firstDocPos.y.toInt())
+                    v.selectSimilar(floor(firstDocPos.x).toInt(), floor(firstDocPos.y).toInt())
                 }
             }
         }

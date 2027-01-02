@@ -8,6 +8,24 @@
 
 namespace reverie::edit {
 
+// Brush centres match the navigable range. paintingBounds() leaves extra
+// space for the footprint of a brush straddling the outermost pixel.
+inline constexpr int InputLimit = 131072;
+
+inline bool acceptsPoint(qreal x, qreal y)
+{
+    return x >= -InputLimit && x < InputLimit && y >= -InputLimit && y < InputLimit;
+}
+
+inline bool acceptsPath(const float *samples, int count, int stride)
+{
+    if (!samples || count <= 0) return false;
+    for (int i = 0; i < count; ++i) {
+        if (!acceptsPoint(samples[i * stride], samples[i * stride + 1])) return false;
+    }
+    return true;
+}
+
 // A selection's bounding box may contain billions of empty pixels between marks.
 // Krita's clearSelection() would allocate writable tiles across the entire box.
 inline QRegion occupied(KisPaintDeviceSP device, const QRect &bounds, KisSelectionSP selection = {})

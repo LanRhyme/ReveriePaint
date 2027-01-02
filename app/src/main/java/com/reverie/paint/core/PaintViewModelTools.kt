@@ -1417,7 +1417,8 @@ internal fun PaintViewModel.liquifyBegin() {
     // Phase 2B: 每次手势开始时定一次"预览由谁画"(GPU 覆盖层 / 引擎侧 CPU 叠加), 并显式写进
     // 引擎 —— 这样 property 与 Kotlin 侧判定即使不一致, 也不会两边都不画。
     val only = this.layers.lastOrNull { it.visible }
-    val allowHostDraw = layers.size == 1 && only != null && only.index == currentLayerIndex &&
+    // The GPU field covers only the initial frame. Infinite tiles use the sparse native field.
+    val allowHostDraw = !isInfiniteCanvas && layers.size == 1 && only != null && only.index == currentLayerIndex &&
         this.layers.none { it.nodeType >= 10 || it.clipped || it.isGroup } &&
         only.visible && only.depth == 0 && only.nodeType == 0 && !only.isGroup && !only.isStrokeLayer &&
         !only.locked && !only.isBackground && !only.clipped && !only.alphaLocked && only.opacity == 1.0 &&

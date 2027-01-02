@@ -31,16 +31,21 @@ public:
     struct SamplingCache {
         std::array<uint64_t, 64> keys;
         std::array<const Point *, 64> points = {};
-        SamplingCache() { keys.fill(UINT64_MAX); }
+        // (-1, -1) packs to UINT64_MAX. INT32_MIN cannot be a tile index.
+        SamplingCache() { keys.fill(uint64_t(1) << 63); }
     };
 
-    void reset(int width = 0, int height = 0, int step = 1) {
+    void reset(int width = 0, int height = 0, int step = 1, int left = 0, int top = 0) {
         m_width = width;
         m_height = height;
         m_step = std::max(1, step);
         m_invStep = 1.f / float(m_step);
-        m_maxFieldX = m_width > 0 ? float((m_width + m_step - 1) / m_step - 1) : 0.f;
-        m_maxFieldY = m_height > 0 ? float((m_height + m_step - 1) / m_step - 1) : 0.f;
+        // Keep nodes in document space. Translating all samples by a large
+        // positive offset would sacrifice subpixel precision around the origin.
+        m_minFieldX = std::floor(double(left) / m_step);
+        m_minFieldY = std::floor(double(top) / m_step);
+        m_maxFieldX = std::floor((double(left) + width - 1) / m_step);
+        m_maxFieldY = std::floor((double(top) + height - 1) / m_step);
         m_tiles.clear();
         m_scratch.clear();
         m_rowSpan.clear();
@@ -49,9 +54,9 @@ public:
     Point sample(float x, float y, SamplingCache *cache = nullptr) const {
         // Clamp the field at the document edge, never at a temporary cache edge.
         if (m_width <= 0 || m_height <= 0) return {};
-        x = std::clamp(x * m_invStep - .5f, 0.f, m_maxFieldX);
-        y = std::clamp(y * m_invStep - .5f, 0.f, m_maxFieldY);
-        const int ix = int(x), iy = int(y);
+        x = std::clamp(x * m_invStep - .5f, m_minFieldX, m_maxFieldX);
+        y = std::clamp(y * m_invStep - .5f, m_minFieldY, m_maxFieldY);
+        const int ix = int(std::floor(x)), iy = int(std::floor(y));
         const float fx = x - ix, fy = y - iy;
         // Almost all bilinear footprints remain within one tile: one hash lookup, not four.
         const int lx = ix & (TileSide - 1);
@@ -157,12 +162,10 @@ private:
     }
     void dab(float cx, float cy, float dx, float dy, float gain, float radius, int mode,
              bool professional, float hardness, bool smooth) {
-        const int maxNodeX = (m_width + m_step - 1) / m_step - 1;
-        const int maxNodeY = (m_height + m_step - 1) / m_step - 1;
-        const int x0 = std::max(0, int(std::floor((cx - radius) * m_invStep - .5f)));
-        const int y0 = std::max(0, int(std::floor((cy - radius) * m_invStep - .5f)));
-        const int x1 = std::min(maxNodeX, int(std::ceil((cx + radius) * m_invStep - .5f)));
-        const int y1 = std::min(maxNodeY, int(std::ceil((cy + radius) * m_invStep - .5f)));
+        const int x0 = int(std::max(m_minFieldX, std::floor((cx - radius) * m_invStep - .5f)));
+        const int y0 = int(std::max(m_minFieldY, std::floor((cy - radius) * m_invStep - .5f)));
+        const int x1 = int(std::min(m_maxFieldX, std::ceil((cx + radius) * m_invStep - .5f)));
+        const int y1 = int(std::min(m_maxFieldY, std::ceil((cy + radius) * m_invStep - .5f)));
         if (x1 < x0 || y1 < y0) return;
         const int width = x1 - x0 + 1;
         const int rows = y1 - y0 + 1;
@@ -206,7 +209,7 @@ private:
             }
             m_rowSpan[size_t(y - y0)] = {rx0, rx1};
             if (rx1 < rx0) continue;
-            Point *scratchRow = m_scratch.data() + size_t(y - y0) * width - x0;
+            Point *scratchRow = m_scratch.data() + size_t(y - y0) * width;
             for (int x = rx0; x <= rx1; ++x) {
                 const float px = (x + .5f) * stepF;
                 const float rx = px - cx;
@@ -222,7 +225,7 @@ private:
                     t = 1.f - r * r * (3.f - 2.f * r);
                 }
                 if (t <= 0.f) {
-                    scratchRow[x] = node(x, y, &cache);
+                    scratchRow[x - x0] = node(x, y, &cache);
                     continue;
                 }
                 float vx, vy;
@@ -244,17 +247,17 @@ private:
                     vy = ry - (rx * s + ry * c);
                 }
                 const Point old = sample(px - vx, py - vy, &cache);
-                scratchRow[x] = {vx + old.x * retain, vy + old.y * retain};
+                scratchRow[x - x0] = {vx + old.x * retain, vy + old.y * retain};
             }
         }
         // Publish contiguous tile rows within each row's circle span.
         for (int y = y0; y <= y1; ++y) {
             const auto span = m_rowSpan[size_t(y - y0)];
             const int rx0 = span.first, rx1 = span.second;
-            const Point *scratchRow = m_scratch.data() + size_t(y - y0) * width - x0;
+            const Point *scratchRow = m_scratch.data() + size_t(y - y0) * width;
             for (int x = rx0; x <= rx1;) {
                 const int end = std::min(rx1 + 1, ((x >> 5) + 1) * TileSide);
-                const Point *from = scratchRow + x;
+                const Point *from = scratchRow + (x - x0);
                 const uint64_t tk = key(x, y);
                 auto it = m_tiles.find(tk);
                 if (it == m_tiles.end()) {
@@ -272,7 +275,8 @@ private:
     }
 
     int m_width = 0, m_height = 0, m_step = 1;
-    float m_invStep = 1.f, m_maxFieldX = 0.f, m_maxFieldY = 0.f;
+    float m_invStep = 1.f;
+    float m_minFieldX = 0.f, m_minFieldY = 0.f, m_maxFieldX = 0.f, m_maxFieldY = 0.f;
     std::unordered_map<uint64_t, Tile> m_tiles;
     std::vector<Point> m_scratch;
     std::vector<std::pair<int, int>> m_rowSpan;
