@@ -17,7 +17,7 @@ class WacomPenButtonsTest {
     private val pen = WacomPenButtons()
 
     @Test
-    fun `only affected Wacom devices opt into chord decoding`() {
+    fun `only affected Wacom devices opt into Pro Pen decoding`() {
         assertTrue(WacomPenButtons.matches("Wacom HID 422 Pen", "DTH"))
         assertTrue(WacomPenButtons.matches("Wacom Pro Pen 3", ""))
         assertTrue(WacomPenButtons.matches("Virtual", "MovinkPad Pro 14"))
@@ -41,8 +41,61 @@ class WacomPenButtonsTest {
         assertEquals(PRIMARY, pen.active)
         pen.onKey(308, false)
         assertNull(pen.active)
-        pen.onKey(310, true)
+    }
+
+    @Test
+    fun `third key and direct motion share one press in both release orders and exclude the tail`() {
+        pen.onKey(311, true)
         assertNull(pen.active)
+        pen.onKey(310, true)
+        assertEquals(TERTIARY, pen.active)
+        pen.onMotion(4)
+        pen.onKey(310, false)
+        assertEquals(TERTIARY, pen.active)
+        pen.onMotion(0)
+        assertNull(pen.active)
+        pen.onMotion(4)
+        pen.onKey(310, true)
+        pen.onMotion(0)
+        assertEquals(TERTIARY, pen.active)
+        pen.onKey(310, false)
+        assertNull(pen.active)
+    }
+
+    @Test
+    fun `direct tertiary works as the very first hover tip or action button without a stylus bit`() {
+        assertEquals(TERTIARY, pen.preview(0x05))
+        assertNull(pen.active)
+        pen.onMotion(0x04)
+        assertEquals(TERTIARY, pen.active)
+        pen.onMotion(0x05)
+        assertEquals(TERTIARY, pen.active)
+        pen.onMotion(1)
+        assertNull(pen.active)
+        for (state in listOf(0, 4)) {
+            pen.onMotion(state, ACTION_BUTTON_PRESS, 4)
+            assertEquals(TERTIARY, pen.active)
+            pen.onMotion(state, ACTION_BUTTON_RELEASE, 4)
+            assertNull(pen.active)
+        }
+        pen.onMotion(0x40)
+        assertEquals(SECONDARY, pen.active)
+    }
+
+    @Test
+    fun `a trailing mirror stays secondary and does not affect the next direct third click`() {
+        pen.onMotion(0x44)
+        assertEquals(SECONDARY, pen.active)
+        assertEquals(SECONDARY, pen.preview(4))
+        pen.onMotion(4)
+        assertEquals(SECONDARY, pen.active)
+        pen.onMotion(0)
+        assertNull(pen.active)
+        pen.onMotion(4)
+        assertEquals(TERTIARY, pen.active)
+        pen.reset()
+        pen.onMotion(0x22)
+        assertEquals(PRIMARY, pen.active)
     }
 
     @Test
@@ -62,9 +115,9 @@ class WacomPenButtonsTest {
 
     @Test
     fun `motion alone recognizes mirrored and mouse reports without treating tip as a side button`() {
-        assertEquals(0, WacomPenButtons.motionBits(1, 0, 0))
-        assertEquals(64, WacomPenButtons.motionBits(64 or 4, 7, 0))
-        assertEquals(96, WacomPenButtons.motionBits(6, 7, 0))
+        assertNull(pen.preview(1))
+        assertEquals(SECONDARY, pen.preview(64 or 4, 7))
+        assertEquals(TERTIARY, pen.preview(6, 7))
         pen.onMotion(32, ACTION_BUTTON_PRESS, 64)
         assertEquals(TERTIARY, pen.active)
         pen.onMotion(96, ACTION_BUTTON_RELEASE, 32)
@@ -79,7 +132,12 @@ class WacomPenButtonsTest {
             for (edgeOnly in listOf(true, false)) for (firstUp in listOf(a, b)) {
                 val lastUp = if (firstUp == a) b else a
                 pen.onMotion(if (edgeOnly) 0 else a, ACTION_BUTTON_PRESS, a)
-                assertEquals(if (a == 32 || a == 2) PRIMARY else SECONDARY, pen.active)
+                val expected = when (a) {
+                    4 -> TERTIARY
+                    64 -> SECONDARY
+                    else -> PRIMARY
+                }
+                assertEquals(expected, pen.active)
                 pen.onMotion(if (edgeOnly) 0 else b, ACTION_BUTTON_PRESS, b)
                 assertEquals(TERTIARY, pen.active)
                 pen.onMotion(if (edgeOnly) 0 else lastUp, ACTION_BUTTON_RELEASE, firstUp)
@@ -116,6 +174,14 @@ class WacomPenButtonsTest {
         assertNull(pen.active)
         pen.onMotion(64 or 4, ACTION_BUTTON_PRESS, 4)
         assertEquals(SECONDARY, pen.active)
+        pen.onMotion(0, ACTION_BUTTON_RELEASE, 4)
+        assertNull(pen.active)
+        pen.onMotion(0x44, ACTION_BUTTON_PRESS, 0x40)
+        pen.onMotion(4, ACTION_BUTTON_RELEASE, 0x40)
+        assertEquals(SECONDARY, pen.active)
+        pen.onMotion(0, ACTION_BUTTON_RELEASE, 4)
+        assertNull(pen.active)
+        pen.onMotion(0x44, ACTION_BUTTON_PRESS, 0x40)
         pen.onMotion(0, ACTION_BUTTON_RELEASE, 4)
         assertNull(pen.active)
     }

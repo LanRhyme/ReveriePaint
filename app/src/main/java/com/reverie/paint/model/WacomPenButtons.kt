@@ -10,7 +10,7 @@ import com.reverie.paint.model.GenericStylusProtocol.BUTTON_STYLUS_SECONDARY
 import com.reverie.paint.model.GenericStylusProtocol.BUTTON_TERTIARY
 import com.reverie.paint.model.GenericStylusProtocol.STYLUS_SPECIFIC_MASK
 
-/** Pro Pen 3 on MovinkPad reports barrel 3 as overlapping 308 + 309 (#364). */
+/** Pro Pen 3 can report barrel 3 as a chord (#364, #377) or directly as BUTTON_TERTIARY (#400). */
 internal class WacomPenButtons {
     companion object {
         fun isProPen(name: String?): Boolean =
@@ -25,21 +25,19 @@ internal class WacomPenButtons {
             return movink && name.contains("Wacom", ignoreCase = true)
         }
 
-        fun motionBits(state: Int, action: Int, button: Int): Int {
-            val bits = when (action) {
-                ACTION_BUTTON_PRESS -> state or button
-                ACTION_BUTTON_RELEASE -> state and button.inv()
-                else -> state
-            }
-            // Some drivers mirror the stylus bits into mouse bits on the same report.
-            if ((bits or button) and STYLUS_SPECIFIC_MASK != 0) return bits and STYLUS_SPECIFIC_MASK
-            return (bits and (BUTTON_SECONDARY or BUTTON_TERTIARY)) shl 4
+        private fun motionBits(bits: Int, stylusReport: Boolean): Int {
+            // Stylus reports take precedence over their mouse mirrors (0x22 and 0x44).
+            if (stylusReport) return bits and STYLUS_SPECIFIC_MASK
+            // Preserve 0x04 as a separate bit, even on the very first event from this pen.
+            val primary = if (bits and BUTTON_SECONDARY != 0) BUTTON_STYLUS_PRIMARY else 0
+            return primary or (bits and BUTTON_TERTIARY)
         }
     }
 
     private var keys = 0
     private var motion = 0
     private var pressedButtons = 0
+    private var secondaryMirror = false
     var active: GenericButtonKind? = null
         private set
 
@@ -47,6 +45,7 @@ internal class WacomPenButtons {
         val bit = when (code) {
             GenericStylusProtocol.KEYCODE_STYLUS_BUTTON_PRIMARY -> BUTTON_STYLUS_PRIMARY
             GenericStylusProtocol.KEYCODE_STYLUS_BUTTON_SECONDARY -> BUTTON_STYLUS_SECONDARY
+            GenericStylusProtocol.KEYCODE_STYLUS_BUTTON_TERTIARY -> BUTTON_TERTIARY
             else -> return
         }
         keys = if (down) keys or bit else keys and bit.inv()
@@ -62,12 +61,17 @@ internal class WacomPenButtons {
         decode(state, action, button, commit = false)
 
     private fun decode(state: Int, action: Int, button: Int, commit: Boolean): GenericButtonKind? {
-        val snapshot = motionBits(state, action, button)
-        val edge = if (state and STYLUS_SPECIFIC_MASK != 0) {
-            button and STYLUS_SPECIFIC_MASK
-        } else {
-            motionBits(button, 0, 0)
+        val raw = when (action) {
+            ACTION_BUTTON_PRESS -> state or button
+            ACTION_BUTTON_RELEASE -> state and button.inv()
+            else -> state
         }
+        // A mirrored 0x44 can lose its 0x40 before the mouse bit clears. Keep it on side 2.
+        val mirror = raw and BUTTON_TERTIARY != 0 &&
+            (secondaryMirror || (state or button) and BUTTON_STYLUS_SECONDARY != 0)
+        val stylusReport = (state or button) and STYLUS_SPECIFIC_MASK != 0 || secondaryMirror
+        val snapshot = motionBits(if (mirror) raw or BUTTON_STYLUS_SECONDARY else raw, stylusReport)
+        val edge = motionBits(button, stylusReport)
         // Some reports carry only the changed button. Preserve explicit downs until their matching ups.
         val pressed = when {
             action == ACTION_BUTTON_PRESS && edge != 0 -> pressedButtons or edge
@@ -79,6 +83,7 @@ internal class WacomPenButtons {
         val released = if (action == ACTION_BUTTON_RELEASE) edge else 0
         val next = classify(bits, released)
         if (commit) {
+            secondaryMirror = mirror
             pressedButtons = pressed
             motion = bits
             active = next
@@ -93,7 +98,8 @@ internal class WacomPenButtons {
         val seen = if (bits == 0) mask else mask or motion or released
         return when {
             mask == 0 -> null
-            seen == STYLUS_SPECIFIC_MASK || active == GenericButtonKind.TERTIARY -> GenericButtonKind.TERTIARY
+            seen and BUTTON_TERTIARY != 0 || seen == STYLUS_SPECIFIC_MASK ||
+                active == GenericButtonKind.TERTIARY -> GenericButtonKind.TERTIARY
             mask == BUTTON_STYLUS_PRIMARY -> GenericButtonKind.PRIMARY
             else -> GenericButtonKind.SECONDARY
         }
@@ -103,6 +109,7 @@ internal class WacomPenButtons {
         keys = 0
         motion = 0
         pressedButtons = 0
+        secondaryMirror = false
         active = null
     }
 }

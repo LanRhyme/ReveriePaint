@@ -34,7 +34,7 @@ import java.util.EnumSet
  * 支持标准 Android / Wacom EMR / Ugee / XP-Pen / Huion / USI / 蓝牙 HID 手写笔。
  *
  * 完整支持:
- * - 第一、第二、第三侧键 / 尾键 (KeyEvent 与 MotionEvent 双通道自动防重)
+ * - 三个侧键 (KeyEvent 与 MotionEvent 双通道自动防重) 和独立尾键
  * - 主侧键双击、笔身独立双击手势与悬空长按
  * - 按住侧键临时切换橡皮擦及松键动作抑制
  * - 未映射为本地动作的按键透传全局快捷键系统
@@ -146,10 +146,11 @@ class GenericStylusAdapter : StylusBrandAdapter {
             GenericStylusSlot.PRIMARY -> GenericButtonKind.PRIMARY
             GenericStylusSlot.SECONDARY -> GenericButtonKind.SECONDARY
             GenericStylusSlot.TERTIARY -> GenericButtonKind.TERTIARY
+            GenericStylusSlot.TAIL -> GenericButtonKind.TAIL
             GenericStylusSlot.DOUBLE_TAP -> return false
         }
-        if ((event.keyCode == KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY ||
-                event.keyCode == KeyEvent.KEYCODE_STYLUS_BUTTON_SECONDARY) && usesWacomButtons(event.deviceId)
+        if (event.keyCode in KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY..KeyEvent.KEYCODE_STYLUS_BUTTON_TERTIARY &&
+            usesWacomButtons(event.deviceId)
         ) {
             if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return false
             val previous = wacom.active
@@ -358,6 +359,7 @@ class GenericStylusAdapter : StylusBrandAdapter {
         GenericButtonKind.PRIMARY -> vm.genericPrimaryButtonAction
         GenericButtonKind.SECONDARY -> vm.genericSecondaryButtonAction
         GenericButtonKind.TERTIARY -> vm.genericTertiaryButtonAction
+        GenericButtonKind.TAIL -> vm.physicalButtons.pen(kind).click
     }
 
     private fun cancelPending(kind: GenericButtonKind) {

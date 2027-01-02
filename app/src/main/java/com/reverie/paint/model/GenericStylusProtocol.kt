@@ -8,7 +8,8 @@ package com.reverie.paint.model
  * 通用触控手写笔逻辑输入槽位:
  * - [PRIMARY]: 第一侧键 (下侧键 / Barrel 1)
  * - [SECONDARY]: 第二侧键 (上侧键 / Barrel 2)
- * - [TERTIARY]: 第三侧键或尾部按键 (Barrel 3 / Tail)
+ * - [TERTIARY]: 第三侧键 (Barrel 3)
+ * - [TAIL]: 独立尾键
  * - [DOUBLE_TAP]: 独立硬件笔身双击手势键码
  */
 enum class GenericStylusSlot {
@@ -16,6 +17,7 @@ enum class GenericStylusSlot {
     SECONDARY,
     TERTIARY,
     DOUBLE_TAP,
+    TAIL,
 }
 
 /** 物理按键追踪通道 (与按钮状态机一一对应)。 */
@@ -23,6 +25,7 @@ enum class GenericButtonKind {
     PRIMARY,
     SECONDARY,
     TERTIARY,
+    TAIL,
 }
 
 /**
@@ -124,6 +127,7 @@ object GenericStylusProtocol {
     ): Boolean {
         val isPressAction = actionMasked == ACTION_BUTTON_PRESS
         return when (kind) {
+            GenericButtonKind.TAIL -> false // Key 311 only. The eraser tip is a tool, not a button.
             GenericButtonKind.PRIMARY -> if (useStylusChannel) {
                 (buttonState and BUTTON_STYLUS_PRIMARY) != 0 ||
                     (isPressAction && actionButton == BUTTON_STYLUS_PRIMARY)
@@ -162,6 +166,7 @@ object GenericStylusProtocol {
     ): Boolean {
         if (actionMasked != ACTION_BUTTON_RELEASE) return false
         return when (kind) {
+            GenericButtonKind.TAIL -> false
             GenericButtonKind.PRIMARY -> if (useStylusChannel) {
                 actionButton == BUTTON_STYLUS_PRIMARY
             } else {
@@ -206,8 +211,9 @@ object GenericStylusProtocol {
         KEYCODE_LINUX_STYLUS_ALT_2,
         -> GenericStylusSlot.SECONDARY
 
+        KEYCODE_STYLUS_BUTTON_TAIL -> GenericStylusSlot.TAIL
+
         KEYCODE_STYLUS_BUTTON_TERTIARY,
-        KEYCODE_STYLUS_BUTTON_TAIL,
         KEYCODE_BUTTON_3,
         KEYCODE_BUTTON_4,
         KEYCODE_BUTTON_C,

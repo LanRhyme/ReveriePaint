@@ -3089,7 +3089,7 @@
     <string name="stylus_generic_key_mapping">Buttons &amp; Double-Tap Mappings</string>
     <string name="stylus_generic_primary_action">Button 1 Single-Click (Barrel 1)</string>
     <string name="stylus_generic_secondary_action">Button 2 Single-Click (Barrel 2)</string>
-    <string name="stylus_generic_tertiary_action">Button 3 / Tail Click (Barrel 3 / Tail)</string>
+    <string name="stylus_generic_tertiary_action">Button 3 Click (Barrel 3)</string>
     <string name="stylus_generic_double_tap_action">Barrel Double-Tap / Button 1 Double-Click</string>
     <string name="stylus_generic_long_press_action">Button 1 Hover Long-Press</string>
     <string name="stylus_generic_hold_eraser">Hold Side Button to Erase</string>
@@ -5831,7 +5831,8 @@
     <string name="button_common">Common</string>
     <string name="button_first">Side 1</string>
     <string name="button_second">Side 2</string>
-    <string name="button_tail">3 / Tail</string>
+    <string name="button_third">Side 3</string>
+    <string name="button_tail">Tail</string>
     <string name="button_up">Volume +</string>
     <string name="button_down">Volume −</string>
     <string name="button_click">Click</string>

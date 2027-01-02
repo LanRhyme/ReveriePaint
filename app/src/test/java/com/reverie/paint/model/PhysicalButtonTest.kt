@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -9,6 +10,33 @@ import org.junit.Test
 
 class PhysicalButtonTest {
     private val binding = ButtonMapping(click = "undo", doubleClick = "redo", hold = "pan", hover = "tool_picker")
+
+    @Test
+    fun `old shared third and tail gestures survive the split and can be changed independently`() {
+        val old = JSONObject("""{"TERTIARY":{"double":"redo","hold":"pan","hover":"tool_picker"}}""")
+        val buttons = PenButtonMappings.read(old, "undo", "erase").toMutableList()
+        val third = GenericButtonKind.TERTIARY.ordinal
+        val tail = GenericButtonKind.TAIL.ordinal
+        assertEquals(binding, buttons[tail])
+        assertEquals(binding, buttons[third].copy(click = "undo"))
+
+        buttons[third] = ButtonMapping(hold = "picker")
+        val saved = JSONObject()
+        PenButtonMappings.write(saved, buttons)
+        assertFalse(saved.getJSONObject("TERTIARY").has("click"))
+        val restored = PenButtonMappings.read(saved, "redo", "none").toMutableList()
+        assertEquals(binding, restored[tail])
+        assertEquals(buttons[third], restored[third])
+        restored[tail] = ButtonMapping()
+        PenButtonMappings.write(saved, restored)
+        assertEquals(restored, PenButtonMappings.read(saved, "undo", "erase"))
+    }
+
+    @Test
+    fun `legacy click and erase preferences also apply without a gesture mapping`() {
+        val buttons = PenButtonMappings.read(JSONObject(), "tool_picker", "erase")
+        assertEquals(ButtonMapping(click = "tool_picker", hold = "erase"), buttons[GenericButtonKind.TAIL.ordinal])
+    }
 
     @Test
     fun volumeKeysAreOptInAndSingleClicksDoNotWaitByDefault() {

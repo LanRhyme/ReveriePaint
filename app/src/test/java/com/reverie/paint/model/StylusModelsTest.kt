@@ -470,9 +470,11 @@ class StylusModelsTest {
         val tertiaryCodes = listOf(
             android.view.KeyEvent.KEYCODE_BUTTON_3,
             android.view.KeyEvent.KEYCODE_STYLUS_BUTTON_TERTIARY,
-            android.view.KeyEvent.KEYCODE_STYLUS_BUTTON_TAIL,
             310,
-            311,
+        )
+        assertEquals(
+            GenericStylusSlot.TAIL,
+            GenericStylusProtocol.classifyKeyCode(android.view.KeyEvent.KEYCODE_STYLUS_BUTTON_TAIL, false),
         )
 
         assertTrue(primaryCodes.all { com.reverie.paint.model.GenericStylusProtocol.classifyKeyCode(it, false) == com.reverie.paint.model.GenericStylusSlot.PRIMARY })

@@ -81,7 +81,8 @@ private fun ButtonDiagram(selected: Int, volume: Boolean) {
             drawLine(ink, Offset(w * .9f, y - h), Offset(w * .9f, y + h), line.width)
             button(0, .21f, .12f)
             button(1, .35f, .12f)
-            button(2, .92f, .06f)
+            button(2, .49f, .12f)
+            button(3, .92f, .06f)
         }
     }
 }
@@ -113,7 +114,10 @@ internal fun PenButtonPanel(vm: PaintViewModel) {
     val kind = GenericButtonKind.entries[index]
     val binding = vm.physicalButtons.pen(kind)
     fun save(value: ButtonMapping) = vm.physicalButtons.update(kind, value)
-    ButtonTabs(listOf(R.string.button_first, R.string.button_second, R.string.button_tail), index) { index = it }
+    ButtonTabs(
+        listOf(R.string.button_first, R.string.button_second, R.string.button_third, R.string.button_tail),
+        index,
+    ) { index = it }
     ButtonDiagram(index, volume = false)
     StylusDialogCard {
         StylusActionRow(vm, R.string.button_click, binding.click, allowHold = true) { save(binding.copy(click = it)) }

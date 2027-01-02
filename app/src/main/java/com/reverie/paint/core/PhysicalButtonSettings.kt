@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.model.ButtonMapping
 import com.reverie.paint.model.GenericButtonKind
+import com.reverie.paint.model.PenButtonMappings
 import com.reverie.paint.model.findShortcutDefinitionForKey
 import org.json.JSONObject
 
@@ -71,6 +72,7 @@ internal class PhysicalButtonSettings(private val vm: PaintViewModel) {
             )
             GenericButtonKind.SECONDARY -> row.copy(click = vm.genericSecondaryButtonAction)
             GenericButtonKind.TERTIARY -> row.copy(click = vm.genericTertiaryButtonAction)
+            GenericButtonKind.TAIL -> row
         }
     }
 
@@ -94,14 +96,7 @@ internal class PhysicalButtonSettings(private val vm: PaintViewModel) {
             }
         }
         val fallback = if (vm.genericSideButtonErase) "erase" else "none"
-        pen = GenericButtonKind.entries.map { kind ->
-            val row = data.optJSONObject(kind.name)
-            ButtonMapping(
-                doubleClick = row?.optString("double", "none") ?: "none",
-                hold = row?.optString("hold", fallback) ?: fallback,
-                hover = row?.optString("hover", "none") ?: "none",
-            )
-        }
+        pen = PenButtonMappings.read(data, vm.genericTertiaryButtonAction, fallback)
         volume = listOf(true, false).map { up ->
             val base = ButtonMapping.volume(up)
             val row = data.optJSONObject(if (up) "up" else "down") ?: return@map base
@@ -120,6 +115,7 @@ internal class PhysicalButtonSettings(private val vm: PaintViewModel) {
             GenericButtonKind.PRIMARY -> vm.updateGenericPrimaryButtonAction(value.click)
             GenericButtonKind.SECONDARY -> vm.updateGenericSecondaryButtonAction(value.click)
             GenericButtonKind.TERTIARY -> vm.updateGenericTertiaryButtonAction(value.click)
+            GenericButtonKind.TAIL -> Unit // Stored with the other tail gestures in save().
         }
         if (kind == GenericButtonKind.PRIMARY) {
             if (old.doubleClick != value.doubleClick) vm.updateGenericDoubleTapAction(value.doubleClick)
@@ -151,14 +147,7 @@ internal class PhysicalButtonSettings(private val vm: PaintViewModel) {
     private fun save() {
         if (!vm.isAppContextReady()) return
         val json = JSONObject()
-        for (kind in GenericButtonKind.entries) {
-            val value = pen(kind)
-            val row = JSONObject().put("hold", value.hold)
-            if (kind != GenericButtonKind.PRIMARY) {
-                row.put("double", value.doubleClick).put("hover", value.hover)
-            }
-            json.put(kind.name, row)
-        }
+        PenButtonMappings.write(json, pen)
         for ((brand, buttons) in brandHolds) {
             json.put(brand.name, JSONObject().put("first", buttons[0].hold).put("second", buttons[1].hold))
         }

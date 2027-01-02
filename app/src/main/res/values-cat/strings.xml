@@ -4651,7 +4651,7 @@
     <string name="quick_action_search_hint">搜点动作、滤镜或者工具喵…</string>
     <string name="quick_action_all_categories">全都要</string>
     <string name="quick_action_edit_icon">换个图案</string>
-    <string name="stylus_generic_tertiary_action">第三侧键 / 笔尾一键 (Barrel 3 / Tail)</string>
+    <string name="stylus_generic_tertiary_action">第三侧键单击 (Barrel 3)</string>
     <string name="stylus_generic_double_tap_action">敲敲笔杆 / 狂拍第一侧键两下</string>
     <string name="stylus_generic_long_press_action">悬空摁住第一侧键不松</string>
     <string name="stylus_generic_haptics">按键震震小反馈</string>
@@ -5632,7 +5632,8 @@
     <string name="button_common">常用</string>
     <string name="button_first">第一侧键</string>
     <string name="button_second">第二侧键</string>
-    <string name="button_tail">第三键/尾键</string>
+    <string name="button_third">第三侧键</string>
+    <string name="button_tail">尾键</string>
     <string name="button_up">音量 ＋</string>
     <string name="button_down">音量 −</string>
     <string name="button_click">单击</string>

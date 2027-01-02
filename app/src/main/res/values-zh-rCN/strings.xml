@@ -3048,7 +3048,7 @@
     <string name="stylus_generic_key_mapping">按键与双击映射</string>
     <string name="stylus_generic_primary_action">第一侧键单击 (Barrel 1)</string>
     <string name="stylus_generic_secondary_action">第二侧键单击 (Barrel 2)</string>
-    <string name="stylus_generic_tertiary_action">第三侧键 / 尾键单击 (Barrel 3 / Tail)</string>
+    <string name="stylus_generic_tertiary_action">第三侧键单击 (Barrel 3)</string>
     <string name="stylus_generic_double_tap_action">笔身双击 / 第一侧键双击</string>
     <string name="stylus_generic_long_press_action">第一侧键悬空长按</string>
     <string name="stylus_generic_hold_eraser">按住侧键切换橡皮</string>
@@ -5736,7 +5736,8 @@
     <string name="button_common">常用</string>
     <string name="button_first">第一侧键</string>
     <string name="button_second">第二侧键</string>
-    <string name="button_tail">第三键/尾⁠键</string>
+    <string name="button_third">第三侧键</string>
+    <string name="button_tail">尾键</string>
     <string name="button_up">音量 ＋</string>
     <string name="button_down">音量 −</string>
     <string name="button_click">单击</string>

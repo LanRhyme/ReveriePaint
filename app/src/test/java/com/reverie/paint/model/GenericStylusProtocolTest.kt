@@ -102,7 +102,19 @@ class GenericStylusProtocolTest {
     }
 
     @Test
-    fun `keycodes classify primary, secondary, tertiary-tail and stylus double-tap cleanly`() {
+    fun `tail is only a key and never aliases a motion button`() {
+        with(GenericStylusProtocol) {
+            for (stylus in listOf(false, true)) {
+                for (bit in listOf(1, 2, 4, 8, 16, 32, 64)) {
+                    assertFalse(isMotionButtonDown(GenericButtonKind.TAIL, bit, ACTION_BUTTON_PRESS, bit, stylus))
+                    assertFalse(isMotionButtonRelease(GenericButtonKind.TAIL, ACTION_BUTTON_RELEASE, bit, stylus))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `keycodes classify three side buttons, tail and stylus double-tap independently`() {
         assertEquals(
             GenericStylusSlot.PRIMARY,
             GenericStylusProtocol.classifyKeyCode(GenericStylusProtocol.KEYCODE_STYLUS_BUTTON_PRIMARY, false),
@@ -116,7 +128,7 @@ class GenericStylusProtocolTest {
             GenericStylusProtocol.classifyKeyCode(GenericStylusProtocol.KEYCODE_STYLUS_BUTTON_TERTIARY, false),
         )
         assertEquals(
-            GenericStylusSlot.TERTIARY,
+            GenericStylusSlot.TAIL,
             GenericStylusProtocol.classifyKeyCode(GenericStylusProtocol.KEYCODE_STYLUS_BUTTON_TAIL, false),
         )
         assertEquals(
