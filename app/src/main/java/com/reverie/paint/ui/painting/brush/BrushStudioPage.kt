@@ -395,6 +395,7 @@ fun BrushStudioPage(
                                 StudioTab.TIP -> TipTabContent(
                                     vm = vm,
                                     allTips = allTipItems,
+                                    pickingTip = showTipPickerModal,
                                     onOpenTipPicker = { showTipPickerModal = true },
                                     cardBg = cardBg,
                                     borderCol = borderCol,

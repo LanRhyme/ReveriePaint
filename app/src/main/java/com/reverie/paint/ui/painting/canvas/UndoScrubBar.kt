@@ -108,33 +108,19 @@ fun UndoScrubBar(
     }
 
     // —— 滑块交互与气泡状态 ——
-    var isScrubbing by remember(history) { mutableStateOf(false) }
-
-    // 拖动 scrub 的目标步数; -1 = 非拖动态
-    var scrubTarget by remember(history) { mutableIntStateOf(-1) }
-    // 拖动开始时的基准步数 (用于计算相对 "+X / -X" 步数); -1 = 非拖动态
-    var dragStartPos by remember(history) { mutableIntStateOf(-1) }
+    var isScrubbing by remember(history, history.visible) { mutableStateOf(false) }
+    // 保留起点直到气泡淡出。再次拖动时从当前显示的刻度接手。
+    var dragStartPos by remember(history) { mutableIntStateOf(0) }
     // 气泡测量宽 (px)
     var bubbleWidthPx by remember(history) { mutableFloatStateOf(0f) }
-
-    LaunchedEffect(history, history.visible) {
-        if (!history.visible) {
-            isScrubbing = false
-            scrubTarget = -1
-            dragStartPos = -1
-        }
-    }
 
     val density = LocalDensity.current
     val barWidth = UNDO_BAR_MAX_WIDTH.dp
     val capsuleShape = Theme.cornerShape((UNDO_BAR_HEIGHT / 2).dp)
 
-    // 拖动中拇指/气泡显示目标位置 (即时跟手), 非拖动显示真实 position
-    val displayPos = if (scrubTarget >= 0) scrubTarget else history.position
+    val displayPos = history.sliderPosition
     val displayFrac = if (history.max > 0) displayPos.toFloat() / history.max else 0f
     val currentVal = displayPos.toFloat()
-
-    val showBubble = isScrubbing || scrubTarget >= 0
 
     AnimatedVisibility(
         visible = history.visible,
@@ -148,7 +134,7 @@ fun UndoScrubBar(
 
             // 拖动中的目标步数药丸气泡 (画在胶囊上方)
             AnimatedVisibility(
-                visible = showBubble,
+                visible = isScrubbing,
                 enter = Motion.popupEnterTransition(TransformOrigin(0.5f, 1f)),
                 exit = Motion.popupExitTransition(TransformOrigin(0.5f, 1f)),
             ) {
@@ -160,8 +146,7 @@ fun UndoScrubBar(
                     .coerceIn(0f, maxOf(0f, effectiveBarWidthPx - bubbleWidthPx))
                 val bubbleTopPx = with(density) { (-32).dp.toPx() }
 
-                val basePos = if (dragStartPos >= 0) dragStartPos else history.position
-                val delta = displayPos - basePos
+                val delta = displayPos - dragStartPos
                 val bubbleText = when {
                     delta < 0 -> pluralStringResource(R.plurals.undo_bar_bubble_undo, -delta, -delta)
                     delta > 0 -> pluralStringResource(R.plurals.undo_bar_bubble_redo, delta, delta)
@@ -209,25 +194,21 @@ fun UndoScrubBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val positionA11y = stringResource(
-                    R.string.undo_bar_position_a11y, history.position, history.max
+                    R.string.undo_bar_position_a11y, displayPos, history.max
                 )
                 val maxVal = history.max.toFloat().coerceAtLeast(1f)
 
                 RevoSlider(
                     value = currentVal.coerceIn(0f, maxVal),
                     onValueChange = { newVal ->
-                        if (dragStartPos < 0) {
-                            dragStartPos = history.position
+                        if (!isScrubbing) {
+                            dragStartPos = history.sliderPosition
+                            isScrubbing = true
                         }
-                        isScrubbing = true
-                        val t = newVal.roundToInt().coerceIn(0, history.max)
-                        scrubTarget = t
-                        vm.scrubTo(t)
+                        vm.scrubTo(newVal.roundToInt().coerceIn(0, history.max))
                     },
                     onValueChangeFinished = {
                         isScrubbing = false
-                        scrubTarget = -1
-                        dragStartPos = -1
                         vm.onUndoBarActivity()
                     },
                     valueRange = 0f..maxVal,

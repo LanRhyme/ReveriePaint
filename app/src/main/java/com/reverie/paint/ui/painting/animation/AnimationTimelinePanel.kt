@@ -87,6 +87,12 @@ private const val CELL_RATIO_H = 5f
 // 把手拖动松手时, 低于该高度吸附收成小横条
 private const val BAR_SNAP_DP = 56f
 
+/** 拖动与松手都用手指相对于按下点的总位移，避免读取前一帧面板的高度。 */
+internal fun timelineDragHeightPx(start: Float, travelY: Float, minPx: Float, maxPx: Float): Float {
+    val travel = if (travelY.isFinite()) travelY else 0f
+    return (start - travel).coerceIn(minPx, maxPx).roundToInt().toFloat()
+}
+
 /**
  * 时间轴面板 (动画画布专用)。
  *
@@ -288,7 +294,6 @@ internal fun AnimationTimelinePanel(
                     panelAlpha = panelAlpha,
                     viewMode = viewMode,
                     onViewModeChange = { vm.anim.timelineViewMode = it },
-                    panelHeightPx = panelHeightPx,
                     onPanelHeightPxChange = { panelHeightPx = it },
                     onDraggingChange = { dragging = it },
                     d = d,
@@ -315,7 +320,6 @@ private fun TimelinePanelSurface(
     panelAlpha: Float,
     viewMode: TimelineViewMode,
     onViewModeChange: (TimelineViewMode) -> Unit,
-    panelHeightPx: Float,
     onPanelHeightPxChange: (Float) -> Unit,
     onDraggingChange: (Boolean) -> Unit,
     d: Float,
@@ -377,15 +381,14 @@ private fun TimelinePanelSurface(
                 }
                 onPanelHeightPxChange(dragStartHeightPx)
             },
-            onDragEnd = {
-                onDraggingChange(false)
-                if (panelHeightPx <= BAR_SNAP_DP * d) onViewModeChange(TimelineViewMode.BAR)
-            },
             onDragCancel = { onDraggingChange(false) },
-            onDrag = { totalTravelY ->
-                onPanelHeightPxChange(
-                    (dragStartHeightPx - totalTravelY).coerceIn(minPx, maxPx).roundToInt().toFloat(),
-                )
+            onDrag = { totalTravelY, released ->
+                val height = timelineDragHeightPx(dragStartHeightPx, totalTravelY, minPx, maxPx)
+                onPanelHeightPxChange(height)
+                if (released) {
+                    onDraggingChange(false)
+                    if (height <= BAR_SNAP_DP * d) onViewModeChange(TimelineViewMode.BAR)
+                }
             },
             onDoubleTap = {
                 onViewModeChange(TimelineViewMode.TIMELINE)
@@ -543,15 +546,13 @@ private fun TimelineModeBottomControls(
 private fun TimelineHandle(
     onTap: () -> Unit,
     onDragStart: () -> Unit,
-    onDragEnd: () -> Unit,
     onDragCancel: () -> Unit,
-    onDrag: (delta: Float) -> Unit,
+    onDrag: (totalTravelY: Float, released: Boolean) -> Unit,
     onDoubleTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val currentOnTap by rememberUpdatedState(onTap)
     val currentOnDragStart by rememberUpdatedState(onDragStart)
-    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
     val currentOnDragCancel by rememberUpdatedState(onDragCancel)
     val currentOnDrag by rememberUpdatedState(onDrag)
     val currentOnDoubleTap by rememberUpdatedState(onDoubleTap)
@@ -571,7 +572,6 @@ private fun TimelineHandle(
                     setOnTouchListener(
                         object : View.OnTouchListener {
                             private var downRawY = 0f
-                            private var lastRawY = 0f
                             private var dragging = false
                             private var lastTapMs = 0L
                             private val slop = ViewConfiguration.get(context).scaledTouchSlop
@@ -580,31 +580,20 @@ private fun TimelineHandle(
                                 when (e.actionMasked) {
                                     MotionEvent.ACTION_DOWN -> {
                                         downRawY = e.rawY
-                                        lastRawY = e.rawY
                                         dragging = false
                                         return true
                                     }
 
-                                    MotionEvent.ACTION_MOVE -> {
-                                        if (!dragging) {
-                                            val acc = e.rawY - downRawY
-                                            if (abs(acc) >= slop) {
-                                                dragging = true
-                                                currentOnDragStart()
-                                                currentOnDrag(e.rawY - downRawY)
-                                                lastRawY = e.rawY
-                                            }
-                                        } else {
-                                            currentOnDrag(e.rawY - downRawY)
-                                            lastRawY = e.rawY
+                                    MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                                        val travel = e.rawY - downRawY
+                                        val released = e.actionMasked == MotionEvent.ACTION_UP
+                                        if (!dragging && abs(travel) >= slop) {
+                                            dragging = true
+                                            currentOnDragStart()
                                         }
-                                        return true
-                                    }
-
-                                    MotionEvent.ACTION_UP -> {
                                         if (dragging) {
-                                            currentOnDragEnd()
-                                        } else {
+                                            currentOnDrag(travel, released)
+                                        } else if (released) {
                                             val now = android.os.SystemClock.uptimeMillis()
                                             if (now - lastTapMs < 320L) {
                                                 lastTapMs = 0L

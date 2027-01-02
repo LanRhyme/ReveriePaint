@@ -20,6 +20,9 @@ internal class HistorySessionState {
         private set
     var position by mutableIntStateOf(0)
         private set
+    // 拇指跟随最后一次拖动的目标。引擎逐步追赶时，position 仍是已经完成的步数。
+    var sliderPosition by mutableIntStateOf(0)
+        private set
     var max by mutableIntStateOf(0)
         private set
     var lastActivityAt by mutableLongStateOf(0L)
@@ -44,11 +47,13 @@ internal class HistorySessionState {
         showRequested = false
         lastActionMs = -1L
         pacer.disarmTarget()
+        sliderPosition = pacer.target
     }
 
     fun align(undo: Int, redo: Int, now: Long) {
         pacer.alignTo(undo, redo)
         position = pacer.position
+        sliderPosition = pacer.target
         max = pacer.max
         if (max <= 1) {
             if (visible) hide()
@@ -66,6 +71,7 @@ internal class HistorySessionState {
         // 已在目标刻度时不能留下拖动意图，否则下一次按钮撤销会被自动重做。
         // 在途时则必须保留目标，允许反向拖回当前刻度。
         if (!busy && pacer.nextStep() == 0) pacer.disarmTarget()
+        sliderPosition = pacer.target
     }
 
     fun nextStep(): Int = if (visible && !busy) pacer.nextStep() else 0

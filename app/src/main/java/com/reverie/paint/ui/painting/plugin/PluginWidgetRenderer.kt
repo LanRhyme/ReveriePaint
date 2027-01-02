@@ -10,6 +10,8 @@ package com.reverie.paint.ui.painting.plugin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,7 +43,11 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.isSurfaceHostBusy
 import com.reverie.paint.model.plugin.PluginWidgetAngle
 import com.reverie.paint.model.plugin.PluginWidgetBadge
 import com.reverie.paint.model.plugin.PluginWidgetButton
@@ -99,6 +107,22 @@ import top.reverienook.revo.ui.RevoTheme
 
 /** 控件交互回调: (控件 id, 新值; button 传 null) */
 internal typealias PluginWidgetAction = (String, Any?) -> Unit
+
+/** 宿主异步返回下一棵控件树。等待期间保留手势落点，未采纳时按原值回退。 */
+@Composable
+private fun <T : Any> rememberPluginChoice(
+    vm: PaintViewModel?,
+    pluginId: String?,
+    node: PluginWidgetNode,
+    confirmed: T,
+): PluginChoice<T> {
+    val choice = remember(pluginId, node) { PluginChoice(confirmed) }
+    if (choice.value != confirmed) {
+        val busy = vm?.isSurfaceHostBusy() == true
+        SideEffect { choice.settle(confirmed, busy) }
+    }
+    return choice
+}
 
 @Composable
 internal fun PluginWidgetTreeView(
@@ -359,6 +383,10 @@ internal fun PluginWidgetNodeView(
         }
 
         is PluginWidgetToggle -> {
+            val choice = rememberPluginChoice(vm, pluginId, node, node.value)
+            val toggle: (Boolean) -> Unit = { next ->
+                choice.request(next, enabled) { onAction(node.id, it) }
+            }
             Row(
                 modifier = modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -374,14 +402,14 @@ internal fun PluginWidgetNodeView(
                     modifier = Modifier
                         .weight(1f)
                         .then(
-                            if (enabled) Modifier.clickable { onAction(node.id, !node.value) }
+                            if (enabled) Modifier.clickable { toggle(!choice.value) }
                             else Modifier,
                         ),
                 )
                 Spacer(Modifier.width(8.dp))
                 RevoSwitch(
-                    checked = node.value,
-                    onCheckedChange = { onAction(node.id, it) },
+                    checked = choice.value,
+                    onCheckedChange = toggle,
                     enabled = enabled,
                     modifier = Modifier.scale(0.8f),
                 )
@@ -556,14 +584,21 @@ internal fun PluginWidgetNodeView(
         }
 
         is PluginWidgetTabs -> {
-            // 共享液态分段栏: 等宽槽位 + 点按/拖拽跨槽; 禁用态在回调内拦截, 不派发 action
+            val choice = rememberPluginChoice(vm, pluginId, node, node.value)
             RevoSegmentedBar(
                 count = node.options.size,
-                selectedIndex = node.value,
-                onSelect = { idx -> if (enabled) onAction(node.id, idx) },
+                selectedIndex = choice.value,
+                onSelect = { index -> choice.request(index, enabled) { onAction(node.id, it) } },
                 modifier = modifier
                     .fillMaxWidth()
-                    .height(28.dp),
+                    .height(28.dp)
+                    .semantics { if (!enabled) disabled() }
+                    .pointerInput(enabled) {
+                        // 分段栏没有 enabled 参数，忙碌时阻止新手势预览，仍让外层接管纵向滚动。
+                        if (!enabled) awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).consume()
+                        }
+                    },
             ) { idx, isActive ->
                 Text(
                     text = node.options[idx],

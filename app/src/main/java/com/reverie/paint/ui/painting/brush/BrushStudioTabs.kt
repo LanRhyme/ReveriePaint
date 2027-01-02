@@ -198,6 +198,7 @@ internal fun GeneralTabContent(
 internal fun TipTabContent(
     vm: PaintViewModel,
     allTips: List<BrushTipItem>,
+    pickingTip: Boolean,
     onOpenTipPicker: () -> Unit,
     cardBg: Color,
     borderCol: Color,
@@ -217,7 +218,8 @@ internal fun TipTabContent(
             Column {
                 RevoSegmentedBar(
                     count = 2,
-                    selectedIndex = if (isAutoBrush) 0 else 1,
+                    // 打开素材库时先选中入口，取消才退回原类型。实际笔尖仍在选定素材后切换。
+                    selectedIndex = if (isAutoBrush && !pickingTip) 0 else 1,
                     onSelect = { idx ->
                         if (idx == 0) {
                             vm.updateBrushTipAsset("")

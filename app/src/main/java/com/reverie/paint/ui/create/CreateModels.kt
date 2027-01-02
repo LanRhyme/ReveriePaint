@@ -81,6 +81,10 @@ data class CanvasPresetItem(
     }
 }
 
+/** 正方形交换宽高后尺寸不变，方向沿用本次创建时的选择。 */
+internal fun canvasIsLandscape(width: Int, height: Int, squareLandscape: Boolean): Boolean =
+    if (width == height) squareLandscape else width > height
+
 internal enum class CreateCanvasMode {
     Fixed, Animation, Infinite;
 

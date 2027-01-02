@@ -12,6 +12,13 @@ class CreateMotionTest {
     private val duplicate = card.copy(id = "b")
     private val presets = listOf(card, duplicate)
 
+    @Test fun `a square keeps the chosen orientation while a rectangle follows its dimensions`() {
+        assertFalse(canvasIsLandscape(2048, 2048, squareLandscape = false))
+        assertTrue(canvasIsLandscape(2048, 2048, squareLandscape = true))
+        assertTrue(canvasIsLandscape(2049, 2048, squareLandscape = false))
+        assertFalse(canvasIsLandscape(2048, 2049, squareLandscape = true))
+    }
+
     @Test fun `a custom size has a departure even before saving creates its first matching card`() {
         assertTrue(CreatePane.Inspector.linksPaper(wide = false, hasSelectedPaper = false))
         assertTrue(CreatePane.Presets.linksPaper(wide = false, hasSelectedPaper = true))

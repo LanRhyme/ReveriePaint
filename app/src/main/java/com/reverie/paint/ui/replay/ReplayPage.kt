@@ -35,6 +35,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -63,6 +64,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -81,6 +83,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -186,12 +190,11 @@ fun ReplayPage(vm: PaintViewModel) {
         vm.getTimelapseTotalBytes(project)
     }
 
-    var currentFrameIndex by remember { mutableIntStateOf(0) }
+    val playhead = remember(project, vm.currentProjectFile) { ReplayPlayhead() }
     var currentBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isPlaying by remember { mutableStateOf(frameFiles.isNotEmpty()) }
     var speed by remember { mutableFloatStateOf(1f) }
     var isDragging by remember { mutableStateOf(false) }
-    var dragProgress by remember { mutableFloatStateOf(-1f) }
 
     var isLooping by remember { mutableStateOf(false) }
     var scrubAccumulator by remember { mutableFloatStateOf(0f) }
@@ -232,12 +235,14 @@ fun ReplayPage(vm: PaintViewModel) {
     }
 
     // 播放循环调度：采用基于真实实测时间的帧累加器，确保在 32x、64x、128x 等高倍速下依然精准推进，突破 60fps 刷新限制
-    LaunchedEffect(isPlaying, speed, isDragging, frameFiles.size, isLooping) {
+    LaunchedEffect(playhead, isPlaying, speed, isDragging, frameFiles.size, isLooping) {
         if (!isPlaying || isDragging || frameFiles.isEmpty()) return@LaunchedEffect
+        val looping = isLooping && frameFiles.size > 1
         var lastUptime = SystemClock.uptimeMillis()
         var frameAccumulator = 0f
-        while (isActive && isPlaying && !isDragging) {
+        while (isActive) {
             delay(16L) // ~60 FPS 刷新轮询
+            if (!isPlaying || isDragging) break
             val now = SystemClock.uptimeMillis()
             val dtSec = (now - lastUptime).coerceAtLeast(0L) / 1000f
             lastUptime = now
@@ -246,28 +251,19 @@ fun ReplayPage(vm: PaintViewModel) {
             val advance = frameAccumulator.toInt()
             if (advance > 0) {
                 frameAccumulator -= advance
-                val nextIndex = currentFrameIndex + advance
-                if (nextIndex >= frameFiles.size - 1) {
-                    if (isLooping) {
-                        currentFrameIndex = 0
-                    } else {
-                        currentFrameIndex = frameFiles.size - 1
-                        isPlaying = false
-                    }
-                } else {
-                    currentFrameIndex = nextIndex
-                }
+                playhead.advanceBy(advance, frameFiles.size, looping)
+                if (!looping && playhead.atEnd(frameFiles.size)) isPlaying = false
             }
         }
     }
 
     // 异步解码当前帧并加载缓存
-    LaunchedEffect(currentFrameIndex, frameFiles) {
-        if (frameFiles.isEmpty() || currentFrameIndex !in frameFiles.indices) {
+    LaunchedEffect(playhead.frame, frameFiles) {
+        if (frameFiles.isEmpty() || playhead.frame !in frameFiles.indices) {
             currentBitmap = null
             return@LaunchedEffect
         }
-        val targetFile = frameFiles[currentFrameIndex]
+        val targetFile = frameFiles[playhead.frame]
         val cached = ReplayBitmapCache.get(targetFile.absolutePath)
         if (cached != null && !cached.isRecycled) {
             currentBitmap = cached
@@ -289,7 +285,7 @@ fun ReplayPage(vm: PaintViewModel) {
         withContext(Dispatchers.IO) {
             val step = if (speed >= 16f) (speed / 4f).roundToInt().coerceAtLeast(1) else 1
             for (offset in 1..4) {
-                val nextIdx = currentFrameIndex + offset * step
+                val nextIdx = playhead.frame + offset * step
                 if (nextIdx in frameFiles.indices) {
                     val nextFile = frameFiles[nextIdx]
                     if (ReplayBitmapCache.get(nextFile.absolutePath) == null) {
@@ -317,8 +313,8 @@ fun ReplayPage(vm: PaintViewModel) {
                                 if (isPlaying) {
                                     isPlaying = false
                                 } else {
-                                    if (currentFrameIndex >= frameFiles.size - 1) {
-                                        currentFrameIndex = 0
+                                    if (playhead.atEnd(frameFiles.size)) {
+                                        playhead.frame = 0
                                     }
                                     isPlaying = true
                                 }
@@ -327,22 +323,22 @@ fun ReplayPage(vm: PaintViewModel) {
                         }
                         Key.DirectionLeft -> {
                             isPlaying = false
-                            currentFrameIndex = (currentFrameIndex - 1).coerceAtLeast(0)
+                            playhead.frame = (playhead.frame - 1).coerceAtLeast(0)
                             true
                         }
                         Key.DirectionRight -> {
                             isPlaying = false
-                            currentFrameIndex = (currentFrameIndex + 1).coerceAtMost(frameFiles.size - 1)
+                            playhead.frame = (playhead.frame + 1).coerceAtMost(frameFiles.size - 1)
                             true
                         }
                         Key.MoveHome, Key.PageUp -> {
                             isPlaying = false
-                            currentFrameIndex = 0
+                            playhead.frame = 0
                             true
                         }
                         Key.MoveEnd, Key.PageDown -> {
                             isPlaying = false
-                            currentFrameIndex = (frameFiles.size - 1).coerceAtLeast(0)
+                            playhead.frame = (frameFiles.size - 1).coerceAtLeast(0)
                             true
                         }
                         Key.L -> {
@@ -373,7 +369,7 @@ fun ReplayPage(vm: PaintViewModel) {
                         },
                     )
                 }
-                .pointerInput(frameFiles.size) {
+                .pointerInput(playhead, frameFiles.size) {
                     detectTransformGestures { _, pan, zoom, _ ->
                         val newScale = (scale * zoom).coerceIn(0.5f, 5.0f)
                         if (newScale > 1.05f || zoom != 1f) {
@@ -388,7 +384,7 @@ fun ReplayPage(vm: PaintViewModel) {
                                 val advance = scrubAccumulator.toInt()
                                 if (advance != 0) {
                                     scrubAccumulator -= advance
-                                    currentFrameIndex = (currentFrameIndex + advance).coerceIn(0, frameFiles.size - 1)
+                                    playhead.frame = (playhead.frame + advance).coerceIn(0, frameFiles.size - 1)
                                 }
                             }
                         }
@@ -653,20 +649,13 @@ fun ReplayPage(vm: PaintViewModel) {
                 .padding(bottom = 16.dp, start = 16.dp, end = 16.dp),
         ) {
             val totalFrames = frameFiles.size
-            val currentProgress = if (dragProgress >= 0f) {
-                dragProgress
-            } else if (totalFrames > 1) {
-                currentFrameIndex.toFloat() / (totalFrames - 1)
-            } else {
-                0f
-            }
             val dockShape = Theme.cornerShape(22.dp)
+            val inactiveTint = colors.subText.copy(alpha = 0.4f)
 
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 840.dp)
-                    .height(56.dp)
                     .shadow(
                         elevation = 10.dp,
                         shape = dockShape,
@@ -683,9 +672,13 @@ fun ReplayPage(vm: PaintViewModel) {
                     )
                     .glassBorder(dockShape),
             ) {
+                // 为时间和倍速文字预留随字号变化的空间，避免窄屏把进度条挤到零宽。
+                val stacked = maxWidth < 340.dp + 120.dp * LocalDensity.current.fontScale
+                val controlsHeight = if (stacked) 48.dp else 56.dp
                 Row(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillMaxWidth()
+                        .height(controlsHeight)
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -699,8 +692,8 @@ fun ReplayPage(vm: PaintViewModel) {
                                 if (isPlaying) {
                                     isPlaying = false
                                 } else {
-                                    if (currentFrameIndex >= totalFrames - 1) {
-                                        currentFrameIndex = 0
+                                    if (playhead.atEnd(totalFrames)) {
+                                        playhead.frame = 0
                                     }
                                     isPlaying = true
                                 }
@@ -717,20 +710,21 @@ fun ReplayPage(vm: PaintViewModel) {
 
                     Spacer(Modifier.width(8.dp))
 
+                    // 播放中帧号会持续变化，前后两个按钮都不能因此重启长按手势。
                     // 后退一帧 (长按跳至开头)
                     Box(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .pointerInput(totalFrames, currentFrameIndex) {
+                            .pointerInput(playhead, totalFrames) {
                                 detectTapGestures(
                                     onTap = {
                                         isPlaying = false
-                                        currentFrameIndex = (currentFrameIndex - 1).coerceAtLeast(0)
+                                        playhead.frame = (playhead.frame - 1).coerceAtLeast(0)
                                     },
                                     onLongPress = {
                                         isPlaying = false
-                                        currentFrameIndex = 0
+                                        playhead.frame = 0
                                     },
                                 )
                             },
@@ -739,7 +733,7 @@ fun ReplayPage(vm: PaintViewModel) {
                         Icon(
                             painter = painterResource(R.drawable.ic_chevron),
                             contentDescription = stringResource(R.string.replay_step_back),
-                            tint = if (currentFrameIndex > 0) colors.text else colors.subText.copy(alpha = 0.4f),
+                            tint = if (playhead.frame > 0) colors.text else inactiveTint,
                             modifier = Modifier
                                 .size(16.dp)
                                 .graphicsLayer { rotationZ = 180f },
@@ -751,15 +745,15 @@ fun ReplayPage(vm: PaintViewModel) {
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .pointerInput(totalFrames, currentFrameIndex) {
+                            .pointerInput(playhead, totalFrames) {
                                 detectTapGestures(
                                     onTap = {
                                         isPlaying = false
-                                        currentFrameIndex = (currentFrameIndex + 1).coerceAtMost(totalFrames - 1)
+                                        playhead.frame = (playhead.frame + 1).coerceAtMost(totalFrames - 1)
                                     },
                                     onLongPress = {
                                         isPlaying = false
-                                        currentFrameIndex = totalFrames - 1
+                                        playhead.frame = totalFrames - 1
                                     },
                                 )
                             },
@@ -768,7 +762,7 @@ fun ReplayPage(vm: PaintViewModel) {
                         Icon(
                             painter = painterResource(R.drawable.ic_chevron),
                             contentDescription = stringResource(R.string.replay_step_forward),
-                            tint = if (currentFrameIndex < totalFrames - 1) colors.text else colors.subText.copy(alpha = 0.4f),
+                            tint = if (playhead.frame < totalFrames - 1) colors.text else inactiveTint,
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -780,7 +774,7 @@ fun ReplayPage(vm: PaintViewModel) {
                         icon = R.drawable.ic_refresh,
                         description = stringResource(R.string.replay_restart),
                         onClick = {
-                            currentFrameIndex = 0
+                            playhead.frame = 0
                             isPlaying = true
                         },
                         tint = colors.text,
@@ -798,42 +792,12 @@ fun ReplayPage(vm: PaintViewModel) {
 
                     Spacer(Modifier.width(8.dp))
 
-                    // 进度时间指示
-                    val currentSec = (currentFrameIndex / 12f).toDouble()
-                    val totalSec = (totalFrames / 12f).toDouble()
-                    Text(
-                        text = String.format(Locale.US, "%02d:%02d / %02d:%02d",
-                            (currentSec / 60).toInt(), (currentSec % 60).toInt(),
-                            (totalSec / 60).toInt(), (totalSec % 60).toInt(),
-                        ),
-                        color = colors.subText,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-
-                    Spacer(Modifier.width(12.dp))
-
-                    // 流体细线时间轴滑块
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        RevoSlider(
-                            value = currentProgress.coerceIn(0f, 1f),
-                            onValueChange = { v ->
-                                isDragging = true
-                                dragProgress = v
-                                currentFrameIndex = ((totalFrames - 1) * v).toInt().coerceIn(0, totalFrames - 1)
-                            },
-                            onValueChangeFinished = {
-                                isDragging = false
-                                dragProgress = -1f
-                            },
-                            modifier = Modifier.height(20.dp),
-                        )
+                    if (stacked) {
+                        Spacer(Modifier.weight(1f))
+                    } else {
+                        ReplayScrubber(playhead, totalFrames, { isDragging = it }, Modifier.weight(1f))
+                        Spacer(Modifier.width(12.dp))
                     }
-
-                    Spacer(Modifier.width(12.dp))
 
                     // 倍速切换小胶囊 (统一 RevoDropdownMenu 风格)
                     Box {
@@ -874,6 +838,7 @@ fun ReplayPage(vm: PaintViewModel) {
                                 color = speedTriggerTint,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
                             )
                             RevoChevronIcon(
                                 expanded = showSpeedDropdown,
@@ -920,6 +885,16 @@ fun ReplayPage(vm: PaintViewModel) {
                             )
                         }
                     }
+                }
+                if (stacked) {
+                    ReplayScrubber(
+                        playhead,
+                        totalFrames,
+                        { isDragging = it },
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = controlsHeight, bottom = 8.dp),
+                    )
                 }
             }
         }
@@ -1092,7 +1067,8 @@ fun ReplayPage(vm: PaintViewModel) {
                                                 isCompacting = false
                                                 showCompactConfirmDialog = false
                                                 refreshTrigger++
-                                                currentFrameIndex = (currentFrameIndex / 2).coerceIn(0, (newCount - 1).coerceAtLeast(0))
+                                                playhead.frame = (playhead.frame / 2)
+                                                    .coerceIn(0, (newCount - 1).coerceAtLeast(0))
                                                 android.widget.Toast.makeText(
                                                     context,
                                                     context.applicationContext.getString(
@@ -1132,6 +1108,47 @@ fun ReplayPage(vm: PaintViewModel) {
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun ReplayScrubber(
+    playhead: ReplayPlayhead,
+    totalFrames: Int,
+    onDraggingChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // 拖动中切换布局或窗口失焦时，滑块可能收不到抬手事件。
+    DisposableEffect(playhead, totalFrames, LocalWindowInfo.current.isWindowFocused) {
+        onDispose { onDraggingChange(false) }
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        val currentSec = playhead.frame / 12
+        val totalSec = totalFrames / 12
+        val timeLabel = remember(currentSec, totalSec) {
+            String.format(
+                Locale.US, "%02d:%02d / %02d:%02d",
+                currentSec / 60, currentSec % 60, totalSec / 60, totalSec % 60,
+            )
+        }
+        Text(
+            text = timeLabel,
+            color = Theme.current.subText,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(12.dp))
+        RevoSlider(
+            value = playhead.progress(totalFrames),
+            enabled = totalFrames > 1,
+            onValueChange = { fraction ->
+                onDraggingChange(true)
+                playhead.seek(fraction, totalFrames)
+            },
+            onValueChangeFinished = { onDraggingChange(false) },
+            modifier = Modifier.weight(1f).height(32.dp),
+        )
     }
 }
 

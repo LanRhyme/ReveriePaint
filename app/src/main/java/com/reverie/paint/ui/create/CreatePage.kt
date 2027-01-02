@@ -163,6 +163,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
     var customW by rememberSaveable { mutableStateOf(deviceW.toString()) }
     var customH by rememberSaveable { mutableStateOf(deviceH.toString()) }
     var customPpi by rememberSaveable { mutableStateOf("300") }
+    var squareLandscape by rememberSaveable { mutableStateOf(true) }
 
     val ppiVal = customPpi.toIntOrNull()?.coerceIn(MIN_CANVAS_DPI, MAX_CANVAS_DPI) ?: 300
 
@@ -502,15 +503,18 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
         }
     }
 
+    val landscape = canvasIsLandscape(widthVal, heightVal, squareLandscape)
     val onSwapDimensions = {
+        if (widthVal == heightVal) squareLandscape = !squareLandscape
         val tmp = customW
         customW = customH
         customH = tmp
     }
 
     val onOrientationChange: (Boolean) -> Unit = { toLandscape ->
-        val curLandscape = widthVal >= heightVal
-        if (toLandscape != curLandscape) {
+        if (widthVal == heightVal) {
+            squareLandscape = toLandscape
+        } else if (toLandscape != landscape) {
             onSwapDimensions()
         }
     }
@@ -702,7 +706,7 @@ private fun CreatePageContent(vm: PaintViewModel, wide: Boolean, showActionLabel
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         PaperCanvasPreview(
-                            widthVal, heightVal, maxLayers, onOrientationChange, useInfiniteCanvas,
+                            widthVal, heightVal, maxLayers, landscape, onOrientationChange, useInfiniteCanvas,
                             paperModifier = paperModifier,
                         )
                         CanvasDimensionsCard(
@@ -829,6 +833,7 @@ private fun PaperCanvasPreview(
     widthVal: Int,
     heightVal: Int,
     maxLayers: Int,
+    landscape: Boolean,
     onOrientationChange: (Boolean) -> Unit,
     infinite: Boolean,
     modifier: Modifier = Modifier,
@@ -873,7 +878,7 @@ private fun PaperCanvasPreview(
             }
             RevoSegmentedBar(
                 count = 2,
-                selectedIndex = if (widthVal >= heightVal) 0 else 1,
+                selectedIndex = if (landscape) 0 else 1,
                 onSelect = { onOrientationChange(it == 0) },
                 modifier = Modifier.fillMaxWidth().height(34.dp),
                 trackCornerRadius = RevoTheme.corners.card,

@@ -37,16 +37,50 @@ class HistorySessionStateTest {
         history.dragTo(0)
         assertEquals(0, history.nextStep())
         history.finishOperation(true, 3, 3, 20)
+        assertEquals(0, history.sliderPosition)
         assertEquals(-1, history.nextStep())
         history.beginOperation(-1)
         history.dragTo(99)
+        assertEquals(6, history.sliderPosition)
         assertEquals(0, history.nextStep())
         history.finishOperation(true, 2, 4, 21)
+        assertEquals(6, history.sliderPosition)
         assertEquals(1, history.nextStep())
         history.beginOperation(1)
         history.finishOperation(false, 2, 4, 22)
+        assertEquals(2, history.sliderPosition)
         assertEquals(0, history.nextStep())
         assertFalse(history.busy)
+    }
+
+    @Test fun `the thumb stays at the released mark until the engine catches up`() {
+        val history = open()
+        assertEquals(4, history.sliderPosition)
+        history.dragTo(1)
+        assertEquals(1, history.sliderPosition)
+        for (remaining in 3 downTo 1) {
+            assertEquals(-1, history.nextStep())
+            history.beginOperation(-1)
+            history.finishOperation(true, remaining, 6 - remaining, 30L - remaining)
+            assertEquals(remaining, history.position)
+            assertEquals(1, history.sliderPosition)
+        }
+        assertEquals(0, history.nextStep())
+        history.beginOperation(1)
+        history.finishOperation(true, 2, 4, 31L)
+        assertEquals(2, history.sliderPosition)
+    }
+
+    @Test fun `a shorter history clamps the target and hiding cancels it`() {
+        val history = open()
+        history.dragTo(6)
+        history.beginOperation(1)
+        history.finishOperation(true, 2, 1, 20L)
+        assertEquals(3, history.sliderPosition)
+        history.hide()
+        assertEquals(2, history.sliderPosition)
+        history.dragTo(0)
+        assertEquals(2, history.sliderPosition)
     }
 
     @Test fun `hiding mid step cancels old target even if reopened before completion`() {
@@ -89,6 +123,7 @@ class HistorySessionStateTest {
         history.beginOperation(-1)
         history.dragTo(4)
         history.finishOperation(true, 3, 3, 30)
+        assertEquals(4, history.sliderPosition)
         assertEquals(1, history.nextStep())
         history.beginOperation(1)
         history.finishOperation(true, 4, 2, 31)
