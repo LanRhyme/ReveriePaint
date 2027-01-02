@@ -1059,21 +1059,21 @@ public:
     // by the Kotlin transport to render only after real paint work).
     bool touchStrokeMove(qreal x, qreal y, qreal pressure,
                          qreal tiltX = 0.0, qreal tiltY = 0.0, qreal rotation = 0.0,
-                         qreal timeSeconds = -1.0, bool allowTimeFlush = true);
-    bool touchStrokeMoveBatchInternal(const float *coords, int arrayLen, int count);
+                         qreal timeSeconds = -1.0, bool allowTimeFlush = true, bool terminal = false);
+    bool touchStrokeMoveBatchInternal(const float *coords, int arrayLen, int count, bool terminal = false);
     // 把一条镜像折线画进当前已经打开的原生笔触。不写入 m_strokeSamples，
     // 因此不会和主笔连成一条跨轴的线。用各分支自己的距离累加器，不用 m_strokeDistance。
     // 返回处理动作 (见 MirrorLivePolicy.h): Reject 时调用方走抬笔重放; Stale 表示
     // [strokeSeq] 不是当前打开的笔画 (快速连笔时上一笔 / 下一笔的点), 整批丢弃。
     reverie::MirrorBatchAction paintMirrorPolyline(const float *samples, int count, int stride, int branchIndex,
-                                                   int strokeSeq);
+                                                   int strokeSeq, bool terminal = false);
     // s12-F1: Kotlin 在 touchStrokeStart 之后告知当前笔画的笔画号; start/end/cancel 清 0。
     void setMirrorStrokeSeq(int strokeSeq);
     // Flush the pending stroke start as an ink dot when no movement arrived
     // yet (hold-still / slow-start latency fix). No-op once the stroke moved.
     // Returns true when a dot was painted.
     bool touchStrokeKickIdle();
-    bool flushStrokeBatch();
+    bool flushStrokeBatch(bool terminal = false);
     void touchStrokeEnd();
     void touchStrokeCancel();
 
@@ -1472,7 +1472,7 @@ private:
     // Returns true when a flush painted ink in this call.
     bool appendStrokeSample(const QPointF &imgPos, qreal pressure,
                             qreal tiltX = 0.0, qreal tiltY = 0.0, qreal rotation = 0.0,
-                            qreal timeSeconds = -1.0, bool allowTimeFlush = true);
+                            qreal timeSeconds = -1.0, bool allowTimeFlush = true, bool terminal = false);
     void endStrokeBatch(bool keepStrokeState = false);
     // ---- 插件 dab 会话内部实现 (定义见 ReverieCoreStroke.cpp) ----
     // 准入校验: begin、**每一次** dab 与 **end** 都重跑一遍, 不信上层快照 (目标层设备

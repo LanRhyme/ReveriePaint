@@ -320,15 +320,6 @@ internal val PaintViewModel.isStrokeSmoothingActive: Boolean
 internal val PaintViewModel.shouldFinishStroke: Boolean
     get() = activeSmoothing.shouldFinish
 
-internal val PaintViewModel.shouldTaperStroke: Boolean
-    get() = activeSmoothingType != PaintViewModel.SMOOTHING_PIXEL &&
-        StrokeTailMath.taperWillRun(brushTaper, lastStrokeDeltaX, lastStrokeDeltaY)
-
-internal fun PaintViewModel.strokeTailPlan(distance: Double) =
-    StrokeTailMath.tailStepPlan(
-        shouldFinishStroke, distance, shouldTaperStroke, pixel = activeSmoothingType == PaintViewModel.SMOOTHING_PIXEL,
-    )
-
 /**
  * 前缓冲预览有效分级 (PR #82 review 问题 4)。
  * 平滑/防抖开启时引擎落墨走平滑后轨迹 (几何内切+滞后), 而预览回填段走原始

@@ -119,4 +119,33 @@ class MirrorSampleQueueTest {
         assertEquals(0, q.size(0))
         assertEquals(0, q.size(1))
     }
+
+    @Test
+    fun `terminal flag stays with its branch and sequence after compaction`() {
+        val q = MirrorSampleQueue(2, 4)
+        q.push(0, 1, pt(1f))
+        q.push(0, 2, pt(2f), terminal = true)
+        q.push(1, 2, pt(3f))
+        q.push(0, 3, pt(4f), terminal = true)
+        q.discardUpTo(1)
+        assertEquals(listOf(2f), xs(q.take(0, 2, null)))
+        assertTrue(q.takenEndsStroke)
+        assertEquals(listOf(3f), xs(q.take(1, 2, null)))
+        assertFalse(q.takenEndsStroke)
+        assertEquals(listOf(4f), xs(q.take(0, 3, null)))
+        assertTrue(q.takenEndsStroke)
+        assertNull(q.take(0, 4, null))
+        assertFalse(q.takenEndsStroke)
+    }
+
+    @Test
+    fun `a full queue preserves the true endpoint of its own stroke only`() {
+        val q = MirrorSampleQueue(1, 2)
+        q.push(0, 1, pt(1f))
+        q.push(0, 1, pt(2f))
+        assertFalse(q.push(0, 2, pt(3f), terminal = true))
+        assertTrue(q.push(0, 1, pt(4f), terminal = true))
+        assertEquals(listOf(1f, 4f), xs(q.take(0, 1, null)))
+        assertTrue(q.takenEndsStroke)
+    }
 }

@@ -15,6 +15,7 @@
 #include "StrokeTailFlush.h"
 #include "StrokeTimeContract.h"
 #include "StrokePaintInfo.h"
+#include "StrokeEndpoint.h"
 #include <strokes/KisMaskingBrushRenderer.h>
 #include <strokes/KisMaskedFreehandStrokePainter.h>
 #include <KisFreehandStrokeInfo.h>
@@ -278,7 +279,7 @@ void ReverieCore::touchStrokeStart(qreal x, qreal y, qreal pressure, qreal tiltX
     }
 }
 
-bool ReverieCore::touchStrokeMove(qreal x, qreal y, qreal pressure, qreal tiltX, qreal tiltY, qreal rotation, qreal timeSeconds, bool allowTimeFlush)
+bool ReverieCore::touchStrokeMove(qreal x, qreal y, qreal pressure, qreal tiltX, qreal tiltY, qreal rotation, qreal timeSeconds, bool allowTimeFlush, bool terminal)
 {
     if (m_infiniteCanvas && (x < -131072 || y < -131072 || x >= 131072 || y >= 131072)) return false;
     if (!m_drawing || !m_strokeBatchOpen || std::isnan(x) || std::isnan(y) || !std::isfinite(x) || !std::isfinite(y)) {
@@ -295,16 +296,16 @@ bool ReverieCore::touchStrokeMove(qreal x, qreal y, qreal pressure, qreal tiltX,
     const QPointF lastPos = m_strokeSamples.isEmpty()
             ? m_strokeStartImg
             : m_strokeSamples.last().imgPos;
-    if (imgPos != lastPos) {
-        return appendStrokeSample(imgPos, pressure, tiltX, tiltY, rotation, timeSeconds, allowTimeFlush);
+    if (terminal || imgPos != lastPos) {
+        return appendStrokeSample(imgPos, pressure, tiltX, tiltY, rotation, timeSeconds, allowTimeFlush, terminal);
     }
     return false;
 }
 
-bool ReverieCore::touchStrokeMoveBatchInternal(const float *c, int len, int count)
+bool ReverieCore::touchStrokeMoveBatchInternal(const float *c, int len, int count, bool terminal)
 {
-    if (!c || count <= 0) return false;
-    const int stride = (len >= count * 6) ? 6 : 3;
+    if (!c || count <= 0 || count > len / 3) return false;
+    const int stride = (count <= len / 6) ? 6 : 3;
     if (len < count * stride) return false;
 
     constexpr int kTimeTailOffset = 256 * 6; // 对应 Kotlin STROKE_BATCH_CAPACITY * STROKE_SAMPLE_STRIDE
@@ -317,7 +318,7 @@ bool ReverieCore::touchStrokeMoveBatchInternal(const float *c, int len, int coun
                                 m_strokeSamples.isEmpty() ? 0.0 : m_strokeSamples.last().time);
     const double spanSec = qBound(0.001, nowSec - prevSec, 0.050);
 
-    // 预计算弧长比例，用于无硬件时间或同帧历史点时间戳相同时的平滑分摊
+    // 仅对没有硬件时间的输入按弧长分摊，同毫秒的真实采样保持原始时间
     QVector<double> cumArc(count);
     double totalArc = 0.0;
     QPointF prevPt = m_strokeSamples.isEmpty() ? m_strokeStartImg : m_strokeSamples.last().imgPos;
@@ -339,22 +340,9 @@ bool ReverieCore::touchStrokeMoveBatchInternal(const float *c, int len, int coun
         if (hasTailTimes) {
             const float ktSec = c[kTimeTailOffset + i];
             if (std::isfinite(ktSec) && ktSec >= 0.0f) {
-                double shiftedSec = double(ktSec) + m_inputTimeShiftSec;
-                if (shiftedSec <= lastValidTimeSec) {
-                    if (i == 0 && (lastValidTimeSec - shiftedSec) > 1e-4) {
-                        // 仅当跨批次首点因停笔 airbrush tick 真实推进了末样本时间时，
-                        // 才对齐持久化平移量 m_inputTimeShiftSec（不额外叠加 meanDtMs）
-                        const double deltaShift = lastValidTimeSec - shiftedSec;
-                        m_inputTimeShiftSec += deltaShift;
-                        shiftedSec += deltaShift;
-                    } else {
-                        // 同帧历史点时间戳相等 (Δt == 0) 或起笔首点零秒重合：
-                        // 仅推进局部 0.1ms (1e-4s) 满足单调性与除零下限，严禁累加 m_inputTimeShiftSec，
-                        // 且 rawDtMs = 0.1ms < 1.0ms 不会污染 StrokeSpeedSmoother::m_meanDtMs！
-                        shiftedSec = lastValidTimeSec + 1e-4;
-                    }
-                }
-                sampleTimeSec = shiftedSec;
+                const bool afterTick = i == 0 && prevSec > m_lastBatchEndSec + 1e-4;
+                sampleTimeSec = reverie::StrokeTimeContract::inputTime(
+                    double(ktSec), lastValidTimeSec, afterTick, m_inputTimeShiftSec);
             }
         }
         lastValidTimeSec = qMax(lastValidTimeSec, sampleTimeSec);
@@ -364,14 +352,14 @@ bool ReverieCore::touchStrokeMoveBatchInternal(const float *c, int len, int coun
             // allowTimeFlush = false: 严禁在实时批次中途提前触发 8ms 回放 flush！
             if (touchStrokeMove(c[idx], c[idx + 1], c[idx + 2],
                                 c[idx + 3], c[idx + 4], c[idx + 5],
-                                sampleTimeSec, /*allowTimeFlush=*/false)) {
+                                sampleTimeSec, /*allowTimeFlush=*/false, terminal && i + 1 == count)) {
                 painted = true;
             }
         } else {
             const int idx = i * 3;
             if (touchStrokeMove(c[idx], c[idx + 1], c[idx + 2],
                                 0.0, 0.0, 0.0,
-                                sampleTimeSec, /*allowTimeFlush=*/false)) {
+                                sampleTimeSec, /*allowTimeFlush=*/false, terminal && i + 1 == count)) {
                 painted = true;
             }
         }
@@ -379,8 +367,10 @@ bool ReverieCore::touchStrokeMoveBatchInternal(const float *c, int len, int coun
     // 硬件时间戳有效时严禁混入渲染墙钟 nowSec，防止切片追赶期间墙钟滞后撑大 m_inputTimeShiftSec
     m_lastBatchEndSec = hasTailTimes ? lastValidTimeSec : qMax(nowSec, lastValidTimeSec);
 
-    if (hasPendingStrokeSamples()) {
-        if (flushStrokeBatch()) {
+    // Leave a stationary tap for touchStrokeEnd. A carry may still need its final dab.
+    if (terminal && !m_strokeHadMove) return painted;
+    if (hasPendingStrokeSamples() || terminal) {
+        if (flushStrokeBatch(terminal)) {
             painted = true;
         }
     }
@@ -458,7 +448,7 @@ void ReverieCore::releaseMirrorBranchOps()
 }
 
 reverie::MirrorBatchAction ReverieCore::paintMirrorPolyline(const float *samples, int count, int stride,
-                                                            int branchIndex, int strokeSeq)
+                                                            int branchIndex, int strokeSeq, bool terminal)
 {
     // 返回值语义 (s12 / s12-F1, 见 MirrorLivePolicy.h::mirrorBatchResultCode):
     //  Paint / CreateAndPaint / DropAccepted = 接受 (本笔镜像实时出墨, Kotlin 不重放);
@@ -601,7 +591,7 @@ reverie::MirrorBatchAction ReverieCore::paintMirrorPolyline(const float *samples
             const KisPaintInformation info =
                 reverie::makePaintInfo(sample, 0.0, m_randomSource, m_perStrokeRandomSource);
             cursor.op->paintAt(info, &cursor.distance);
-        } else {
+        } else if (pos != cursor.lastPos) {
             const reverie::StrokePaintSample lastSample{cursor.lastPos, cursor.lastPressure,
                                                         cursor.lastTiltX, cursor.lastTiltY,
                                                         cursor.lastRotation, cursor.lastTime};
@@ -622,6 +612,13 @@ reverie::MirrorBatchAction ReverieCore::paintMirrorPolyline(const float *samples
             cursor.op->paintLine(infoLast, infoCur, &cursor.distance);
         }
 
+        if (terminal && i + 1 == count && cursor.hasLast && m_toolMode != ToolSmudge &&
+            m_brushPreset && m_brushPreset->paintOp().id() == QStringLiteral("paintbrush") &&
+            reverie::endpoint::uncovered(&cursor.distance, pos, m_brushSize)) {
+            const reverie::StrokePaintSample tip{pos, pressure, tiltX, tiltY, rotation, time};
+            const auto info = reverie::makePaintInfo(tip, 0., m_randomSource, m_perStrokeRandomSource);
+            cursor.op->paintAt(info, &cursor.distance);
+        }
         cursor.hasLast = true;
         cursor.lastPos = pos;
         cursor.lastPressure = pressure;
@@ -924,7 +921,7 @@ void ReverieCore::touchStrokeCancel()
 
 bool ReverieCore::appendStrokeSample(const QPointF &imgPos, qreal pressure,
                                      qreal tiltX, qreal tiltY, qreal rotation,
-                                     qreal timeSeconds, bool allowTimeFlush)
+                                     qreal timeSeconds, bool allowTimeFlush, bool terminal)
 {
     if (std::isnan(tiltX) || !std::isfinite(tiltX)) tiltX = 0.0;
     if (std::isnan(tiltY) || !std::isfinite(tiltY)) tiltY = 0.0;
@@ -976,20 +973,20 @@ bool ReverieCore::appendStrokeSample(const QPointF &imgPos, qreal pressure,
     if (!m_strokeSamples.isEmpty()) {
         const QPointF last = m_strokeSamples.last().imgPos;
         const qreal dist = QLineF(last, imgPos).length();
-        if (dist < spacing) {
-            // 只有当 m_strokeSamples.size() > m_strokeCarryCount 时，last 才是本批次尚未绘制的新采样点，
-            // 允许就地更新其属性；若 <= m_strokeCarryCount，last 为上一批次已绘制的保留端点（carry），
-            // 严禁改写其已绘制固化的时间戳与压感，防止历史起点漂移。
-            if (m_strokeSamples.size() > m_strokeCarryCount) {
-                m_strokeSamples.last().pressure = pressure;
-                m_strokeSamples.last().tiltX = tiltX;
-                m_strokeSamples.last().tiltY = tiltY;
-                m_strokeSamples.last().rotation = rotation;
-                m_strokeSamples.last().time = sampleTime;     // 同步更新时间，消除微移后的 Δt 黑洞
-                m_strokeSamples.last().speed = smoothedSpeed; // 同步更新平滑速度
-                if (m_collabActive && !m_collabPendingSamples.isEmpty()) {
-                    m_collabPendingSamples.last() = m_strokeSamples.last();
-                }
+        const auto action = reverie::endpoint::classify(
+            dist, spacing, terminal, m_strokeSamples.size() <= m_strokeCarryCount);
+        if (action == reverie::endpoint::Action::Skip) return false;
+        if (action == reverie::endpoint::Action::Update) {
+            // Only a terminal sample may update a painted carry. It creates no zero-length segment.
+            auto &end = m_strokeSamples.last();
+            end.pressure = pressure;
+            end.tiltX = tiltX;
+            end.tiltY = tiltY;
+            end.rotation = rotation;
+            end.time = sampleTime;
+            end.speed = smoothedSpeed;
+            if (m_collabActive && !m_collabPendingSamples.isEmpty()) {
+                m_collabPendingSamples.last() = end;
             }
             return false;
         }
@@ -1035,7 +1032,7 @@ bool ReverieCore::appendStrokeSample(const QPointF &imgPos, qreal pressure,
 // parameterisation prevents the overshoot "hooks" that uniform Catmull-Rom
 // produces on sharply curving strokes.
 
-bool ReverieCore::flushStrokeBatch()
+bool ReverieCore::flushStrokeBatch(bool terminal)
 {
     if (m_strokeSamples.isEmpty()) {
         return false;
@@ -1460,19 +1457,25 @@ bool ReverieCore::flushStrokeBatch()
         return true;
     }
 
-    // 收笔空 flush 早退: touchStrokeEnd 收笔或运笔中位移小于 dab 间距的批次可能以
-    // "全部样本都是已画过的 trailing 上下文"进入本函数, 此时下面的绘制循环 0 次迭代,
-    // 必然产不出脏区, 只会白做一次收笔合成并误报 strokeNoInk。本批新增待画段数
-    // (firstNewSegment 与遮罩/普通分支的绘制循环起点公式完全一致) 为 0 时直接早退。
+    // 只有 carry 且终点已覆盖时不重复冲刷；未覆盖的终点仍可补最后一枚 dab。
     // 状态生命周期: 此处 m_strokeSamples/m_strokeCarryCount 保持原值即尾部 trailing
     // 留存逻辑的幂等不动点 (留存取末 2 个样本, 全为 carry 时结果不变), 不会把 carry
     // 泄漏进下一笔 —— touchStrokeStart 会 clear 样本并置 m_strokeCarryCount = 0。
     const int rawSampleCount = m_strokeSamples.size();
     const int newSegmentCount =
         rawSampleCount - qBound(1, m_strokeCarryCount, qMax(1, rawSampleCount));
-    if (newSegmentCount <= 0) {
-        return false;
-    }
+    const bool finishDabs = terminal && m_strokeHadMove && m_toolMode != ToolSmudge &&
+        m_brushPreset && m_brushPreset->paintOp().id() == QStringLiteral("paintbrush");
+    const auto *distance = m_maskedStrokePainter && m_strokeInfo ? m_strokeInfo->dragDistance : m_strokeDistance;
+    const auto needsTip = [&] {
+        return finishDabs && reverie::endpoint::uncovered(distance, m_strokeSamples.constLast().imgPos, m_brushSize);
+    };
+    const auto tipInfo = [&] {
+        const auto &b = m_strokeSamples.constLast();
+        const reverie::StrokePaintSample tip{b.imgPos, b.pressure, b.tiltX, b.tiltY, b.rotation, b.time};
+        return reverie::makePaintInfo(tip, b.speed, m_randomSource, m_perStrokeRandomSource);
+    };
+    if (newSegmentCount <= 0 && !needsTip()) return false;
 
     QRect strokeDirty;
     // 本批每个 dab 的脏矩形先在本地有界列表里合并 (上限 8 块, 规则见 DirtyRectList.h),
@@ -1489,7 +1492,7 @@ bool ReverieCore::flushStrokeBatch()
             const StrokeSample &a = m_strokeSamples[i - 1];
             const StrokeSample &b = m_strokeSamples[i];
             const qreal segLen = std::hypot(b.imgPos.x() - a.imgPos.x(), b.imgPos.y() - a.imgPos.y());
-            if (segLen < 1e-3) {
+            if (segLen < 1e-3 && !(terminal && i + 1 == m_strokeSamples.size() && segLen > 0)) {
                 continue; // 过滤重复采样点与微米级零长段, 防止污染切向与误触发扇形过渡
             }
             if (m_strokeCounter <= 10 && i < firstNewSegment + 6) {
@@ -1507,6 +1510,7 @@ bool ReverieCore::flushStrokeBatch()
                 reverie::makePaintInfo(sampleB, b.speed, m_randomSource, m_perStrokeRandomSource);
             m_maskedStrokePainter->paintLine(infoA, infoB);
         }
+        if (needsTip()) m_maskedStrokePainter->paintAt(tipInfo());
         m_fakeExecutor.flushPendingJobs(m_brushSize);
         while (true) {
             QVector<KisRunnableStrokeJobData *> jobs;
@@ -1562,7 +1566,7 @@ bool ReverieCore::flushStrokeBatch()
             const StrokeSample &a = m_strokeSamples[i - 1];
             const StrokeSample &b = m_strokeSamples[i];
             const qreal segLen = std::hypot(b.imgPos.x() - a.imgPos.x(), b.imgPos.y() - a.imgPos.y());
-            if (segLen < 1e-3) {
+            if (segLen < 1e-3 && !(terminal && i + 1 == m_strokeSamples.size() && segLen > 0)) {
                 continue; // 过滤重复采样点与微米级零长段, 防止污染切向与误触发扇形过渡
             }
             if (m_strokeCounter <= 3) {
@@ -1585,6 +1589,7 @@ bool ReverieCore::flushStrokeBatch()
                 reverie::makePaintInfo(sampleB, b.speed, m_randomSource, m_perStrokeRandomSource);
             m_strokeOp->paintLine(infoA, infoB, m_strokeDistance);
         }
+        if (needsTip()) m_strokeOp->paintAt(tipInfo(), m_strokeDistance);
         m_fakeExecutor.flushPendingJobs(m_brushSize);
         while (true) {
             QVector<KisRunnableStrokeJobData *> jobs;

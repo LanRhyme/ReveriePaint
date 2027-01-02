@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ReverieCoreInternal.h"
 #include "StrokePaintInfo.h"
+#include "StrokeEndpoint.h"
 #include "ReverieCoreLayerExtras.h"
 #include <optional>
 #include "VectorInk.h"
@@ -71,7 +72,7 @@ public:
 
     bool start(const Point &first);
     QRect advance(const QVector<Point> &points, bool bridge);
-    bool capture(Stroke &line);
+    bool capture(Stroke &line, bool bridge);
 
     KisImageSP image;
     KisPaintOpPresetSP preset;
@@ -215,7 +216,7 @@ QRect VectorBrushStroke::advance(const QVector<Point> &points, bool bridge)
         const auto &p = points[painted];
         if (painted) {
             time = bridge ? QLineF(points.first().pos, p.pos).length() * .001
-                          : qMax(time + .0001, p.elapsedMs * .001);
+                          : qMax(time, p.elapsedMs * .001);
         }
         const reverie::StrokePaintSample sample{p.pos, p.pressure, p.tiltX, p.tiltY, p.rotation, time};
         auto cur = reverie::makePaintInfo(sample, speed.next(p.pos, time), random, perStroke);
@@ -227,8 +228,17 @@ QRect VectorBrushStroke::advance(const QVector<Point> &points, bool bridge)
     return (changed | drain() | span) & image->bounds();
 }
 
-bool VectorBrushStroke::capture(Stroke &line)
+bool VectorBrushStroke::capture(Stroke &line, bool bridge)
 {
+    // Check the committed geometry even if the live preview already consumed the last sample.
+    if (!bridge && stroke && painter && preset && line.points.size() > 1 &&
+        preset->paintOp().id() == QStringLiteral("paintbrush") &&
+        reverie::endpoint::uncovered(stroke->dragDistance, line.points.constLast().pos, size)) {
+        const auto &p = line.points.constLast();
+        const reverie::StrokePaintSample tip{p.pos, p.pressure, p.tiltX, p.tiltY, p.rotation, p.elapsedMs * .001};
+        painter->paintAt(reverie::makePaintInfo(tip, 0., random, perStroke));
+        drain();
+    }
     const QRect bounds = target->exactBounds() & image->bounds();
     if (bounds.isEmpty()) return false;
     if (indirect) {
@@ -463,7 +473,7 @@ bool paintVectorBrush(Stroke &line, bool bridge, const Drawing &before, const Ki
         if (!session->start(line.points.first())) return false;
     }
     session->advance(line.points, bridge);
-    if (!session->capture(line)) return false;
+    if (!session->capture(line, bridge)) return false;
     if (bridge) {
         // A width correction changes geometry only. Match the connector to
         // that correction independently of the captured pressure sensors.

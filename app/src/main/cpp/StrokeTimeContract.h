@@ -19,8 +19,17 @@ public:
         return seconds > 0.0 ? seconds * 1000.0 : 0.0;
     }
 
-    // 与旧公式 dist / (max(1e-4, t1-t0) * 1000) 同一运算顺序。dt 下限 1e-4 秒。
-    // 不经过 toKritaMs：那条会把非正时间夹成 0，速度分母就和旧公式不一致。
+    // Hardware MOVE and UP may share a timestamp, even across JNI batches.
+    // Only an actual airbrush tick may shift the input time base.
+    static double inputTime(double seconds, double previous, bool afterAirbrush, double &shift)
+    {
+        const double adjusted = seconds + shift;
+        if (adjusted >= previous) return adjusted;
+        if (afterAirbrush) shift += previous - adjusted;
+        return previous;
+    }
+
+    // The 3 ms lower bound is a velocity guard only. Never advance sample timestamps for it.
     static double speedPxPerMs(double dist, double t0Sec, double t1Sec)
     {
         const double dtSec = t1Sec - t0Sec;

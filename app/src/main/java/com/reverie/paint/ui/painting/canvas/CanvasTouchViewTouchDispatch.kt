@@ -353,7 +353,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                         handleToolUp(
                             event,
                             doc,
-                            isCancel = event.actionMasked == MotionEvent.ACTION_CANCEL,
+                            isCancel = isCanceledTouch,
                             isStylus = isStylusTouch,
                         )
                     }
@@ -537,7 +537,11 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         val screenPos = Offset(x, y)
         val docPos = screenToDoc(screenPos)
         val rawPressure = event.getPressure(stylusPointerIndex)
-        val pressure = if (rawPressure.isNaN()) 1f else rawPressure.coerceIn(0f, 1f)
+        val pressure = when {
+            rawPressure.isFinite() -> rawPressure.coerceIn(0f, 1f)
+            event.actionMasked == MotionEvent.ACTION_MOVE -> 0f
+            else -> 1f
+        }
 
         setLocalCursorPos(screenPos.x, screenPos.y)
         vm?.lastPointerScreenPosition = screenPos
@@ -635,6 +639,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 }
 
                 // 笔尖接触瞬间立即启动绘图，彻底消除长按判定位移容差带来的起笔延迟
+                strokeOwnerId = event.getPointerId(stylusPointerIndex)
                 logStylusAxesOnce(event, stylusPointerIndex)
                 updateStylusSensors(event, stylusPointerIndex, isStylus = true)
                 handleToolDown(screenPos, docPos, pressure, isStylus = true, touchTiltX, touchTiltY, touchRotation, eventTimeMs = event.eventTime)
@@ -1547,6 +1552,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
 
     when (event.actionMasked) {
         MotionEvent.ACTION_DOWN -> {
+            strokeOwnerId = event.getPointerId(singleFingerIdx)
             if (isZoomTool) {
                 cancelCanvasTransformAnimators()
                 isZoomToolDragging = true
@@ -1729,7 +1735,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                         localIsHovering = false
                         localPressure = 1f
                         handleToolDown(downScreen, downDoc, 1f, isStylus = false, eventTimeMs = event.downTime)
-                        handleToolMove(event, 0, docPos, 1f, isStylus = false)
+                        handleToolMove(event, singleFingerIdx, docPos, 1f, isStylus = false)
                         if (!realInk.wantsHold()) invalidate()
                         return true
                     }
@@ -1750,7 +1756,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                         setLocalCursorPos(screenPos.x, screenPos.y)
                         localIsTouching = true
                         handleToolDown(pendingDownScreenPos, pendingDownDocPos, pendingDownPressure, isStylus = false, eventTimeMs = event.downTime)
-                        handleToolMove(event, 0, docPos, 1f, isStylus = false)
+                        handleToolMove(event, singleFingerIdx, docPos, 1f, isStylus = false)
                         if (!realInk.wantsHold()) invalidate()
                         return true
                     }
@@ -1824,7 +1830,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 setLocalCursorPos(screenPos.x, screenPos.y)
                 updateCursorAngleFromDocMove(docPos.x, docPos.y, false)
                 localIsTouching = true
-                handleToolMove(event, 0, docPos, 1f, isStylus = false)
+                handleToolMove(event, singleFingerIdx, docPos, 1f, isStylus = false)
                 if (!realInk.wantsHold()) invalidate()
                 return true
             }

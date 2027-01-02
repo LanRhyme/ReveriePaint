@@ -363,12 +363,13 @@ class PaintViewModel : ViewModel() {
     internal val lastInputEventTimeMs get() = strokeSession.lastInputEventTimeMs
     internal var lastStrokeX: Float = 0f
     internal var lastStrokeY: Float = 0f
-    internal var lastStrokeDeltaX: Float = 0f
-    internal var lastStrokeDeltaY: Float = 0f
     internal var strokeDistanceAccumulator: Float = 0f
     internal var lastDynamicColor: String = ""
 
     internal val strokeSession = StrokeSmoothingSession()
+    internal val strokeFinish = com.reverie.paint.model.StrokeFinishPath()
+    internal var strokeTaper = 0.0
+    internal var strokeTaperLength = 0f
     internal var activeSmoothing
         get() = strokeSession.activeSmoothing
         set(value) { strokeSession.activeSmoothing = value }
@@ -1861,7 +1862,7 @@ class PaintViewModel : ViewModel() {
         /**
          * 带时间的采样步进 (仅对称镜像缓冲使用): 前 6 个 float 与 [STROKE_SAMPLE_STRIDE]
          * 相同, 第 7 个是相对笔锋起点的秒。注意 JNI `touchStrokeMoveBatch` 只认
-         * stride 6/3, 重放须重打包为 6 维并丢弃时间; 仅 `touchStrokeMirrorBatch`
+         * stride 6/3, 重放须将时间搬到批尾的独立时间区; 仅 `touchStrokeMirrorBatch`
          * -> `paintMirrorPolyline(..., 7, ...)` 接受 7 维。实时运笔缓冲仍固定 6 元。
          */
         const val STROKE_SAMPLE_STRIDE_WITH_TIME = 7
@@ -1989,13 +1990,9 @@ class PaintViewModel : ViewModel() {
     @Volatile internal var pendingSampleX = 0.0
     @Volatile internal var pendingSampleY = 0.0
     @Volatile internal var pendingSampleP = 1.0
-    internal val strokeBatchLock = Any()
-    internal val strokeBatchCoords = FloatArray(STROKE_BATCH_CAPACITY * STROKE_SAMPLE_STRIDE)
+    @Volatile internal var strokeBatch = StrokeSampleBatch(STROKE_BATCH_CAPACITY, ::consumeStrokeBatch)
     private val strokeDrainCoords = FloatArray(STROKE_BATCH_CAPACITY * (STROKE_SAMPLE_STRIDE + 1))
-    internal val strokeBatchTimes = LongArray(STROKE_BATCH_CAPACITY)
     private val strokeDrainTimes = LongArray(STROKE_BATCH_CAPACITY)
-    @Volatile internal var strokeStartInputTimeMs: Long = 0L
-    internal var strokeBatchCount = 0
     internal var batchOverflowLogCounter = 0 // queueStrokeMove 仅 UI 线程调用
     // ---- 对称实时镜像队列 ----
     // 镜像点由 UI 线程在 appendMirrorSample 里追加, 渲染线程独占 drain。
@@ -2017,13 +2014,8 @@ class PaintViewModel : ViewModel() {
      * 引擎侧每个镜像分支有独立 painter + paintop, 接受后镜像与主笔同笔触实时出真墨。
      */
     internal val mirrorGate = MirrorLiveGate()
-    @Volatile internal var strokeBatchQueued = false
     @Volatile internal var lastQueuedInputEventTime = 0L
     @Volatile internal var lastQueuedUptime = 0L
-    // 遥测锚点: 当前待消费批首点的入队时刻。queueStrokeMove 入队时若批原本为空 (本点即
-    // 首点) 记录; strokeBatchRunnable 消费时快照并复位。消费慢时 UI 线程不会覆盖已排队
-    // 批的锚点, queueWait 不再因 lastQueuedUptime 被反复刷新而变成负数。
-    @Volatile internal var firstQueuedUptime = 0L
     // 初值取一帧量级: 原先 40L 配合 "e2e in 5L..250L" 的更新条件, 硬笔快速运笔时实测 e2e 只有
     // 1~4ms, 永远更新不上, 延迟估计锁死在 40 + 14 = 54ms, 预览回填窗口过大 (拐角重影)。
     @Volatile var lastE2ePipelineMs: Long = 8L
@@ -2064,45 +2056,19 @@ class PaintViewModel : ViewModel() {
         }
     }
 
-    internal val strokeBatchRunnable: Runnable = Runnable {
+    private fun submitStrokeSamples(n: Int, terminal: Boolean): Boolean = try {
+        if (terminal) ReverieCoreBridge.touchStrokeMoveBatchWithTerminal(strokeDrainCoords, n)
+        else ReverieCoreBridge.touchStrokeMoveBatch(strokeDrainCoords, n)
+    } catch (failure: Throwable) {
+        android.util.Log.e("ReverieCore", "Stroke batch submission failed", failure)
+        false
+    }
+
+    private fun consumeStrokeBatch(batch: StrokeSampleBatch) {
         val tDispatch = android.os.SystemClock.uptimeMillis()
-        strokeBatchQueued = false
-        val n: Int
-        var firstQueued = 0L
-        var hasMore = false
-        val timeBaseOffset = STROKE_BATCH_CAPACITY * STROKE_SAMPLE_STRIDE
-        synchronized(strokeBatchLock) {
-            val total = strokeBatchCount
-            val drainCount = if (total > 16) 16 else total
-            n = drainCount
-            firstQueued = firstQueuedUptime
-            if (drainCount > 0) {
-                System.arraycopy(strokeBatchCoords, 0, strokeDrainCoords, 0, drainCount * STROKE_SAMPLE_STRIDE)
-                System.arraycopy(strokeBatchTimes, 0, strokeDrainTimes, 0, drainCount)
-                val remaining = total - drainCount
-                if (remaining > 0) {
-                    System.arraycopy(strokeBatchCoords, drainCount * STROKE_SAMPLE_STRIDE, strokeBatchCoords, 0, remaining * STROKE_SAMPLE_STRIDE)
-                    System.arraycopy(strokeBatchTimes, drainCount, strokeBatchTimes, 0, remaining)
-                    strokeBatchCount = remaining
-                    hasMore = true
-                } else {
-                    strokeBatchCount = 0
-                    firstQueuedUptime = 0L
-                }
-                if (strokeStartInputTimeMs <= 0L && strokeDrainTimes[0] > 0L) {
-                    strokeStartInputTimeMs = strokeDrainTimes[0]
-                }
-                val baseMs = strokeStartInputTimeMs
-                for (i in 0 until drainCount) {
-                    val tMs = strokeDrainTimes[i]
-                    strokeDrainCoords[timeBaseOffset + i] =
-                        if (baseMs > 0L && tMs >= baseMs) (tMs - baseMs).toFloat() / 1000f else -1f
-                }
-            } else {
-                strokeBatchCount = 0
-                firstQueuedUptime = 0L
-            }
-        }
+        val n = batch.take(16, strokeDrainCoords, strokeDrainTimes)
+        val firstQueued = batch.takenQueuedMs
+        var hasMore = batch.count > 0
         pendingCoreOps.decrementPositive()
         if (n > 0) {
             // 插件笔画事件旁路: 每批只取最后一个采样点 (PluginStrokeEvents 内部再做 32ms 节流)
@@ -2115,11 +2081,7 @@ class PaintViewModel : ViewModel() {
             )
         }
         val tKritaStartNs = android.os.SystemClock.elapsedRealtimeNanos()
-        val painted = n > 0 && try {
-            ReverieCoreBridge.touchStrokeMoveBatch(strokeDrainCoords, n)
-        } catch (_: Throwable) {
-            false
-        }
+        val painted = n > 0 && submitStrokeSamples(n, batch.takenEndsStroke)
         // 镜像折线必须画在主笔同一批之后、doRender 之前。主笔这一批没落墨时也要 drain。
         // 不为镜像单独再开一次 doRender。
         val mirrorPainted = drainMirrorBatchesOnRenderThread()
@@ -2139,37 +2101,18 @@ class PaintViewModel : ViewModel() {
         if (painted && n in 1 until maxMergeSamples &&
             lastStrokeBatchWorkNs > STROKE_MERGE_TRIGGER_MS * 1_000_000L
         ) {
-            var extra = 0
             val maxExtra = minOf(
                 if (renderScheduleMode == com.reverie.paint.model.RenderScheduleMode.POWER_SAVER) 16 else 8,
                 maxMergeSamples - n,
             )
-            synchronized(strokeBatchLock) {
-                if (strokeBatchCount in 1..maxExtra) {
-                    extra = strokeBatchCount
-                    System.arraycopy(strokeBatchCoords, 0, strokeDrainCoords, 0, extra * STROKE_SAMPLE_STRIDE)
-                    System.arraycopy(strokeBatchTimes, 0, strokeDrainTimes, 0, extra)
-                    strokeBatchCount = 0
-                    firstQueuedUptime = 0L // 只清不读: firstQueued 已在主 drain 锁内先读后清
-                    hasMore = false
-                    val baseMs = strokeStartInputTimeMs
-                    for (i in 0 until extra) {
-                        val tMs = strokeDrainTimes[i]
-                        strokeDrainCoords[timeBaseOffset + i] =
-                            if (baseMs > 0L && tMs >= baseMs) (tMs - baseMs).toFloat() / 1000f else -1f
-                    }
-                }
-            }
+            val extra = batch.take(maxExtra, strokeDrainCoords, strokeDrainTimes, onlyWhole = true)
             if (extra > 0) {
+                hasMore = false
                 lastDocX = strokeDrainCoords[(extra - 1) * STROKE_SAMPLE_STRIDE]
                 lastDocY = strokeDrainCoords[(extra - 1) * STROKE_SAMPLE_STRIDE + 1]
                 lastSampleTime = strokeDrainTimes[extra - 1]
                 val tMergeStartNs = android.os.SystemClock.elapsedRealtimeNanos()
-                try {
-                    ReverieCoreBridge.touchStrokeMoveBatch(strokeDrainCoords, extra)
-                } catch (_: Throwable) {
-                    // 与首批一致: 引擎异常不影响本帧照常渲染已落墨的部分
-                }
+                submitStrokeSamples(extra, batch.takenEndsStroke)
                 dtKritaNs += android.os.SystemClock.elapsedRealtimeNanos() - tMergeStartNs
                 merged = extra
             }
@@ -2263,10 +2206,9 @@ class PaintViewModel : ViewModel() {
         if (n > 0) {
             renderHints.report(dtKritaNs + dtRenderNs)
         }
-        if (hasMore && !strokeBatchQueued) {
-            strokeBatchQueued = true
+        if (hasMore && batch.markQueued()) {
             pendingCoreOps.incrementAndGet()
-            renderHandler?.post(strokeBatchRunnable)
+            renderHandler?.post(batch)
         }
     }
 

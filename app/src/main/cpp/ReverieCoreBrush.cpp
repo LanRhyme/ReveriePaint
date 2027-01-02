@@ -27,6 +27,7 @@
 #include <KisResourceTypes.h>
 // C3: 试画板管线对齐主画布 (KPI 9 参/随机源/蒙版链路/间接暂存)
 #include "StrokePaintInfo.h"
+#include "StrokeEndpoint.h"
 #include <strokes/KisMaskingBrushRenderer.h>
 #include <strokes/KisMaskedFreehandStrokePainter.h>
 #include <KisFreehandStrokeInfo.h>
@@ -2223,8 +2224,9 @@ bool ReverieCore::scratchpadStrokeMove(qreal x, qreal y, qreal pressure, qreal t
     if (!masked && (!m_scratchpadPainter || !m_scratchpadDistInfo)) return false;
 
     const QPointF pt(x, y);
-    // 同批多点经 JNI 连调时墙钟间隔微秒级, speedPxPerMs 的 1e-4s 下限会把速度
-    // 放大到 dist/1e-4 量级; 每点至少相对上一采样步进 4ms (近似真实采样率),
+    if (!std::isfinite(x) || !std::isfinite(y) || pt == m_scratchpadLastSample.imgPos) return false;
+    // 同批多点经 JNI 连调时墙钟间隔微秒级, speedPxPerMs 的 3ms 下限会把速度
+    // 放大到 dist/3ms 量级; 每点至少相对上一采样步进 4ms (近似真实采样率),
     // 真实批间间隔大于 4ms 时仍取墙钟, 静止 (dist=0) 速度不受影响。
     const qreal wallSec = m_scratchpadStrokeT0.elapsed() / 1000.0;
     const qreal timeSec = qMax(wallSec, m_scratchpadLastSampleSec + 0.004);
@@ -2275,6 +2277,16 @@ bool ReverieCore::scratchpadStrokeMove(qreal x, qreal y, qreal pressure, qreal t
 
 void ReverieCore::scratchpadStrokeEnd()
 {
+    const auto *distance = m_scratchpadMaskStrokeInfo ? m_scratchpadMaskStrokeInfo->dragDistance : m_scratchpadDistInfo;
+    const auto &last = m_scratchpadLastSample;
+    if (m_scratchpadStrokeActive && last.time > 0. && m_brushPreset &&
+        m_brushPreset->paintOp().id() == QStringLiteral("paintbrush") &&
+        reverie::endpoint::uncovered(distance, last.imgPos, m_brushSize)) {
+        const reverie::StrokePaintSample tip{last.imgPos, last.pressure, last.tiltX, last.tiltY, last.rotation, last.time};
+        const auto info = reverie::makePaintInfo(tip, 0., m_scratchpadRandom, m_scratchpadPerStrokeRandom);
+        if (m_scratchpadMaskedPainter) m_scratchpadMaskedPainter->paintAt(info);
+        else if (m_scratchpadPainter) m_scratchpadPainter->paintAt(info, m_scratchpadDistInfo);
+    }
     // 收尾 flush: 残余 dab 先落墨并合进间接暂存 (蒙版链路在删除 painter 前取脏区)
     if (m_scratchpadMaskedPainter) {
         scratchpadRunJobs([this](QVector<KisRunnableStrokeJobData *> &jobs) {

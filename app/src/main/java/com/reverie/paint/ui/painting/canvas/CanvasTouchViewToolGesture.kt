@@ -324,7 +324,7 @@ internal fun CanvasTouchView.pluginStrokeAbort(v: PaintViewModel) {
 internal fun CanvasTouchView.pluginStrokeFinishOnDisconnect(v: PaintViewModel) {
     pluginStrokeAbort(v)
     if (strokeStarted) {
-        v.touchEnd(tailTiltX = strokeTiltX, tailTiltY = strokeTiltY)
+        v.touchEnd()
         strokeStarted = false
     }
     // 本手势剩余的移动 / 抬笔不得再迟到起笔 (工具已经在切走)
@@ -579,7 +579,7 @@ internal fun CanvasTouchView.handleToolDown(
                 appendSymmetricSamplePair(
                     v.smoothedStrokeX, v.smoothedStrokeY, v.smoothedStrokePressure,
                     stx, sty, srot,
-                    eventTimeMs = android.os.SystemClock.uptimeMillis()
+                    eventTimeMs = eventTimeMs
                 )
             } else {
                 resetMirrorBranches()
@@ -1091,6 +1091,9 @@ internal fun CanvasTouchView.handleToolDown(
 
 internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: Int, docPos: Offset, pressure: Float, isStylus: Boolean) {
     val v = vm ?: return
+    if ((strokeStarted || vectorInk?.active == true) &&
+        (pointerIndex !in 0 until event.pointerCount || event.getPointerId(pointerIndex) != strokeOwnerId)
+    ) return
     // 面板在笔画中途移动/开关时, tracker.version 变化才重建快照;
     // 必须在本帧任何 v.touchMove 之前完成。
     rebuildUiExclusionSnapshot()
@@ -1250,7 +1253,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                 val hDoc = screenToDoc(hScreen)
                 val hP = if (isStylus) {
                     val hp = event.getHistoricalPressure(pointerIndex, i)
-                    if (hp.isNaN()) 1f else hp.coerceIn(0f, 1f)
+                    if (hp.isFinite()) hp.coerceIn(0f, 1f) else 0f
                 } else 1f
                 val hTime = event.getHistoricalEventTime(i)
                 updateStylusSensors(event, pointerIndex, isStylus, historyPos = i)
@@ -1273,11 +1276,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                     resolveStrokeTilt(touchTiltX, touchTiltY, hDoc.x, hDoc.y)
                     v.touchMove(hDoc.x, hDoc.y, hP.toDouble(), hTime, strokeTiltX, strokeTiltY, touchRotation, isStylus = isStylus, docToDpScale = docToDpScale)
                     if (hasSymmetry && v.emittedStrokeSample) {
-                        appendSymmetricSamplePair(
-                            v.smoothedStrokeX, v.smoothedStrokeY, v.smoothedStrokePressure,
-                            v.emittedTiltX.toFloat(), v.emittedTiltY.toFloat(), v.emittedRotation.toFloat(),
-                            eventTimeMs = hTime
-                        )
+                        appendSymmetricContact(v.strokeFinish.sent)
                     }
                 }
             }
@@ -1530,11 +1529,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
             }
 
             if (hasSymmetry && v.emittedStrokeSample) {
-                appendSymmetricSamplePair(
-                    v.smoothedStrokeX, v.smoothedStrokeY, v.smoothedStrokePressure,
-                    v.emittedTiltX.toFloat(), v.emittedTiltY.toFloat(), v.emittedRotation.toFloat(),
-                    eventTimeMs = event.eventTime
-                )
+                appendSymmetricContact(v.strokeFinish.sent)
                 if (!v.symmetryMirrorLive && !realInk.held) {
                     invalidate()
                 }
@@ -1963,13 +1958,19 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
 
 internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, isCancel: Boolean, isStylus: Boolean = false) {
     val v = vm ?: return
+    if ((strokeStarted || vectorInk?.active == true) && event.actionMasked == MotionEvent.ACTION_POINTER_UP &&
+        event.getPointerId(event.actionIndex) != strokeOwnerId
+    ) return
     // 正常抬笔走 80ms 延续窗口（防高频排线闪烁）；取消则立即复位。
     if (isCancel) clearAllEvasionState(v) else scheduleClearEvasionAfterUp()
     removeCallbacks(quickShapeHold)
     removeCallbacks(liquifyHoldRunnable)
 
     if (toolBlockedUntilUp) {
-        vectorInk?.finish(v, docPos, isCancel)
+        vectorInk?.takeIf { it.active }?.let { gesture ->
+            val lift = if (isCancel) null else readStrokeLift(event, isStylus, gesture.finishPath.last)
+            gesture.finish(v, lift, isCancel)
+        }
         toolBlockedUntilUp = false
         firstDocPos = Offset.Zero
         shapeEndDocPos = Offset.Zero
@@ -2021,27 +2022,21 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
                     val hasBranchesToReplay = hasMirrorSamples && !liveMirror && !v.mirrorStrokeAborted
                     val isEraserStroke = (strokeTool == Tool.ERASER) || (v.isEraserMode && strokeTool == Tool.BRUSH)
                     val overrideTool = if (strokeTool == Tool.ERASER && tool != Tool.ERASER) "eraser" else null
-                    // touchEnd 会给主笔补发追赶点与尾锋点。这些点也必须进镜像分支, 否则镜像笔迹缺少收尾
-                    // R4-B: 抬笔末端压感 (最近一次真实输入过校准后的有效压感);
-                    // 镜像收尾与主笔收尾用同一个值, 保证两条收笔补点序列逐字一致
-                    val tailEndP = if (v.speedSimulatedPressureActiveForStroke || v.pressureSmoothing > 0.001f) {
-                        v.lastStrokeEffectivePressure.coerceIn(0.01, 1.0)
-                    } else if (lastStrokeRawPressure.isFinite() && lastStrokeRawPressure in 0f..1f) {
-                        v.computeEffectivePressure(lastStrokeRawPressure.toDouble())
-                    } else {
-                        v.smoothedStrokePressure
-                    }
+                    val lift = readStrokeLift(
+                        event, isStylus, v.strokeFinish.last, project = isDirectionalAssistBufferedForStroke(v),
+                    )
+                    val finish = v.prepareStrokeFinish(lift)
                     if (hasMirrorSamples) {
-                        appendMirrorCatchUpAndTaper(v, event.eventTime, tailEndP)
+                        for (i in 0 until finish.count) {
+                            appendSymmetricContact(finish.points[i], terminal = i == finish.count - 1)
+                        }
                     }
                     // 仅当没有镜像分支重放时主笔才立即全量渲染且立即还原覆盖状态；有分支则在镜像分支执行完毕后统一渲染与还原
                     v.touchEnd(
                         render = !hasBranchesToReplay,
                         deferOverrideRestore = hasBranchesToReplay,
                         strokeSeq = realInk.currentStrokeSeq,
-                        tailEndPressure = tailEndP,
-                        tailTiltX = strokeTiltX,
-                        tailTiltY = strokeTiltY,
+                        finish = finish,
                     )
                     if (hasBranchesToReplay) {
                         // 镜像分支重放走主画布刷新, 前缓冲这一笔就此交还。
@@ -2053,6 +2048,7 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
                             mirroredSamples.size,
                             isEraser = isEraserStroke,
                             overrideTool = overrideTool,
+                            terminal = finish.count > 0,
                             onComplete = {
                                 resetMirrorBranches()
                                 isSymmetryUndoMacroOpen = false
@@ -2481,7 +2477,7 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
                 )
                 // 收尾照旧走 touchEnd: drainPendingStrokeBatchOnRenderThread → touchStrokeEnd →
                 // PluginStrokeEvents.postEnd 全部在同一个 runCore FIFO 里 (不得拆开)
-                v.touchEnd(tailTiltX = strokeTiltX, tailTiltY = strokeTiltY)
+                v.touchEnd()
                 strokeStarted = false
             }
             currentStrokeDocPos = Offset.Zero

@@ -18,21 +18,28 @@ class MirrorSampleQueue(
     private val coords = FloatArray(branchCount * capacity * stride)
     private val seqs = IntArray(branchCount * capacity)
     private val counts = IntArray(branchCount)
+    private val terminals = BooleanArray(branchCount * capacity)
+
+    /** 和 take 返回的缓冲一样，只由渲染线程在下次 take 前读取。 */
+    var takenEndsStroke = false
+        private set
 
     /** 因队列满被丢弃的点数 (诊断用)。 */
     @Volatile
     var droppedCount: Long = 0L
         private set
 
-    /** 追加一个点。分支越界或队列满时返回 false (满时丢弃这个最新点, 不覆盖已入队的点)。 */
+    /** 追加一个点。分支越界或队列满时返回 false (仅终点可替换同一笔的末点)。 */
     @Synchronized
-    fun push(branch: Int, seq: Int, sample: FloatArray, offset: Int = 0): Boolean {
+    fun push(branch: Int, seq: Int, sample: FloatArray, offset: Int = 0, terminal: Boolean = false): Boolean {
         if (branch < 0 || branch >= branchCount) return false
-        val n = counts[branch]
+        var n = counts[branch]
         if (n >= capacity) {
             droppedCount++
-            return false
+            if (!terminal || n == 0 || seqs[branch * capacity + n - 1] != seq) return false
+            n--
         }
+        terminals[branch * capacity + n] = terminal
         System.arraycopy(sample, offset, coords, (branch * capacity + n) * stride, stride)
         seqs[branch * capacity + n] = seq
         counts[branch] = n + 1
@@ -47,6 +54,7 @@ class MirrorSampleQueue(
      */
     @Synchronized
     fun take(branch: Int, seq: Int, reuse: FloatArray?): FloatArray? {
+        takenEndsStroke = false
         if (branch < 0 || branch >= branchCount) return null
         val n = counts[branch]
         if (n == 0) return null
@@ -65,12 +73,14 @@ class MirrorSampleQueue(
             when {
                 s == seq -> {
                     System.arraycopy(coords, src, out!!, o * stride, stride)
+                    takenEndsStroke = terminals[base + i]
                     o++
                 }
                 s > seq -> {
                     if (w != i) {
                         System.arraycopy(coords, src, coords, (base + w) * stride, stride)
                         seqs[base + w] = s
+                        terminals[base + w] = terminals[base + i]
                     }
                     w++
                 }
@@ -94,6 +104,7 @@ class MirrorSampleQueue(
                     if (w != i) {
                         System.arraycopy(coords, (base + i) * stride, coords, (base + w) * stride, stride)
                         seqs[base + w] = s
+                        terminals[base + w] = terminals[base + i]
                     }
                     w++
                 }

@@ -84,9 +84,7 @@ internal fun PaintViewModel.touchStart(
 
     onPaintingActivity()
     onStylusStrokeStarted()
-    strokeStartInputTimeMs = if (inputEventTimeMs > 0L) inputEventTimeMs else android.os.SystemClock.uptimeMillis()
-    lastStrokeDeltaX = 0f
-    lastStrokeDeltaY = 0f
+    val strokeStartInputTimeMs = if (inputEventTimeMs > 0L) inputEventTimeMs else android.os.SystemClock.uptimeMillis()
     lastStrokeTimeMs = android.os.SystemClock.uptimeMillis()
     strokeDistanceAccumulator = 0f
     val applySpeed = shouldApplySpeedPressure(safePressure, isStylus)
@@ -248,6 +246,12 @@ internal fun PaintViewModel.touchStart(
         "smudge" -> 3
         else -> 0
     }
+    strokeTaper = if (pixel || (smoothing.mode == BrushSmoothing.STABILIZER && !smoothing.shouldFinish)) {
+        0.0
+    } else brushTaper.coerceIn(0.0, 1.0)
+    strokeTaperLength = ((if (isEraserOverride) effEraserSize else brushSize) * strokeTaper * .75).toFloat()
+    strokeBatch = strokeBatch.begin(strokeStartInputTimeMs)
+    strokeFinish.begin(startX, startY, effPressure, safeTiltX, safeTiltY, safeRotation, strokeStartInputTimeMs)
     beginStrokeSmoothing(startX, startY, effPressure, safeTiltX, safeTiltY, safeRotation, inputEventTimeMs)
     // A committed stroke discards the engine redo branch. Drop its sidecar entries only
     // after every guard above has passed, so a rejected stroke cannot corrupt redo state.
@@ -339,8 +343,6 @@ internal fun PaintViewModel.touchMove(
     val targetY = if (pixel) StrokeFilters.center(y) else y
     val dx = targetX - lastStrokeX
     val dy = targetY - lastStrokeY
-    lastStrokeDeltaX = dx
-    lastStrokeDeltaY = dy
     val dist = Math.hypot(dx.toDouble(), dy.toDouble())
     if (dist > 0.5) {
         disarmStrokeStartKick()
@@ -361,10 +363,13 @@ internal fun PaintViewModel.touchMove(
     } else {
         safePressure
     }
-    val effPressure = smoothMappedPressure(inputPressure, dt)
+    val effPressure = if (!pressure.isFinite() || pressure <= 0.0) {
+        strokeFinish.last.pressure
+    } else smoothMappedPressure(inputPressure, dt)
     lastStrokeEffectivePressure = effPressure
+    strokeFinish.record(targetX, targetY, effPressure, safeTiltX, safeTiltY, safeRotation, inputEventTimeMs)
     lastStrokeTimeMs = now
-    // lastStrokeX/Y 严格保存真实物理落点: 抬笔 touchEnd 收尾补点以它为终点, 绝不过冲
+    // 速度计算只使用连续真实接触点，不混入预测或滤波坐标。
     lastStrokeX = targetX
     lastStrokeY = targetY
 
@@ -377,15 +382,15 @@ internal fun PaintViewModel.touchMove(
         targetX, targetY, effPressure, safeTiltX, safeTiltY, safeRotation, inputEventTimeMs, dt, docToDpScale,
     )
     if (!emitted) return
-    emittedStrokeSample = true
     quickShapeCapture?.append(
         smoothedStrokeX, smoothedStrokeY, smoothedStrokePressure.toFloat(),
         emittedTiltX.toFloat(), emittedTiltY.toFloat(),
     )
-    queueStrokeMove(
-        smoothedStrokeX, smoothedStrokeY, smoothedStrokePressure, inputEventTimeMs,
-        emittedTiltX, emittedTiltY, emittedRotation,
+    emittedStrokeSample = strokeFinish.emit(
+        smoothedStrokeX, smoothedStrokeY, smoothedStrokePressure, emittedTiltX, emittedTiltY,
+        emittedRotation, inputEventTimeMs, taper = strokeTaper > 0.0,
     )
+    if (emittedStrokeSample) queueContact(strokeFinish.sent, terminal = false)
 }
 
 // Shared by raster and vector drawing. These helpers never enqueue raster events.
@@ -430,12 +435,7 @@ internal fun PaintViewModel.touchEnd(
     render: Boolean = true,
     deferOverrideRestore: Boolean = false,
     strokeSeq: Long = -1L,
-    // R4-B: 抬笔真实末端压感 (调用方传入最近一次真实输入的"已校准有效压感", NaN/越界回退平滑值);
-    // 收笔追赶点压感从当前平滑值线性过渡到它, 消除"恒压零时差密集补点"堆出的实心黑块
-    tailEndPressure: Double = Double.NaN,
-    // 收笔补点携带的倾角 (度): 与本笔实时采样同一有效倾角 (有硬件透传 / 无硬件合成), 缺省 0 与旧语义一致
-    tailTiltX: Double = 0.0,
-    tailTiltY: Double = 0.0,
+    finish: StrokeFinishPath = prepareStrokeFinish(null),
 ) {
     stopAirbrush()
     disarmStrokeStartKick()
@@ -446,69 +446,10 @@ internal fun PaintViewModel.touchEnd(
     strokesSinceLastAutoSave++
     onPaintingActivity()
 
-    val needCatchUp = shouldFinishStroke
-    // R4-B: 追赶点(含尾锋点)总数 ≤ 3 步, 每步时间戳 +4ms, 压感从平滑值线性过渡到末端压感。
-    // 步数计划由 StrokeTailMath.tailStepPlan 单一来源分配 (与镜像收笔逐字对齐);
-    // 剩余距离 ≤ 0.5px 时追赶 0 步 —— 不再发零时差重复样本 (原 else 补点已删)。
-    val taperRuns = shouldTaperStroke
-    val tailDx = lastStrokeX - smoothedStrokeX
-    val tailDy = lastStrokeY - smoothedStrokeY
-    val tailRemainingDist = Math.hypot(tailDx.toDouble(), tailDy.toDouble())
-    val tailPlan = strokeTailPlan(tailRemainingDist)
-    // 尾锋起点跟着追赶终点走: 追赶跑完时 smoothed 已被拉到 lastStroke
-    val tailStartP = smoothedStrokePressure
-    var tailLastX = smoothedStrokeX
-    var tailLastY = smoothedStrokeY
-    var tailLastP = tailStartP
-    if (needCatchUp && tailRemainingDist > 0.5 && tailPlan.catchUpSteps > 0) {
-        val steps = tailPlan.catchUpSteps
-        val startX = smoothedStrokeX
-        val startY = smoothedStrokeY
-        val startP = smoothedStrokePressure
-        for (step in 1..steps) {
-            val t = step.toFloat() / steps
-            val ease = StrokeTailMath.easeOutCubic(t)
-            val curX = startX + tailDx * ease
-            val curY = startY + tailDy * ease
-            val curP = StrokeTailMath.tailPressure(startP, tailEndPressure, t)
-            queueStrokeMove(
-                curX, curY, curP,
-                lastInputEventTimeMs + step * StrokeTailMath.TAIL_STEP_DT_MS,
-                tailTiltX, tailTiltY,
-            )
-        }
-        strokeSession.smoothedStrokeX = lastStrokeX
-        strokeSession.smoothedStrokeY = lastStrokeY
-        tailLastX = lastStrokeX
-        tailLastY = lastStrokeY
-        tailLastP = StrokeTailMath.tailPressure(tailStartP, tailEndPressure, 1f)
+    val batch = strokeBatch
+    for (i in 0 until finish.count) {
+        queueContact(finish.points[i], terminal = i == finish.count - 1)
     }
-
-    // Brush Taper (stroke tail taper finish)
-    if (taperRuns) {
-        val norm = Math.hypot(lastStrokeDeltaX.toDouble(), lastStrokeDeltaY.toDouble()).toFloat()
-        if (norm > 0.5f) {
-            val nx = lastStrokeDeltaX / norm
-            val ny = lastStrokeDeltaY / norm
-            val taperSteps = tailPlan.taperSteps
-            val taperLen = (brushSize * brushTaper * 0.75).toFloat()
-            val stepLen = taperLen / taperSteps
-            var tx = tailLastX
-            var ty = tailLastY
-            var tp = tailLastP
-            for (i in 1..taperSteps) {
-                tx += nx * stepLen
-                ty += ny * stepLen
-                tp = StrokeTailMath.taperPressure(tp, i, taperSteps)
-                queueStrokeMove(
-                    tx, ty, tp,
-                    lastInputEventTimeMs + (tailPlan.catchUpSteps + i) * StrokeTailMath.TAIL_STEP_DT_MS,
-                    tailTiltX, tailTiltY,
-                )
-            }
-        }
-    }
-
 
     val hadOverride = (activeStrokeToolOverride != null)
     val presetSwitched = activeStrokePresetSwitched
@@ -531,7 +472,7 @@ internal fun PaintViewModel.touchEnd(
             triggerTimelapseCapture(isChanged = true)
             if (collab.isActive) refreshUndoCounts()
         }) {
-            drainPendingStrokeBatchOnRenderThread()
+            drainPendingStrokeBatchOnRenderThread(batch)
             drainMirrorBatchesOnRenderThread()
             ReverieCoreBridge.touchStrokeEnd()
             onAnimationStrokeFinished()
@@ -554,7 +495,7 @@ internal fun PaintViewModel.touchEnd(
         runCore(render = false, after = {
             triggerTimelapseCapture(isChanged = true)
         }) {
-            drainPendingStrokeBatchOnRenderThread()
+            drainPendingStrokeBatchOnRenderThread(batch)
             drainMirrorBatchesOnRenderThread()
             ReverieCoreBridge.touchStrokeEnd()
             onAnimationStrokeFinished()
@@ -587,6 +528,7 @@ internal fun PaintViewModel.touchCancel() {
     // Drop undelivered samples so the queued drain cannot append to a stroke
     // whose cancel (transaction revert) is already in flight behind it.
     mirrorGate.cancel()
+    val batch = strokeBatch
     clearPendingStrokeSamples()
     if (collab.isActive) {
         reportCollabCursorIdle()
@@ -603,6 +545,7 @@ internal fun PaintViewModel.touchCancel() {
         refreshLayerThumbs()
     }) {
         ReverieCoreBridge.touchStrokeCancel()
+        batch.release()
         onAnimationStrokeFinished()
         // 取消的笔画也要给插件一个结束事件, 否则插件侧永远停在 start 状态
         com.reverie.paint.core.plugin.PluginStrokeEvents.postEnd()
@@ -626,6 +569,7 @@ internal fun PaintViewModel.replaySymmetricBranches(
     branchCount: Int = mirroredSamples.size,
     isEraser: Boolean = false,
     overrideTool: String? = null,
+    terminal: Boolean = false,
     onComplete: (() -> Unit)? = null,
 ) {
     val hadOverride = (overrideTool != null || activeStrokeToolOverride != null)
@@ -671,7 +615,7 @@ internal fun PaintViewModel.replaySymmetricBranches(
     // Snapshot branch slices on the calling thread so subsequent touches never race.
     // 每个采样点 7 个 float: [x, y, pressure, tiltX, tiltY, rotation, timeSeconds]。
     // 注意: 7 维仅是镜像缓冲的存储格式。JNI `touchStrokeMoveBatch` 只认 stride 6/3,
-    // 重放须重打包为 6 维并丢弃 timeSeconds; 仅 `touchStrokeMirrorBatch`
+    // 重放时将 timeSeconds 移到主笔协议的时间区；仅 `touchStrokeMirrorBatch`
     // -> `paintMirrorPolyline(..., 7, ...)` 接受 7 维。
     val stride = PaintViewModel.STROKE_SAMPLE_STRIDE_WITH_TIME
     val activeBranches = ArrayList<FloatArray>(branchCount)
@@ -717,7 +661,7 @@ internal fun PaintViewModel.replaySymmetricBranches(
         pendingCoreOps.decrementPositive()
         try {
             // P0: touchStrokeMoveBatch 只认 stride 6/3, 重放须重打包为 6 维。
-            // 镜像缓冲的第 7 维 timeSeconds 在此丢弃 (该 JNI 入口从未消费时间)。
+            // 第 7 维时间戳另放在坐标区末尾，与实时主笔使用相同的时间协议。
             val chunkStride = PaintViewModel.STROKE_SAMPLE_STRIDE
             for (b in 0 until totalActive) {
                 val buf = activeBranches[b]
@@ -744,7 +688,8 @@ internal fun PaintViewModel.replaySymmetricBranches(
                         validCount++
                     }
                     if (validCount > 0) {
-                        val chunkBuffer = FloatArray(validCount * chunkStride)
+                        val times = PaintViewModel.STROKE_BATCH_CAPACITY * chunkStride
+                        val chunkBuffer = FloatArray(times + validCount)
                         var w = 0
                         for (i in 0 until batchCount) {
                             val base = (sampleIdx + i) * stride
@@ -758,10 +703,14 @@ internal fun PaintViewModel.replaySymmetricBranches(
                             chunkBuffer[offset + 3] = buf[base + 3]
                             chunkBuffer[offset + 4] = buf[base + 4]
                             chunkBuffer[offset + 5] = buf[base + 5]
-                            // 第 7 维 timeSeconds 不拷: chunkBuffer 为 6 维, 写 offset+6 会串到下一点。
+                            chunkBuffer[times + w] = buf[base + 6]
                             w++
                         }
-                        ReverieCoreBridge.touchStrokeMoveBatch(chunkBuffer, validCount)
+                        if (terminal && sampleIdx + batchCount == count) {
+                            ReverieCoreBridge.touchStrokeMoveBatchWithTerminal(chunkBuffer, validCount)
+                        } else {
+                            ReverieCoreBridge.touchStrokeMoveBatch(chunkBuffer, validCount)
+                        }
                     }
                     sampleIdx += batchCount
                 }

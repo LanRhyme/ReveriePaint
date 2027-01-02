@@ -120,7 +120,7 @@ struct StrokePaintSample {
 };
 
 // 两个样本之间的速度 (px/ms), 与旧公式同源:
-// QLineF 求距 + StrokeTimeContract::speedPxPerMs (秒差, dt 下限 1e-4s)。
+// QLineF 求距 + StrokeTimeContract::speedPxPerMs (秒差, dt 下限 3ms)。
 inline qreal speedBetween(const StrokePaintSample &a, const StrokePaintSample &b)
 {
     return StrokeTimeContract::speedPxPerMs(QLineF(a.pos, b.pos).length(), a.timeSec, b.timeSec);

@@ -9,16 +9,8 @@ package com.reverie.paint.model
 import kotlin.math.hypot
 
 /**
- * 收笔追赶点 / 尾锋点 / 合成倾角 / 回放压感坡的纯 Kotlin 数学 (无 Android 依赖, JVM 单测覆盖)。
- *
- * 使用方 (口径必须逐字一致, 否则镜像收尾与主笔对不上):
- * - 主笔收尾: core/PaintViewModelTools.kt `touchEnd`
- * - 镜像收尾: ui/painting/canvas/CanvasTouchView.kt `appendMirrorCatchUpAndTaper`
- * - 试画板:   ui/painting/brush/BrushStudioScratchpad.kt (回放与单点收尾)
- *
- * 背景 (R4-B): 抬笔时以恒定压感、零时差连发最多 8 个追赶点 + 4 个尾锋点,
- * 在 LINEAR_HEIGHT / alphadarken 笔刷下会堆成实心黑块; 故统一收紧为
- * 总数 ≤ [TAIL_STEP_BUDGET] 步、压感从当前平滑值线性过渡到抬笔真实末端压感、每步 +4ms。
+ * 旧版固定步数的收笔数学与试画板回放压感坡，保留给旧调用和兼容性测试。
+ * 实时笔画由 [StrokeFinishPath] 沿真实采样轨迹收尾，主笔和镜像共用同一份结果。
  */
 object StrokeTailMath {
 
@@ -86,7 +78,7 @@ object StrokeTailMath {
         return if (p < TAIL_PRESSURE_FLOOR) TAIL_PRESSURE_FLOOR else p
     }
 
-    /** 尾锋 (锥度) 是否会实际推进: 与调用方 brushTaper / lastStrokeDelta 判定逐字一致 */
+    /** 旧版按末段长度决定是否启用尾锋 */
     fun taperWillRun(brushTaper: Double, lastStrokeDeltaX: Float, lastStrokeDeltaY: Float): Boolean {
         if (brushTaper <= 0.0) return false
         val norm = hypot(lastStrokeDeltaX.toDouble(), lastStrokeDeltaY.toDouble()).toFloat()
@@ -94,8 +86,7 @@ object StrokeTailMath {
     }
 
     /**
-     * 一次收笔的补点步数计划 (主笔 touchEnd 与镜像 appendMirrorCatchUpAndTaper 共用,
-     * 单一来源防两侧不齐)。不变式: 追赶 + 尾锋总数 ≤ [TAIL_STEP_BUDGET];
+     * 旧版补点预算，追赶和尾锋总数不超过 [TAIL_STEP_BUDGET]。
      * 剩余距离 ≤ 0.5px 时追赶 0 步 (不再发零时差重复样本), 尾锋独占预算。
      */
     fun tailStepPlan(

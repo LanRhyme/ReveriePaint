@@ -114,6 +114,7 @@ internal fun CanvasTouchView.appendMirrorSample(
     tiltY: Float = 0f,
     rotation: Float = 0f,
     timeSeconds: Float = 0f,
+    terminal: Boolean = false,
 ) {
     if (branchIndex < 0 || branchIndex >= mirroredSamples.size || branchIndex >= mirroredSizes.size) return
     val used = mirroredSizes[branchIndex]
@@ -137,7 +138,7 @@ internal fun CanvasTouchView.appendMirrorSample(
     // 实时镜像: 同一点送进 ViewModel 的镜像队列, 由渲染线程画进已经打开的笔触。
     // 不要在其他地方再送一份, 否则会画两次。分支数超过引擎上限时整笔走重放, 这里不入队。
     if (mirrorLiveQueueAllowed) {
-        vm?.queueMirrorSample(branchIndex, x, y, pressure.toFloat(), tiltX, tiltY, rotation, timeSeconds)
+        vm?.queueMirrorSample(branchIndex, x, y, pressure.toFloat(), tiltX, tiltY, rotation, timeSeconds, terminal)
     }
 }
 
@@ -168,84 +169,22 @@ internal fun CanvasTouchView.appendSymmetricSamplePair(
     tiltY: Float,
     rotation: Float,
     eventTimeMs: Long,
+    terminal: Boolean = false,
 ) {
     val t = symmetrySampleSeconds(eventTimeMs)
     appendPrimarySample(x, y, pressure, tiltX, tiltY, rotation, t)
     val samples = symmetricSamplesFor(x, y, tiltX, tiltY, rotation)
     for (i in samples.indices) {
         val s = samples[i]
-        appendMirrorSample(i, s.point.x, s.point.y, pressure, s.tiltX, s.tiltY, s.rotation, t)
+        appendMirrorSample(i, s.point.x, s.point.y, pressure, s.tiltX, s.tiltY, s.rotation, t, terminal)
     }
 }
 
-/**
- * 抬笔时把主笔的追赶点 (平滑未追完的剩余段) 与尾锋点同步写进镜像分支。
- *
- * 必须与 `PaintViewModelTools.touchEnd` 里主笔那两段逐字对齐 —— 同一条
- * `strokeSmoothingType` 判定、同一个缓动、同一套步数预算/压感过渡/时间戳步进
- * (R4-B: 追赶点+尾锋点总数 ≤3 步、压感从平滑值线性过渡到抬笔末端压感、每步 +4ms),
- * 否则抬笔重放后镜像笔迹的末端与主笔对不上。放在界面层是因为对称几何属于界面侧
- * (引擎不知道对称模式), 不能反过来让 ViewModel 依赖它。
- *
- * [tailEndPressure] 与 touchEnd 收到的值同源 (handleToolUp 计算一次两边传), 保证逐字一致。
- */
-internal fun CanvasTouchView.appendMirrorCatchUpAndTaper(v: PaintViewModel, eventTimeMs: Long, tailEndPressure: Double) {
-    val tiltX = strokeTiltX.toFloat()
-    val tiltY = strokeTiltY.toFloat()
-    val rotation = touchRotation.toFloat()
-    val needCatchUp = v.shouldFinishStroke
-    // 与 touchEnd 共用同一套步数计划 (tailStepPlan 单一来源); 剩余 ≤0.5px 追赶 0 步,
-    // 同样不发零时差重复样本, 保证主/镜像收笔补点总数与位置逐字一致
-    val taperRuns = v.shouldTaperStroke
-    val tailDx = v.lastStrokeX - v.smoothedStrokeX
-    val tailDy = v.lastStrokeY - v.smoothedStrokeY
-    val tailRemainingDist = hypot(tailDx.toDouble(), tailDy.toDouble())
-    val tailPlan = v.strokeTailPlan(tailRemainingDist)
-    // 尾锋起点跟着 touchEnd 的推进走: 追赶跑完时 smoothed 已被拉到 lastStroke
-    val startP = v.smoothedStrokePressure
-    var tailX = v.smoothedStrokeX
-    var tailY = v.smoothedStrokeY
-    var tailP = startP
-    if (needCatchUp && tailRemainingDist > 0.5 && tailPlan.catchUpSteps > 0) {
-        val steps = tailPlan.catchUpSteps
-        val startX = tailX
-        val startY = tailY
-        for (step in 1..steps) {
-            val t = step.toFloat() / steps
-            val ease = StrokeTailMath.easeOutCubic(t)
-            val curX = startX + tailDx * ease
-            val curY = startY + tailDy * ease
-            val curP = StrokeTailMath.tailPressure(startP, tailEndPressure, t)
-            appendSymmetricSamplePair(
-                curX, curY, curP, tiltX, tiltY, rotation,
-                eventTimeMs + step * StrokeTailMath.TAIL_STEP_DT_MS,
-            )
-        }
-        tailX = v.lastStrokeX
-        tailY = v.lastStrokeY
-        tailP = StrokeTailMath.tailPressure(startP, tailEndPressure, 1f)
-    }
-    if (taperRuns) {
-        val norm = hypot(v.lastStrokeDeltaX.toDouble(), v.lastStrokeDeltaY.toDouble()).toFloat()
-        if (norm > 0.5f) {
-            val nx = v.lastStrokeDeltaX / norm
-            val ny = v.lastStrokeDeltaY / norm
-            val taperSteps = tailPlan.taperSteps
-            val stepLen = (v.brushSize * v.brushTaper * 0.75).toFloat() / taperSteps
-            var tx = tailX
-            var ty = tailY
-            var tp = tailP
-            for (i in 1..taperSteps) {
-                tx += nx * stepLen
-                ty += ny * stepLen
-                tp = StrokeTailMath.taperPressure(tp, i, taperSteps)
-                appendSymmetricSamplePair(
-                    tx, ty, tp, tiltX, tiltY, rotation,
-                    eventTimeMs + (tailPlan.catchUpSteps + i) * StrokeTailMath.TAIL_STEP_DT_MS,
-                )
-            }
-        }
-    }
+internal fun CanvasTouchView.appendSymmetricContact(sample: StrokeContact, terminal: Boolean = false) {
+    appendSymmetricSamplePair(
+        sample.x, sample.y, sample.pressure,
+        sample.tiltX.toFloat(), sample.tiltY.toFloat(), sample.rotation.toFloat(), sample.time, terminal,
+    )
 }
 
 internal fun CanvasTouchView.updateSymmetryPressureLut(v: PaintViewModel) {

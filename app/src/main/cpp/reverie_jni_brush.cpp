@@ -365,20 +365,32 @@ Java_com_reverie_paint_core_ReverieCoreBridge_resetStrokeCounter(JNIEnv *, jobje
 // thread in ONE JNI call. coords layout supports either [x,y,p,tiltX,tiltY,rotation]
 // (stride 6) or [x,y,p] (stride 3) for backward compatibility. count is the sample count.
 // Returns true when any flush painted new ink, so the caller only schedules a display refresh.
-JNIEXPORT jboolean JNICALL
-Java_com_reverie_paint_core_ReverieCoreBridge_touchStrokeMoveBatch(JNIEnv *env, jobject, jfloatArray coords, jint count)
+static jboolean submitMoveBatch(JNIEnv *env, jfloatArray coords, jint count, bool terminal)
 {
     if (!coords || count <= 0) {
         return JNI_FALSE;
     }
     const jsize len = env->GetArrayLength(coords);
+    if (count > len / 3) return JNI_FALSE;
     jfloat *c = env->GetFloatArrayElements(coords, nullptr);
     if (!c) {
         return JNI_FALSE;
     }
-    const bool painted = core()->touchStrokeMoveBatchInternal(c, int(len), int(count));
+    const bool painted = core()->touchStrokeMoveBatchInternal(c, int(len), int(count), terminal);
     env->ReleaseFloatArrayElements(coords, c, JNI_ABORT);
     return painted ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_touchStrokeMoveBatch(JNIEnv *env, jobject, jfloatArray coords, jint count)
+{
+    return submitMoveBatch(env, coords, count, false);
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_touchStrokeMoveBatchWithTerminal(JNIEnv *env, jobject, jfloatArray coords, jint count)
+{
+    return submitMoveBatch(env, coords, count, true);
 }
 
 JNIEXPORT jboolean JNICALL
@@ -392,24 +404,36 @@ Java_com_reverie_paint_core_ReverieCoreBridge_touchStrokeKickIdle(JNIEnv *, jobj
 // count * 7, 避免和实时 6 元缓冲混用。
 // s12-F1: strokeSeq 是这批点所属笔画的笔画号; 返回 1 = 接受, 0 = 拒绝 (Kotlin 走抬笔重放),
 // -1 = 过期 (引擎当前没有打开这一笔)。参数非法时报 0 (与旧版 false 一致)。
-JNIEXPORT jint JNICALL
-Java_com_reverie_paint_core_ReverieCoreBridge_touchStrokeMirrorBatch(
-    JNIEnv *env, jobject, jfloatArray coords, jint count, jint branchIndex, jint strokeSeq)
+static jint submitMirrorBatch(JNIEnv *env, jfloatArray coords, jint count, jint branchIndex, jint strokeSeq, bool terminal)
 {
     if (!coords || count <= 0) {
         return 0;
     }
     const jsize len = env->GetArrayLength(coords);
-    if (len != count * 7) {
+    if (count > len / 7 || len != count * 7) {
         return 0;
     }
     jfloat *c = env->GetFloatArrayElements(coords, nullptr);
     if (!c) {
         return 0;
     }
-    const reverie::MirrorBatchAction action = core()->paintMirrorPolyline(c, count, 7, branchIndex, strokeSeq);
+    const reverie::MirrorBatchAction action = core()->paintMirrorPolyline(c, count, 7, branchIndex, strokeSeq, terminal);
     env->ReleaseFloatArrayElements(coords, c, JNI_ABORT);
     return reverie::mirrorBatchResultCode(action);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_touchStrokeMirrorBatch(
+    JNIEnv *env, jobject, jfloatArray coords, jint count, jint branchIndex, jint strokeSeq)
+{
+    return submitMirrorBatch(env, coords, count, branchIndex, strokeSeq, false);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_touchStrokeMirrorBatchWithTerminal(
+    JNIEnv *env, jobject, jfloatArray coords, jint count, jint branchIndex, jint strokeSeq)
+{
+    return submitMirrorBatch(env, coords, count, branchIndex, strokeSeq, true);
 }
 
 JNIEXPORT void JNICALL

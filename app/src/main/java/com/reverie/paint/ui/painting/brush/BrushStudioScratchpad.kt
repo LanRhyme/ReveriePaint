@@ -39,6 +39,7 @@ import com.reverie.paint.core.*
 import com.reverie.paint.model.BarrelRotationPolicy
 import com.reverie.paint.model.BrushSmoothing
 import com.reverie.paint.model.StrokeFilters
+import com.reverie.paint.model.StrokeLift
 import com.reverie.paint.model.StrokeSmoothingSession
 import com.reverie.paint.model.StrokeStreamline
 import com.reverie.paint.ui.painting.PaintingIconButton
@@ -150,7 +151,8 @@ private fun findNonTransparentBounds(bitmap: Bitmap): Rect? {
 /** 试画板指针跟踪状态（UI 线程专用，用普通字段避免热路径快照写开销） */
 private class ScratchpadPointerState {
     var pointerId: Int = -1
-    var initPressure: Float = 1f
+    var lastPressure: Float = 1f
+    var lastTimeMs = 0L
     var lastX: Float = Float.NaN
     var lastY: Float = Float.NaN
 
@@ -163,15 +165,16 @@ private class ScratchpadPointerState {
 
     fun reset() {
         pointerId = -1
-        initPressure = 1f
+        lastPressure = 1f
+        lastTimeMs = 0L
+        effTiltX = 0f
+        effTiltY = 0f
+        effRotation = 0f
         lastX = Float.NaN
         lastY = Float.NaN
         barrelRotationSupported = null
     }
 }
-
-/** 收笔尾锋压感下限，与主画布同口径。 */
-private const val SCRATCHPAD_TAIL_PRESSURE_FLOOR = 0.05f
 
 /** 倾角分量钳制到 [-60, 60]，非有限值归零。 */
 private fun clampScratchpadTilt(v: Float): Float =
@@ -183,6 +186,7 @@ private fun resolveScratchpadTilt(
     tiltRad: Float,
     orientationRad: Float,
 ) {
+    if (!tiltRad.isFinite() || tiltRad < 0f || !orientationRad.isFinite()) return
     val hw = scratchpadTilt(tiltRad, orientationRad)
     state.effTiltX = clampScratchpadTilt(hw.first)
     state.effTiltY = clampScratchpadTilt(hw.second)
@@ -225,12 +229,12 @@ private fun resolveScratchpadRotation(
     } else {
         event.getHistoricalAxisValue(MotionEvent.AXIS_RZ, index, history)
     }
-    state.effRotation = BarrelRotationPolicy.fromRadians(rzRad).toFloat()
+    if (rzRad.isFinite()) state.effRotation = BarrelRotationPolicy.fromRadians(rzRad).toFloat()
 }
 
 /** 压力取值：设备不报压力（<=0）时回退 fallback，口径与主画布一致 */
 private fun scratchpadRawPressure(p: Float, fallback: Float): Float =
-    if (p > 0f) p.coerceIn(0.01f, 1.0f) else fallback
+    if (p.isFinite() && p > 0f) p.coerceIn(0.01f, 1.0f) else fallback
 
 /**
  * tilt(弧度) + orientation(弧度) → tiltX/tiltY（度）。
@@ -311,11 +315,11 @@ internal class ScratchpadSmoothSession {
     val sx get() = if (custom == null) path.x else session.smoothedStrokeX.toDouble()
     val sy get() = if (custom == null) path.y else session.smoothedStrokeY.toDouble()
     /** Flush the pending pixel center too. The pixel filter deliberately delays adjacent samples. */
-    fun tailPoint(): ScratchPoint? {
-        if (custom?.shouldFinish == false) return null
-        val raw = lastRaw ?: return null
-        if (Math.hypot(raw.x - sx, raw.y - sy) <= 0.5) return null
-        return raw.copy(pressure = maxOf(raw.pressure, SCRATCHPAD_TAIL_PRESSURE_FLOOR))
+    fun tailPoint(lift: ScratchPoint? = null): ScratchPoint? {
+        val smoothing = custom
+        if (smoothing?.mode == BrushSmoothing.STABILIZER && !smoothing.options.finishCurve) return null
+        val end = if (lift != null) center(lift) else lastRaw ?: return null
+        return end.takeUnless { it.x == sx.toFloat() && it.y == sy.toFloat() }
     }
 
     private fun center(p: ScratchPoint) = if (custom?.mode == BrushSmoothing.PIXEL) {
@@ -468,8 +472,8 @@ internal fun ScratchpadCanvas(
     renderTick: Int,
     onStrokeStart: (ScratchPoint) -> Unit,
     onStrokeAddPoints: (List<ScratchPoint>) -> Unit,
-    onStrokeEnd: () -> Unit,
-    onStrokeCancel: () -> Unit = onStrokeEnd,
+    onStrokeEnd: (ScratchPoint?) -> Unit,
+    onStrokeCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // 与主画布同源的手写笔输入：Compose 的 PointerInputChange 不暴露 tilt，
@@ -477,6 +481,7 @@ internal fun ScratchpadCanvas(
     // pointerInteropFilter 回调收到的 MotionEvent 坐标已被平移到本 Composable 局部坐标系
     // （见 PointerInteropUtils.toMotionEventScope 的 offsetLocation），可直接作为 ScratchPoint 坐标。
     val state = remember { ScratchpadPointerState() }
+    val pxToDp = 1f / LocalDensity.current.density
 
     // 笔尖落点校准: 与主画布一致地补偿磁吸壳/磁化笔造成的固定偏差
     val tipOffset = vm.stylusTipOffsetForDisplay(LocalView.current.display?.rotation ?: 0)
@@ -502,9 +507,14 @@ internal fun ScratchpadCanvas(
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         val idx = event.actionIndex
+                        if (!event.getX(idx).isFinite() || !event.getY(idx).isFinite()) {
+                            return@pointerInteropFilter false
+                        }
+                        state.reset()
                         state.pointerId = event.getPointerId(idx)
+                        state.lastTimeMs = event.eventTime
                         val raw = scratchpadRawPressure(event.getPressure(idx), 1f)
-                        state.initPressure = raw
+                        state.lastPressure = raw
                         state.lastX = event.getX(idx)
                         state.lastY = event.getY(idx)
                         vm.scratchpadLiveInput = raw
@@ -516,23 +526,23 @@ internal fun ScratchpadCanvas(
                         if (idx < 0) return@pointerInteropFilter state.pointerId >= 0
                         val x = event.getX(idx)
                         val y = event.getY(idx)
-                        if (event.historySize == 0 && x == state.lastX && y == state.lastY) {
-                            return@pointerInteropFilter true
-                        }
-                        val curRaw = scratchpadRawPressure(event.getPressure(idx), state.initPressure)
+                        if (!x.isFinite() || !y.isFinite()) return@pointerInteropFilter true
                         val batch = ArrayList<ScratchPoint>(event.historySize + 1)
                         for (h in 0 until event.historySize) {
-                            // 历史点带自己的压力（>0 时），只有丢弃值（<=0）才回退当前点值
-                            batch.add(
-                                scratchpadHistoricalPoint(
-                                    vm,
-                                    state,
-                                    event,
-                                    idx,
-                                    h,
-                                    scratchpadRawPressure(event.getHistoricalAxisValue(MotionEvent.AXIS_PRESSURE, idx, h), curRaw),
-                                ),
+                            if (!event.getHistoricalX(idx, h).isFinite() || !event.getHistoricalY(idx, h).isFinite()) {
+                                continue
+                            }
+                            state.lastPressure = scratchpadRawPressure(
+                                event.getHistoricalPressure(idx, h), state.lastPressure,
                             )
+                            batch.add(scratchpadHistoricalPoint(vm, state, event, idx, h, state.lastPressure))
+                        }
+                        val curRaw = scratchpadRawPressure(event.getPressure(idx), state.lastPressure)
+                        state.lastPressure = curRaw
+                        state.lastTimeMs = event.eventTime
+                        if (batch.isEmpty() && x == state.lastX && y == state.lastY) {
+                            scratchpadPoint(vm, state, event, idx, curRaw)
+                            return@pointerInteropFilter true
                         }
                         state.lastX = x
                         state.lastY = y
@@ -541,24 +551,25 @@ internal fun ScratchpadCanvas(
                         onStrokeAddPoints(batch)
                         true
                     }
-                    MotionEvent.ACTION_POINTER_UP -> {
-                        if (event.getPointerId(event.actionIndex) == state.pointerId) {
-                            val canceled = com.reverie.paint.ui.painting.canvas.isPointerCanceledEvent(event)
-                            state.reset()
-                            vm.scratchpadLiveInput = -1f
-                            vm.scratchpadLiveOutput = -1f
-                            if (canceled) onStrokeCancel() else onStrokeEnd()
+                    MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        val idx = event.actionIndex
+                        val cancel = event.actionMasked == MotionEvent.ACTION_CANCEL
+                        if (state.pointerId < 0) return@pointerInteropFilter false
+                        if (!cancel && event.getPointerId(idx) != state.pointerId) return@pointerInteropFilter true
+                        val canceled = cancel || com.reverie.paint.ui.painting.canvas.isPointerCanceledEvent(event)
+                        val end = if (canceled) null else {
+                            val raw = scratchpadRawPressure(event.getPressure(idx), state.lastPressure)
+                            val p = scratchpadPoint(vm, state, event, idx, raw)
+                            val lift = StrokeLift(
+                                p.x, p.y, p.pressure, p.tiltX.toDouble(), p.tiltY.toDouble(), p.rotation.toDouble(),
+                                p.timeMs,
+                            )
+                            p.takeIf { lift.validAfter(state.lastX, state.lastY, state.lastTimeMs, pxToDp) }
                         }
-                        true
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        if (state.pointerId >= 0) {
-                            val canceled = event.actionMasked == MotionEvent.ACTION_CANCEL
-                            state.reset()
-                            vm.scratchpadLiveInput = -1f
-                            vm.scratchpadLiveOutput = -1f
-                            if (canceled) onStrokeCancel() else onStrokeEnd()
-                        }
+                        state.reset()
+                        vm.scratchpadLiveInput = -1f
+                        vm.scratchpadLiveOutput = -1f
+                        if (canceled) onStrokeCancel() else onStrokeEnd(end)
                         true
                     }
                     else -> state.pointerId >= 0
@@ -1010,10 +1021,9 @@ internal fun BrushStudioScratchpadPanel(
                     // 笔画中不直调 scratchpadRender: 入队 VSync 合帧读回 (同帧多批只渲一次)
                     renderCoalescer.requestRender()
                 },
-                onStrokeEnd = {
+                onStrokeEnd = { lift ->
                     isDrawing = false
-                    // 收尾：把平滑点直接推到最终目标点（补 1 个点）。
-                    val tailPt = smoothSession.tailPoint()
+                    val tailPt = smoothSession.tailPoint(lift)
                     smoothSession.reset()
                     if (tailPt != null) {
                         currentStroke.add(tailPt)

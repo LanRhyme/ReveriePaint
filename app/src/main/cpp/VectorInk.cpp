@@ -499,8 +499,13 @@ bool appendSamples(Stroke &input, const float *xyz, int count, float size, bool 
         if (!valid(p) || !(pressure >= 0 && pressure <= 1) ||
             !(std::abs(sample[3]) <= 90 && std::abs(sample[4]) <= 90 &&
               std::abs(sample[5]) <= 360 && sample[6] >= 0 && std::isfinite(sample[6]))) return false;
-        if (!input.points.isEmpty() && p == input.points.constLast().pos) continue;
         const float width = draw ? qBound(MinWidth, size * qBound(.05f, pressure, 1.f), MaxWidth) : 1.f;
+        if (!input.points.isEmpty() && p == input.points.constLast().pos) {
+            if (draw && i + 1 == count) {
+                input.points.last() = {p, width, pressure, sample[3], sample[4], sample[5], sample[6], {}};
+            }
+            continue;
+        }
         input.points.append({p, width, pressure, sample[3], sample[4], sample[5], sample[6], {}});
     }
     return true;

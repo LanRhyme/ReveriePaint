@@ -170,4 +170,26 @@ class ScratchpadStreamlineTest {
             assertTrue(x in 0.0..80.0 && y in 0.0..60.0)
         }
     }
+
+    @Test
+    fun `real lift bypasses preview threshold but duplicate does not draw twice`() {
+        val down = ScratchPoint(2f, 3f, .4f)
+        val lift = ScratchPoint(2.01f, 3f, .7f, 3f, -5f, 120f, 8L)
+        for (smoothing in listOf(null, BrushSmoothing(BrushSmoothing.OFF))) {
+            session.begin(down, smoothing)
+            assertEquals(lift, session.tailPoint(lift))
+            assertEquals(null, session.tailPoint(lift.copy(x = 2f)))
+        }
+    }
+
+    @Test
+    fun `real lift respects pixel centers and disabled stabilizer finish`() {
+        val down = ScratchPoint(2f, 3f, .4f)
+        val lift = down.copy(x = 4.1f, y = 7.9f)
+        session.begin(down, BrushSmoothing(BrushSmoothing.PIXEL))
+        assertEquals(lift.copy(x = 4.5f, y = 7.5f), session.tailPoint(lift))
+        val options = StrokeFilterOptions(finishCurve = false)
+        session.begin(down, BrushSmoothing(BrushSmoothing.STABILIZER, options = options))
+        assertEquals(null, session.tailPoint(lift))
+    }
 }

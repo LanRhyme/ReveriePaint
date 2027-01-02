@@ -424,6 +424,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
 
     // 绘制状态 (手写笔专属)
     internal var strokeTool: Tool? = null
+    internal var strokeOwnerId = -1
     internal var strokeStarted = false
         set(value) {
             if (value && !field) strokeTool = effTool()

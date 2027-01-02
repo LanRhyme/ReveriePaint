@@ -155,6 +155,7 @@ internal fun PaintViewModel.queueStrokeMove(
     tiltX: Double = 0.0,
     tiltY: Double = 0.0,
     rotation: Double = 0.0,
+    terminal: Boolean = false,
 ) {
     val h = renderHandler ?: return
     lastQueuedInputEventTime = inputEventTimeMs
@@ -171,70 +172,32 @@ internal fun PaintViewModel.queueStrokeMove(
     pendingSampleX = x.toDouble()
     pendingSampleY = y.toDouble()
     pendingSampleP = safeP.toDouble()
-    synchronized(strokeBatchLock) {
-        if (strokeBatchCount == 0) {
-            // 本点是当前待消费批的首点, 记录入队时刻作为 queueWait 遥测锚点
-            firstQueuedUptime = android.os.SystemClock.uptimeMillis()
-        }
-        if (strokeBatchCount < PaintViewModel.STROKE_BATCH_CAPACITY) {
-            val o = strokeBatchCount * PaintViewModel.STROKE_SAMPLE_STRIDE
-            strokeBatchCoords[o] = x
-            strokeBatchCoords[o + 1] = y
-            strokeBatchCoords[o + 2] = safeP
-            strokeBatchCoords[o + 3] = safeTiltX
-            strokeBatchCoords[o + 4] = safeTiltY
-            strokeBatchCoords[o + 5] = safeRotation
-            strokeBatchTimes[strokeBatchCount] = inputEventTimeMs
-            strokeBatchCount++
-        } else {
-            // 队列满 (渲染线程被长任务阻塞): 覆盖最后一个样本而非静默
-            // 丢弃新样本 —— drain 时笔画尾端仍是最新位置, 中段被直线化
-            // 但不断线不缺墨 (此前满后直接 return, 新点整段丢失)。
-            val o = (strokeBatchCount - 1) * PaintViewModel.STROKE_SAMPLE_STRIDE
-            strokeBatchCoords[o] = x
-            strokeBatchCoords[o + 1] = y
-            strokeBatchCoords[o + 2] = safeP
-            strokeBatchCoords[o + 3] = safeTiltX
-            strokeBatchCoords[o + 4] = safeTiltY
-            strokeBatchCoords[o + 5] = safeRotation
-            strokeBatchTimes[strokeBatchCount - 1] = inputEventTimeMs
-            if (++batchOverflowLogCounter % 60 == 1) {
-                android.util.Log.w(
-                    "ReveriePerf",
-                    "StrokeBatch overflow: render thread backed up, overwriting tail (capacity=$PaintViewModel.STROKE_BATCH_CAPACITY)"
-                )
-            }
-        }
+    val batch = strokeBatch
+    val complete = batch.push(
+        x, y, safeP, safeTiltX, safeTiltY, safeRotation, inputEventTimeMs, lastQueuedUptime, terminal,
+    )
+    if (!complete && ++batchOverflowLogCounter % 60 == 1) {
+        android.util.Log.w("ReveriePerf", "StrokeBatch overflow: render thread backed up, overwriting tail")
     }
-    if (!strokeBatchQueued) {
+    if (batch.markQueued()) {
         liveBrushUpdates.seal()
-        strokeBatchQueued = true
         pendingCoreOps.incrementAndGet()
-        h.post(strokeBatchRunnable) // 预建 Runnable 直接投递, 每样本零分配
+        h.post(batch)
     }
 }
 
-/**
- * 渲染线程上, 在提交 touchStrokeEnd 之前把还排在队列里的运笔补点切片循环同步排空 (防御性)。
- *
- * 切片化消费 (单次最多 16 点) 下, 若队列仍有积压点, 循环摘除已排队的 [strokeBatchRunnable]
- * (若尚未入队则先递增 [pendingCoreOps] 配平 runnable 内部的 decrement) 并同步执行,
- * 确保全部尾段采样在 touchStrokeEnd 提交前 100% 落入引擎。只允许在渲染线程调用。
- */
-internal fun PaintViewModel.drainPendingStrokeBatchOnRenderThread() {
+/** END 只排空属于该笔的切片。下一笔可能已经在 UI 线程入队，不能移除它的回调。 */
+internal fun PaintViewModel.drainPendingStrokeBatchOnRenderThread(batch: StrokeSampleBatch) {
     if (strokeThrottleRenderScheduled) {
         renderHandler?.removeCallbacks(strokeThrottleRenderRunnable)
         strokeThrottleRenderScheduled = false
     }
     val h = renderHandler ?: return
-    while (synchronized(strokeBatchLock) { strokeBatchCount > 0 }) {
-        if (strokeBatchQueued) {
-            h.removeCallbacks(strokeBatchRunnable)
-        } else {
-            pendingCoreOps.incrementAndGet()
-        }
-        strokeBatchRunnable.run()
+    while (batch.count > 0 || batch.queued) {
+        if (batch.queued) h.removeCallbacks(batch) else pendingCoreOps.incrementAndGet()
+        batch.run()
     }
+    batch.release()
 }
 
 /** Drop undelivered stroke samples (cancel path: they must not reach the
@@ -244,9 +207,7 @@ internal fun PaintViewModel.clearPendingStrokeSamples() {
         renderHandler?.removeCallbacks(strokeThrottleRenderRunnable)
         strokeThrottleRenderScheduled = false
     }
-    synchronized(strokeBatchLock) {
-        strokeBatchCount = 0
-    }
+    strokeBatch.clear()
     // s12-F1: 取消 / 撤销 / 重做 / 离开页面都会让引擎关掉打开的笔触, 镜像门同步关掉,
     // 否则后续镜像批被引擎按过期丢弃而 Kotlin 仍以为在实时出墨, 抬笔也不重放。
     mirrorGate.abort()
@@ -255,8 +216,7 @@ internal fun PaintViewModel.clearPendingStrokeSamples() {
 }
 
 /**
- * UI 线程: 追加一个镜像采样点。队列满时丢弃最新的这个点 (不覆盖已入队的点),
- * 也不在 UI 线程调用 JNI。
+ * UI 线程追加镜像采样。队列满时仅终点可替换同一笔的末点，JNI 仍由渲染线程调用。
  */
 internal fun PaintViewModel.queueMirrorSample(
     branchIndex: Int,
@@ -267,6 +227,7 @@ internal fun PaintViewModel.queueMirrorSample(
     tiltY: Float,
     rotation: Float,
     timeSeconds: Float,
+    terminal: Boolean = false,
 ) {
     if (!mirrorGate.isQueueing) return
     if (branchIndex < 0 || branchIndex >= PaintViewModel.MIRROR_BRANCH_COUNT) return
@@ -282,7 +243,7 @@ internal fun PaintViewModel.queueMirrorSample(
     sc[4] = if (tiltY.isNaN()) 0f else tiltY.coerceIn(-60f, 60f)
     sc[5] = if (rotation.isNaN()) 0f else rotation
     sc[6] = if (timeSeconds.isNaN()) 0f else timeSeconds.coerceAtLeast(0f)
-    if (!mirrorQueue.push(branchIndex, seq, sc) && ++mirrorOverflowLogCounter % 60 == 1) {
+    if (!mirrorQueue.push(branchIndex, seq, sc, terminal = terminal) && ++mirrorOverflowLogCounter % 60 == 1) {
         android.util.Log.w(
             "ReverieCore",
             "MirrorBatch overflow: branch=$branchIndex dropped (capacity=$PaintViewModel.MIRROR_BRANCH_CAPACITY)"
@@ -346,7 +307,11 @@ internal fun PaintViewModel.drainMirrorBatchesOnRenderThread(): Boolean {
 /** 渲染线程: 送一批镜像点并把 JNI 返回码映射成 [MirrorLiveGate.EngineResult]。 */
 internal fun PaintViewModel.sendMirrorBatch(coords: FloatArray, count: Int, branch: Int, seq: Int): MirrorLiveGate.EngineResult {
     val r = try {
-        ReverieCoreBridge.touchStrokeMirrorBatch(coords, count, branch, seq)
+        if (mirrorQueue.takenEndsStroke) {
+            ReverieCoreBridge.touchStrokeMirrorBatchWithTerminal(coords, count, branch, seq)
+        } else {
+            ReverieCoreBridge.touchStrokeMirrorBatch(coords, count, branch, seq)
+        }
     } catch (_: Throwable) {
         PaintViewModel.MIRROR_BATCH_REJECTED
     }
@@ -691,7 +656,7 @@ internal fun PaintViewModel.invalidateCanvasFromRender() {
 }
 
 /** 笔画批次仍在排队或引擎任务未完成 (运笔中)。 */
-internal fun PaintViewModel.isStrokeRenderActive(): Boolean = strokeBatchQueued || (pendingCoreOps.get() > 0)
+internal fun PaintViewModel.isStrokeRenderActive(): Boolean = strokeBatch.queued || (pendingCoreOps.get() > 0)
 
 /**
  * 新一帧像素已发布: 失效画布, 并通知参考窗口/回放页这类 Compose 观察者。与 doRender 尾部同语义。

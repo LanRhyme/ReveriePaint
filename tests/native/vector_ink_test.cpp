@@ -35,6 +35,15 @@ static void checkLiveSamples()
     QRect dirty;
     const auto committed = edit({}, Draw, samples, 4, 5, line.color, 1, dirty);
     assert(committed && encode(*committed) == encode(Drawing{{line}}));
+    // A real UP can coincide with the last point but supply new pen attributes.
+    const float lift[] = {6, 7, .5f, 16, -9, 82, 13};
+    assert(appendSamples(line, lift, 1, 5, true));
+    const auto &tip = line.points.last();
+    assert(line.points.size() == 3 && tip.pressure == .5f && tip.width == 2.5f);
+    assert(tip.tiltX == 16 && tip.tiltY == -9 && tip.rotation == 82 && tip.elapsedMs == 13);
+    const float micro[] = {6.01f, 7, .5f, 16, -9, 82, 13};
+    assert(appendSamples(line, micro, 1, 5, true));
+    assert(line.points.size() == 4);
     assert(!appendSamples(line, nullptr, 1, 5, true));
     assert(!appendSamples(line, samples, MaxSamples, 5, true));
     const float bad[] = {8, 9, .9f, 10, 0, 45, NAN};
