@@ -308,7 +308,6 @@
 
     <!-- Settings -->
     <string name="settings_title">爪爪设置</string>
-    <string name="settings_main_desc">应用偏好、界面主题和画画硬件，都在这儿喵</string>
     <string name="settings_group_touch_stylus">爪子与笔</string>
     <string name="pigment_mixing">颜料混色喵</string>
     <string name="pigment_mixing_hint">同层叠色、画水彩或涂抹时，颜料会自然混在一起，下一笔生效，随工程保存喵</string>
@@ -319,9 +318,6 @@
     <string name="canvas_group_project">工程与图层</string>
     <string name="canvas_group_transform">变换与调整</string>
     <string name="settings_group_preferences">顺手习惯</string>
-    <string name="settings_group_tools">硬件与偏好</string>
-    <string name="settings_group_creation_copyright">创作与版权</string>
-    <string name="settings_group_app_info">软件信息</string>
     <string name="settings_group_system">系统与关于</string>
     <string name="settings_theme">主题设置</string>
     <string name="settings_theme_sub">莫兰迪低饱和色，加上莫奈动态取色喵</string>
@@ -2333,7 +2329,7 @@
 
     <!-- Theme Settings -->
     <string name="theme_settings_title">主题设置</string>
-    <string name="theme_settings_subtitle">全局莫兰迪调色盘、暗黑模式与界面视觉缩放喵</string>
+    <string name="theme_settings_subtitle">色彩风格、强调色与背景喵</string>
     <string name="theme_category_color_appearance">色彩与主题</string>
     <string name="theme_category_panels_scale">面板与尺寸</string>
     <string name="theme_category_workspace_layout">工作区与布局</string>
@@ -2879,7 +2875,6 @@
     <string name="canvas_toast_scale_success">图像已经缩到 %1$d × %2$d 啦喵</string>
     <string name="settings_sync">同步与备份</string>
     <string name="settings_nav_sync_sub">使用 WebDAV 云端同步或本地归档备份数据喵</string>
-    <string name="settings_group_sync">同步与备份</string>
     <string name="sync_page_title">同步与备份</string>
     <string name="sync_page_subtitle">不用账号，数据都存在你自己的服务器喵</string>
     <string name="sync_category_server">服务器</string>
@@ -3732,8 +3727,8 @@
     <string name="theme_style_morandi_tinted_desc">按主色推导温润低彩背景与腔体，沉浸又舒服喵</string>
     <string name="theme_style_neutral_studio">纯净石墨</string>
     <string name="theme_style_neutral_studio_desc">零偏色中性暗阶，纯黑灰阶工作室质感喵</string>
-    <string name="theme_style_warm_earthy">大地暖调</string>
-    <string name="theme_style_warm_earthy_desc">温润纸本灰调，像晒太阳一样舒服护眼喵</string>
+    <string name="theme_style_one_ui">简约分层</string>
+    <string name="theme_style_one_ui_desc">借鉴 One UI，用黑白灰区分背景和卡片喵</string>
     <string name="theme_style_vibrant_glow">明澈通透</string>
     <string name="theme_style_vibrant_glow_desc">深邃底色搭配更高对比度的通透玻璃层级喵</string>
     <string name="theme_canvas_grid_title">背景网格</string>

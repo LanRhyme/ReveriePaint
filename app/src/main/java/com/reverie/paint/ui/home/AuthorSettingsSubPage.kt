@@ -70,7 +70,6 @@ import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoIconButton
 import top.reverienook.revo.ui.RevoSettingCard
-import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingSwitch
 import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTextInput
@@ -118,7 +117,7 @@ internal fun AuthorSettingsSubPage(
         // Section 1: 总开关
         SettingCategoryTitle(stringResource(R.string.author_category_enable))
         val enabled = stringResource(R.string.author_switch_title)
-        RevoSettingGroup {
+        PaintSettingGroup {
             searchItem(enabled) { title ->
                 RevoSettingSwitch(
                     icon = { SettingIcon(Icons.Rounded.AccountCircle, tint = LocalContentColor.current) },
@@ -133,7 +132,7 @@ internal fun AuthorSettingsSubPage(
         Spacer(Modifier.height(8.dp))
 
         SettingCategoryTitle(stringResource(R.string.author_category_info))
-        RevoSettingGroup {
+        PaintSettingGroup {
             item {
                 PaintSettingInput(
                     vm = vm,
@@ -164,7 +163,7 @@ internal fun AuthorSettingsSubPage(
         }
 
         SettingCategoryTitle(stringResource(R.string.author_category_contact))
-        RevoSettingGroup {
+        PaintSettingGroup {
             item {
                 PaintSettingInput(
                     vm = vm,

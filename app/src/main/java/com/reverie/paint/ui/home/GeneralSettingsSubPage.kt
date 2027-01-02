@@ -32,7 +32,6 @@ import com.reverie.paint.model.HomeEntryMode
 import com.reverie.paint.model.RenderScheduleMode
 import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
 import top.reverienook.revo.ui.RevoSettingDropdown
-import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingInfoCard
 import top.reverienook.revo.ui.RevoSettingNavigation
 import top.reverienook.revo.ui.RevoSettingSwitch
@@ -71,7 +70,7 @@ private fun BasicSettings(vm: PaintViewModel) {
     val language = stringResource(R.string.settings_language)
     val home = stringResource(R.string.layout_home_default_tab_title)
     val save = stringResource(R.string.settings_prompt_save_exit)
-    RevoSettingGroup {
+    PaintSettingGroup {
         searchItem(language) { title ->
             val activity = LocalActivity.current
             val current = LanguageManager.currentLanguage
@@ -266,7 +265,7 @@ private fun TimelapseSettings(vm: PaintViewModel) {
 private fun PerformanceSettings(vm: PaintViewModel) {
     val schedule = stringResource(R.string.settings_render_schedule_mode)
     val undo = stringResource(R.string.settings_max_undo_steps)
-    RevoSettingGroup {
+    PaintSettingGroup {
         searchItem(schedule) { title ->
             val description = when (vm.renderScheduleMode) {
                 RenderScheduleMode.PERFORMANCE -> R.string.settings_schedule_mode_perf_desc

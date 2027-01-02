@@ -82,7 +82,6 @@ import top.reverienook.revo.ui.RevoButton
 import top.reverienook.revo.ui.RevoChip
 import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoSettingColorSwatch
-import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingItem
 import top.reverienook.revo.ui.RevoSettingSlider
 import top.reverienook.revo.ui.RevoSettingSwitch
@@ -121,7 +120,7 @@ private fun AppearanceSettings(vm: PaintViewModel) {
     val contrast = stringResource(R.string.theme_contrast_title)
     val style = stringResource(R.string.theme_style_title)
     val monet = stringResource(R.string.theme_monet_title)
-    RevoSettingGroup {
+    PaintSettingGroup {
         searchItem(mode) { title ->
             PaintSettingSegment(
                 title = title,
@@ -154,7 +153,7 @@ private fun AppearanceSettings(vm: PaintViewModel) {
             val description = when (vm.themeStyle) {
                 ThemeStyle.MORANDI_TINTED -> R.string.theme_style_morandi_tinted_desc
                 ThemeStyle.NEUTRAL_STUDIO -> R.string.theme_style_neutral_studio_desc
-                ThemeStyle.WARM_EARTHY -> R.string.theme_style_warm_earthy_desc
+                ThemeStyle.ONE_UI -> R.string.theme_style_one_ui_desc
                 ThemeStyle.VIBRANT_GLOW -> R.string.theme_style_vibrant_glow_desc
                 else -> R.string.theme_style_summary
             }
@@ -165,7 +164,7 @@ private fun AppearanceSettings(vm: PaintViewModel) {
                 options = listOf(
                     ThemeStyle.MORANDI_TINTED to stringResource(R.string.theme_style_morandi_tinted),
                     ThemeStyle.NEUTRAL_STUDIO to stringResource(R.string.theme_style_neutral_studio),
-                    ThemeStyle.WARM_EARTHY to stringResource(R.string.theme_style_warm_earthy),
+                    ThemeStyle.ONE_UI to stringResource(R.string.theme_style_one_ui),
                     ThemeStyle.VIBRANT_GLOW to stringResource(R.string.theme_style_vibrant_glow),
                 ),
                 selected = vm.themeStyle,

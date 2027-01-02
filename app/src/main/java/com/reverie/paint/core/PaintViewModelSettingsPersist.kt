@@ -320,7 +320,12 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
         themeMode = prefs.getString("themeMode", "DARK") ?: "DARK"
         themeContrast = prefs.getString("themeContrast", "STANDARD") ?: "STANDARD"
-        themeStyle = prefs.getString("themeStyle", ThemeStyle.MORANDI_TINTED) ?: ThemeStyle.MORANDI_TINTED
+        val savedStyle = prefs.getString(PREF_THEME_STYLE, null)
+        themeStyle = ThemeStyle.fromId(savedStyle)
+        // 只回写已迁移的旧风格，保留其他版本可能使用的未知值。
+        if (themeStyle == ThemeStyle.ONE_UI && savedStyle != themeStyle) {
+            prefs.edit().putString(PREF_THEME_STYLE, themeStyle).apply()
+        }
         gallerySortMode = when (prefs.getString("gallerySortMode", "MODIFIED")) {
             "NAME" -> "NAME"
             "STROKES" -> "STROKES"

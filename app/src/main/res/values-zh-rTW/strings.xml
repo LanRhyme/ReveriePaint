@@ -297,7 +297,6 @@
 
     <!-- Settings -->
     <string name="settings_title">設定</string>
-    <string name="settings_main_desc">應用偏好設定、介面主題與繪圖硬體配置</string>
     <string name="settings_group_touch_stylus">觸控與手寫筆</string>
     <string name="pigment_mixing">真實混色</string>
     <string name="pigment_mixing_hint">在同一圖層疊色、畫水彩或塗抹時模擬顏料混合，從下一筆開始生效，並隨專案儲存</string>
@@ -308,9 +307,6 @@
     <string name="canvas_group_project">工程與圖層</string>
     <string name="canvas_group_transform">變換與調整</string>
     <string name="settings_group_preferences">個性化與偏好</string>
-    <string name="settings_group_tools">偏好與硬體</string>
-    <string name="settings_group_creation_copyright">創作與版權</string>
-    <string name="settings_group_app_info">軟體資訊</string>
     <string name="settings_group_system">系統與關於</string>
     <string name="settings_theme">主題設定</string>
     <string name="settings_theme_sub">莫蘭迪低飽和度色彩與莫奈動態取色</string>
@@ -2249,7 +2245,7 @@
 
     <!-- Theme Settings -->
     <string name="theme_settings_title">主題設定</string>
-    <string name="theme_settings_subtitle">全域性莫蘭迪調色盤、暗黑模式與介面視覺縮放</string>
+    <string name="theme_settings_subtitle">色彩風格、強調色與背景</string>
     <string name="theme_category_color_appearance">色彩與主題</string>
     <string name="theme_category_panels_scale">面板與尺寸</string>
     <string name="theme_category_workspace_layout">工作區與佈局</string>
@@ -2793,7 +2789,6 @@
     <string name="canvas_toast_scale_success">已將影像縮放至 %1$d × %2$d</string>
     <string name="settings_sync">同步與備份</string>
     <string name="settings_nav_sync_sub">使用 WebDAV 雲端同步或本地歸檔備份資料</string>
-    <string name="settings_group_sync">同步與備份</string>
     <string name="sync_page_title">同步與備份</string>
     <string name="sync_page_subtitle">無賬號, 資料儲存在你自有的伺服器</string>
     <string name="sync_category_server">伺服器</string>
@@ -3727,8 +3722,8 @@
     <string name="theme_style_morandi_tinted_desc">按主色色相推導溫潤低彩背景與腔體，沉浸協調</string>
     <string name="theme_style_neutral_studio">純淨石墨</string>
     <string name="theme_style_neutral_studio_desc">零偏色中性暗階，純黑灰階工作室質感</string>
-    <string name="theme_style_warm_earthy">大地暖調</string>
-    <string name="theme_style_warm_earthy_desc">溫潤紙本灰調，沉穩護眼的古雅微溫氛圍</string>
+    <string name="theme_style_one_ui">簡約分層</string>
+    <string name="theme_style_one_ui_desc">借鏡 One UI，用黑白灰區分背景和卡片</string>
     <string name="theme_style_vibrant_glow">明澈通透</string>
     <string name="theme_style_vibrant_glow_desc">深邃底色搭配更高對比度的通透玻璃層級</string>
     <string name="theme_canvas_grid_title">背景網格</string>

@@ -4,12 +4,18 @@
 
 package com.reverie.paint.model
 
-/** 主题风格标识, 持久化与引擎/UI 两侧共用 (纯常量, 不依赖 UI 主题实现)。 */
+/** 主题风格的持久化标识。 */
 object ThemeStyle {
     const val MORANDI_TINTED = "MORANDI_TINTED"
     const val NEUTRAL_STUDIO = "NEUTRAL_STUDIO"
-    const val WARM_EARTHY = "WARM_EARTHY"
+    const val ONE_UI = "ONE_UI"
     const val VIBRANT_GLOW = "VIBRANT_GLOW"
+
+    internal fun fromId(id: String?): String = when (id) {
+        "WARM_EARTHY" -> ONE_UI
+        MORANDI_TINTED, NEUTRAL_STUDIO, ONE_UI, VIBRANT_GLOW -> id
+        else -> MORANDI_TINTED
+    }
 }
 
 /** 全局 UI 圆角缩放范围 [MIN_CORNER_SCALE]..[MAX_CORNER_SCALE]。 */

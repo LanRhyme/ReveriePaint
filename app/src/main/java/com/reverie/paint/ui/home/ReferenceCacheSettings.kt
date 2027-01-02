@@ -18,7 +18,6 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.clearReferenceCache
 import com.reverie.paint.core.refreshReferenceCacheSize
 import top.reverienook.revo.ui.RevoConfirmDialog
-import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingNavigation
 
 @Composable
@@ -28,7 +27,7 @@ internal fun ReferenceCacheSettings(vm: PaintViewModel) {
     LaunchedEffect(vm) { vm.refreshReferenceCacheSize() }
     SettingCategoryTitle(stringResource(R.string.reference_cache_title))
     val clear = stringResource(R.string.reference_cache_clear)
-    RevoSettingGroup {
+    PaintSettingGroup {
         searchItem(clear) { title ->
             RevoSettingNavigation(
                 title = if (vm.referenceCacheClearing) stringResource(R.string.reference_cache_clearing) else title,

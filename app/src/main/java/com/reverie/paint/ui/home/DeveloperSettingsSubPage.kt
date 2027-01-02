@@ -21,7 +21,6 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.perf.PerfHud
 import com.reverie.paint.ui.dialog.DiagnosticsDialog
-import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingItem
 import top.reverienook.revo.ui.RevoSettingNavigation
 
@@ -48,7 +47,7 @@ internal fun DeveloperSettingsSubPage(
         // Section 2: 系统运行诊断
         SettingCategoryTitle(stringResource(R.string.settings_category_diagnostics_tools))
         val export = stringResource(R.string.settings_diagnostics_export)
-        RevoSettingGroup {
+        PaintSettingGroup {
             searchItem(export) { title ->
                 RevoSettingNavigation(
                     icon = { SettingIcon(Icons.AutoMirrored.Rounded.Article, tint = LocalContentColor.current) },
@@ -66,7 +65,7 @@ internal fun DeveloperSettingsSubPage(
             "(Android ${Build.VERSION.RELEASE}, API ${Build.VERSION.SDK_INT})"
         val device = stringResource(R.string.settings_env_device)
         val engine = stringResource(R.string.settings_env_engine)
-        RevoSettingGroup {
+        PaintSettingGroup {
             searchItem(device) { title ->
                 RevoSettingItem(
                     icon = { SettingIcon(Icons.Rounded.Smartphone, tint = LocalContentColor.current) },

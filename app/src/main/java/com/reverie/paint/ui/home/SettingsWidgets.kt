@@ -15,7 +15,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -43,18 +42,27 @@ fun settingGroupShape(
     radius: Dp = Theme.corners.card,
     smallRadius: Dp = Theme.corner(6.dp),
 ): Shape {
-    val top = if (total <= 1 || index == 0) radius else smallRadius
-    val bottom = if (total <= 1 || index == total - 1) radius else smallRadius
+    return settingGroupShape(total <= 1 || index == 0, total <= 1 || index == total - 1, radius, smallRadius)
+}
+
+internal fun settingGroupShape(
+    first: Boolean,
+    last: Boolean,
+    radius: Dp = Theme.corners.card,
+    smallRadius: Dp = Theme.corner(6.dp),
+): Shape {
+    val top = if (first) radius else smallRadius
+    val bottom = if (last) radius else smallRadius
     return PaintCornerShape(top, top, bottom, bottom)
 }
 
-/** 分类分组标题 (莫兰迪强调色) */
+/** 设置分组标题，折叠项的搜索定位回退到这里。 */
 @Composable
 internal fun SettingCategoryTitle(title: String) {
     val colors = RevoTheme.colors
     val anchors = LocalSettingsAnchors.current
     val titleColor by animateColorAsState(
-        targetValue = if (SettingsFocus.highlightTitle == title) colors.text else colors.accent,
+        targetValue = if (SettingsFocus.highlightTitle == title) colors.accent else colors.subText,
         animationSpec = RevoTheme.motion.colorSpec(),
         label = "settingCategoryHighlight",
     )
@@ -66,7 +74,7 @@ internal fun SettingCategoryTitle(title: String) {
         letterSpacing = 0.8.sp,
         modifier = Modifier
             .onGloballyPositioned { anchors?.register(title, it) }
-            .padding(start = 6.dp, top = 18.dp, bottom = 8.dp),
+            .padding(start = 16.dp, top = 18.dp, bottom = 8.dp),
     )
 }
 

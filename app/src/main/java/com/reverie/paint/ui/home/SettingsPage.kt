@@ -4,63 +4,28 @@
 
 package com.reverie.paint.ui.home
 
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.transition.PanelContent
 import com.reverie.paint.ui.theme.PaintRevoTheme
-import top.reverienook.revo.ui.RevoBadge
-import top.reverienook.revo.ui.RevoChevronIcon
-import top.reverienook.revo.ui.RevoSettingGroup
-import top.reverienook.revo.ui.RevoSettingGroupScope
-import top.reverienook.revo.ui.RevoSettingItem
-import top.reverienook.revo.ui.RevoSettingNavigation
-import top.reverienook.revo.ui.RevoSettingsScrollContainer
 import top.reverienook.revo.ui.RevoTheme
-import top.reverienook.revo.ui.pressScale
-import top.reverienook.revo.ui.revoHover
 
 enum class SettingsSubPage {
     MAIN,
@@ -119,7 +84,7 @@ private fun SettingsContent(vm: PaintViewModel, onExit: () -> Unit) {
     // 主页和画布的设置宿主负责绘制底色、壁纸或流光，子页保持透明。
     val colors = RevoTheme.colors
 
-    var searchQuery by remember { mutableStateOf("") }
+    val directoryScroll = rememberScrollState()
 
     if (isTabletLandscape) {
         // ==========================================
@@ -140,14 +105,9 @@ private fun SettingsContent(vm: PaintViewModel, onExit: () -> Unit) {
                 ) {
                     SettingsMainPage(
                         vm = vm,
-                        query = searchQuery,
-                        onQueryChange = { searchQuery = it },
+                        scrollState = directoryScroll,
                         selectedSubPage = subPage,
-                        onNavigate = { target ->
-                            searchQuery = ""
-                            subPage = target
-                        },
-                        compactPadding = false,
+                        onNavigate = { subPage = it },
                         showScrollIndicator = false,
                     )
                 }
@@ -200,12 +160,8 @@ private fun SettingsContent(vm: PaintViewModel, onExit: () -> Unit) {
                 if (page == SettingsSubPage.MAIN) {
                     SettingsMainPage(
                         vm = vm,
-                        query = searchQuery,
-                        onQueryChange = { searchQuery = it },
-                        onNavigate = { target ->
-                            searchQuery = ""
-                            subPage = target
-                        },
+                        scrollState = directoryScroll,
+                        onNavigate = { subPage = it },
                     )
                 } else {
                     SettingsDetail(page, vm, showBackButton = true) { subPage = SettingsSubPage.MAIN }
@@ -240,213 +196,5 @@ private fun SettingsDetail(
             SettingsSubPage.SYNC -> SyncSettingsSubPage(vm, showBackButton = showBackButton, onBack = onBack)
             SettingsSubPage.ABOUT -> AboutSettingsSubPage(vm = vm, showBackButton = showBackButton, onBack = onBack)
         }
-    }
-}
-
-@Composable
-private fun SettingsMainPage(
-    vm: PaintViewModel,
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onNavigate: (SettingsSubPage) -> Unit,
-    selectedSubPage: SettingsSubPage? = null,
-    compactPadding: Boolean = false,
-    showScrollIndicator: Boolean = true,
-) {
-    val colors = RevoTheme.colors
-    val motion = RevoTheme.motion
-
-    RevoSettingsScrollContainer(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        showScrollIndicator = showScrollIndicator,
-    ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 680.dp)
-                .fillMaxWidth()
-                .padding(
-                    horizontal = if (compactPadding) 16.dp else 20.dp,
-                    vertical = if (compactPadding) 18.dp else 24.dp,
-                ),
-        ) {
-            Text(
-                text = stringResource(R.string.settings_title),
-                color = colors.text,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.settings_main_desc),
-                color = colors.subText,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(bottom = 12.dp),
-            )
-
-            SettingsSearchBar(
-                query = query,
-                onQueryChange = onQueryChange,
-                vm = vm,
-                modifier = Modifier.padding(bottom = 12.dp),
-            )
-
-            Column(modifier = Modifier.clearFocusOnTap(LocalFocusManager.current)) {
-                AnimatedVisibility(
-                    visible = query.isNotBlank(),
-                    enter = motion.expandEnter(),
-                    exit = motion.collapseExit(),
-                ) {
-                    Column {
-                        SettingsSearchResults(
-                            query = query,
-                            onPick = { row ->
-                                SettingsFocus.request(row.entry.subPage, row.title, row.section)
-                                onNavigate(row.entry.subPage)
-                            },
-                        )
-                        Spacer(Modifier.height(100.dp))
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = query.isBlank(),
-                    enter = motion.expandEnter(),
-                    exit = motion.collapseExit(),
-                ) {
-                    Column {
-                        SettingsMainGroups(
-                            selectedSubPage = selectedSubPage,
-                            onNavigate = onNavigate,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsMainGroups(
-    selectedSubPage: SettingsSubPage? = null,
-    onNavigate: (SettingsSubPage) -> Unit,
-) {
-    fun RevoSettingGroupScope.link(
-        page: SettingsSubPage,
-        @DrawableRes icon: Int,
-        @StringRes title: Int,
-        @StringRes summary: Int,
-        badge: String? = null,
-    ) {
-        item(key = page) {
-            val label = stringResource(title)
-            val description = stringResource(summary)
-            val onClick = { onNavigate(page) }
-            if (selectedSubPage == null) {
-                RevoSettingNavigation(
-                    title = label,
-                    summary = description,
-                    icon = { Icon(painterResource(icon), null) },
-                    badge = badge,
-                    onClick = onClick,
-                )
-            } else {
-                SettingsPaneDestination(label, description, icon, badge, selectedSubPage == page, onClick)
-            }
-        }
-    }
-
-    RevoSettingGroup(title = stringResource(R.string.settings_group_tools)) {
-        link(
-            SettingsSubPage.GENERAL, R.drawable.ic_settings,
-            R.string.settings_general, R.string.settings_general_sub,
-        )
-        link(
-            SettingsSubPage.THEME, R.drawable.ic_palette,
-            R.string.settings_theme, R.string.settings_nav_theme_sub,
-        )
-        link(
-            SettingsSubPage.LAYOUT, R.drawable.ic_panel_frame,
-            R.string.settings_layout, R.string.settings_layout_sub,
-        )
-        link(
-            SettingsSubPage.STYLUS, R.drawable.ic_pencil,
-            R.string.settings_stylus, R.string.settings_nav_stylus_sub,
-        )
-        link(
-            SettingsSubPage.PLUGINS, R.drawable.ic_plugin,
-            R.string.plugin_manager_entry, R.string.plugin_manager_entry_desc,
-        )
-        link(
-            SettingsSubPage.PRIVACY, R.drawable.ic_lock,
-            R.string.settings_privacy_advanced, R.string.settings_privacy_advanced_sub,
-        )
-    }
-    Spacer(Modifier.height(4.dp))
-    RevoSettingGroup(title = stringResource(R.string.settings_group_creation_copyright)) {
-        link(
-            SettingsSubPage.AUTHOR, R.drawable.ic_author,
-            R.string.settings_author_profile, R.string.settings_nav_author_sub,
-        )
-        link(
-            SettingsSubPage.STATISTICS, R.drawable.ic_chart_bar,
-            R.string.settings_creation_stats, R.string.settings_nav_stats_sub,
-        )
-    }
-    Spacer(Modifier.height(4.dp))
-    RevoSettingGroup(title = stringResource(R.string.settings_group_sync)) {
-        link(
-            SettingsSubPage.SYNC, R.drawable.ic_cloud,
-            R.string.settings_sync, R.string.settings_nav_sync_sub,
-        )
-    }
-    Spacer(Modifier.height(4.dp))
-    RevoSettingGroup(title = stringResource(R.string.settings_group_app_info)) {
-        link(
-            SettingsSubPage.ABOUT, R.drawable.ic_info_circle,
-            R.string.settings_about, R.string.settings_nav_about_sub,
-            badge = "v${com.reverie.paint.BuildConfig.VERSION_NAME}",
-        )
-    }
-    Spacer(Modifier.height(100.dp))
-}
-
-// 双栏是常驻的单选目录，选中底色和点击范围固定，只有内容响应按压
-@Composable
-private fun SettingsPaneDestination(
-    title: String,
-    summary: String,
-    @DrawableRes icon: Int,
-    badge: String?,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val colors = RevoTheme.colors
-    val source = remember { MutableInteractionSource() }
-    val tint by animateColorAsState(
-        colors.accent.copy(alpha = if (selected) 0.15f else 0f),
-        RevoTheme.motion.colorSpec(),
-        label = "settingsPaneSelection",
-    )
-    RevoSettingItem(
-        title = title,
-        summary = summary,
-        icon = { Icon(painterResource(icon), null) },
-        selected = selected,
-        modifier = Modifier
-            .background(tint)
-            .revoHover(color = if (selected && !RevoTheme.current.dark) Color.White else Color.Unspecified)
-            .selectable(selected, source, indication = null, role = Role.Tab, onClick = onClick)
-            .pressScale(source, pressedScale = 0.985f),
-    ) {
-        if (badge != null) {
-            RevoBadge(badge, containerColor = colors.accent.copy(alpha = 0.15f), contentColor = colors.accent)
-            Spacer(Modifier.width(8.dp))
-        }
-        RevoChevronIcon(
-            expanded = false,
-            modifier = Modifier.rotate(if (LocalLayoutDirection.current == LayoutDirection.Rtl) 90f else -90f),
-            tint = if (selected) colors.accent.copy(alpha = 0.8f) else colors.subText.copy(alpha = 0.45f),
-            size = 16.dp,
-        )
     }
 }

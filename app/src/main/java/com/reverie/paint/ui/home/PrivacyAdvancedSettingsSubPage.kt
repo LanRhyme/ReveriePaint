@@ -15,7 +15,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingNavigation
 
 /**
@@ -55,7 +54,7 @@ internal fun PrivacyAdvancedSettingsSubPage(
         // 高级
         SettingCategoryTitle(stringResource(R.string.settings_category_advanced))
         val developer = stringResource(R.string.settings_developer_options)
-        RevoSettingGroup {
+        PaintSettingGroup {
             searchItem(developer) { title ->
                 RevoSettingNavigation(
                     icon = { SettingIcon(Icons.Rounded.DeveloperMode, tint = LocalContentColor.current) },

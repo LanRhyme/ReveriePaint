@@ -83,7 +83,6 @@ import top.reverienook.revo.ui.RevoChevronIcon
 import top.reverienook.revo.ui.RevoDropdownMenu
 import top.reverienook.revo.ui.RevoDropdownMenuItem
 import top.reverienook.revo.ui.RevoSettingDropdown
-import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingItem
 import top.reverienook.revo.ui.RevoSettingNavigation
 import top.reverienook.revo.ui.RevoSettingSlider
@@ -185,7 +184,7 @@ internal fun StylusSettingsSubPage(
         val pen = stringResource(R.string.settings_pen_mode)
         val pan = stringResource(R.string.settings_pen_mode_single_finger_pan_title)
         val prediction = stringResource(R.string.stylus_prediction_title)
-        RevoSettingGroup {
+        PaintSettingGroup {
             searchItem(pen) { title ->
                 RevoSettingSwitch(
                     icon = { SettingIcon(Icons.Rounded.Edit, tint = LocalContentColor.current) },
@@ -267,7 +266,7 @@ internal fun StylusSettingsSubPage(
         // 笔尖落点校准: 磁吸壳 / 磁化笔造成的固定偏差补偿 (非零时把当前修正量直接挂在徽章上)
         val tipOffsetNow = vm.stylusTipOffsetForDisplay(displayRotation)
         val calibrate = stringResource(R.string.stylus_tip_offset_row_title)
-        RevoSettingGroup {
+        PaintSettingGroup {
             searchItem(brush) { title ->
                 RevoSettingDropdown(
                     icon = { SettingIcon(Icons.Rounded.Brush, tint = LocalContentColor.current) },
@@ -370,7 +369,7 @@ internal fun StylusSettingsSubPage(
         SettingCategoryTitle(stringResource(R.string.stylus_curve_title))
         val curve = stringResource(R.string.stylus_curve_mapping)
         val smoothing = stringResource(R.string.stylus_pressure_smoothing_title)
-        RevoSettingGroup {
+        PaintSettingGroup {
             searchItem(curve) { title ->
                 RevoSettingItem(
                     title = title,
@@ -478,7 +477,7 @@ internal fun StylusDeviceList(
     SettingCategoryTitle(stringResource(R.string.physical_keys))
     val generic = stringResource(R.string.stylus_generic_title)
     val volume = stringResource(R.string.volume_keys)
-    RevoSettingGroup {
+    PaintSettingGroup {
         searchItem(generic) { title ->
             RevoSettingNavigation(
                 icon = { SettingIcon(R.drawable.ic_pen_generic, tint = LocalContentColor.current) },
@@ -522,7 +521,7 @@ internal fun StylusDeviceList(
             OtherDevicesMenu(others, hasVisibleDevices = visible.isNotEmpty())
         }
     }
-    RevoSettingGroup {
+    PaintSettingGroup {
         visible.forEach { device ->
             searchItem(device.title) { title ->
                 RevoSettingNavigation(

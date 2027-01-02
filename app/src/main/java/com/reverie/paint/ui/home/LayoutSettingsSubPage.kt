@@ -43,7 +43,6 @@ import com.reverie.paint.ui.painting.FloatingLayoutConfigDialog
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoRadioRow
-import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingNavigation
 import top.reverienook.revo.ui.RevoSettingSlider
 import top.reverienook.revo.ui.RevoSettingSwitch
@@ -161,7 +160,7 @@ private fun PanelScaleSettings(vm: PaintViewModel) {
     val height = stringResource(R.string.theme_quick_slider_height_title)
     val style = stringResource(R.string.layout_quick_slider_style_title)
     val corner = stringResource(R.string.theme_corner_scale_title)
-    RevoSettingGroup {
+    PaintSettingGroup {
         // 全局缩放会改变滑块本身的位置，拖动中只预览数值，松手再应用
         searchItem(ui) { title ->
             var pending by remember(vm.appUiScale) { mutableFloatStateOf(vm.appUiScale) }
@@ -321,7 +320,7 @@ private fun PaintingPreferences(vm: PaintViewModel) {
     val height = stringResource(R.string.settings_layer_row_height)
     val leftHand = stringResource(R.string.theme_left_hand_mode_title)
     val mask = stringResource(R.string.theme_selection_mask_opacity_title)
-    RevoSettingGroup {
+    PaintSettingGroup {
         searchItem(height) { title ->
             PaintSettingSegment(
                 title = title,

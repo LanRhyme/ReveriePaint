@@ -64,7 +64,6 @@ import top.reverienook.revo.ui.RevoBadge
 import top.reverienook.revo.ui.RevoColors
 import top.reverienook.revo.ui.RevoDialogSurface
 import top.reverienook.revo.ui.RevoMotion
-import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingInfoCard
 import top.reverienook.revo.ui.RevoSettingNavigation
 import top.reverienook.revo.ui.RevoSettingSwitch
@@ -231,7 +230,7 @@ fun AboutSettingsSubPage(
         val website = stringResource(R.string.settings_website)
         val contributors = stringResource(R.string.settings_contributors)
         val sponsors = stringResource(R.string.settings_sponsors)
-        RevoSettingGroup {
+        PaintSettingGroup {
             searchItem(website) { title ->
                 RevoSettingNavigation(
                     title = title,
@@ -265,7 +264,7 @@ fun AboutSettingsSubPage(
         val licenses = stringResource(R.string.settings_licenses)
         val disclaimer = stringResource(R.string.settings_disclaimer)
         val export = stringResource(R.string.settings_export_log)
-        RevoSettingGroup {
+        PaintSettingGroup {
             searchItem(version) { title ->
                 RevoSettingNavigation(
                     title = title,

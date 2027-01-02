@@ -18,7 +18,6 @@ import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
 import com.reverie.paint.core.telemetry.TelemetryPrefs
 import com.reverie.paint.core.telemetry.TelemetryReporter
-import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingSwitch
 
 /**
@@ -36,7 +35,7 @@ internal fun TelemetrySettingsSection() {
 
     SettingCategoryTitle(stringResource(R.string.settings_category_privacy))
     val telemetry = stringResource(R.string.settings_telemetry_title)
-    RevoSettingGroup {
+    PaintSettingGroup {
         searchItem(telemetry) { title ->
             RevoSettingSwitch(
                 icon = { SettingIcon(Icons.Rounded.BugReport, tint = LocalContentColor.current) },

@@ -60,6 +60,7 @@ data class AppColors(
     val error: Color = Color(0xFFD46A6A), // destructive / error actions
     val hairline: Color = Color(0x1FFFFFFF), // functional subtle hairline dividers & strokes
     val warning: Color = Color(0xFFD97757), // warning / caution highlights
+    val style: String = ThemeStyle.NEUTRAL_STUDIO,
 )
 
 /** Morandi Dark palette - refined neutral studio workspace, elevated dark graphite panels, specular hairline borders, elegant Morandi misty blue accent. */
@@ -262,60 +263,35 @@ fun buildThemeColors(
                     else -> MorandiDarkColors
                 }
             }
-            ThemeStyle.WARM_EARTHY -> {
-                // 大地暖调：底色向琥珀大地暖色相偏移 (~38°)，温润低饱和
-                val earthHue = (hue * 0.25f + 38f * 0.75f) % 360f
-                val earthSat = 0.11f
-                when (contrast) {
-                    "SOFT" -> AppColors(
-                        bg = hslToColor(earthHue, earthSat, 0.10f),
-                        panel = hslToColor(earthHue, earthSat, 0.145f),
-                        panelHi = hslToColor(earthHue, earthSat, 0.19f),
-                        accent = accent,
-                        accentHi = blendColors(accent, Color.White, 0.20f),
-                        onAccent = Color.White,
-                        text = Color(0xFFEDE8E0),
-                        subText = Color(0xFF968F84),
-                        canvasBg = hslToColor(earthHue, earthSat * 0.35f, 0.16f),
-                        border = hslToColor(earthHue, earthSat, 0.28f).copy(alpha = 0.25f),
-                        icon = Color(0xFFA39C91),
-                        scrim = Color(0x80000000),
-                        gridLine = Color(0x1FFFFFFF),
-                        canvasShadow = Color(0x80000000),
-                    )
-                    "HIGH" -> AppColors(
-                        bg = hslToColor(earthHue, earthSat, 0.065f),
-                        panel = hslToColor(earthHue, earthSat, 0.105f),
-                        panelHi = hslToColor(earthHue, earthSat, 0.165f),
-                        accent = accent,
-                        accentHi = blendColors(accent, Color.White, 0.25f),
-                        onAccent = Color.White,
-                        text = Color(0xFFFAF6EE),
-                        subText = Color(0xFFAA9F92),
-                        canvasBg = hslToColor(earthHue, earthSat * 0.35f, 0.12f),
-                        border = hslToColor(earthHue, earthSat, 0.35f).copy(alpha = 0.35f),
-                        icon = Color(0xFFB5ACA0),
-                        scrim = Color(0x80000000),
-                        gridLine = Color(0x1FFFFFFF),
-                        canvasShadow = Color(0x80000000),
-                    )
-                    else -> AppColors(
-                        bg = hslToColor(earthHue, earthSat, 0.08f),
-                        panel = hslToColor(earthHue, earthSat, 0.125f),
-                        panelHi = hslToColor(earthHue, earthSat, 0.18f),
-                        accent = accent,
-                        accentHi = blendColors(accent, Color.White, 0.20f),
-                        onAccent = Color.White,
-                        text = Color(0xFFF5F1E8),
-                        subText = Color(0xFF9E978C),
-                        canvasBg = hslToColor(earthHue, earthSat * 0.35f, 0.14f),
-                        border = hslToColor(earthHue, earthSat, 0.30f).copy(alpha = 0.30f),
-                        icon = Color(0xFFA8A196),
-                        scrim = Color(0x80000000),
-                        gridLine = Color(0x1FFFFFFF),
-                        canvasShadow = Color(0x80000000),
-                    )
-                }
+            // 标准档取自 One UI 深色设置页，画布外围保持中性灰。
+            ThemeStyle.ONE_UI -> when (contrast) {
+                "SOFT" -> MorandiDarkColors.copy(
+                    bg = Color(0xFF0B0B0D),
+                    panel = Color(0xFF202024),
+                    panelHi = Color(0xFF303034),
+                    text = Color(0xFFE6E6E8),
+                    subText = Color(0xFF9E9EA3),
+                    icon = Color(0xFFA6A6AB),
+                    canvasBg = Color(0xFF282828),
+                )
+                "HIGH" -> MorandiDarkColors.copy(
+                    bg = Color.Black,
+                    panel = Color(0xFF111113),
+                    panelHi = Color(0xFF303034),
+                    text = Color.White,
+                    subText = Color(0xFFD0D0D4),
+                    icon = Color(0xFFE2E2E6),
+                    canvasBg = Color(0xFF1C1C1C),
+                )
+                else -> MorandiDarkColors.copy(
+                    bg = Color(0xFF010102),
+                    panel = Color(0xFF181818),
+                    panelHi = Color(0xFF2B2B2F),
+                    text = Color(0xFFFAFAFF),
+                    subText = Color(0xFF99999D),
+                    icon = Color(0xFFA3A3A7),
+                    canvasBg = Color(0xFF242424),
+                )
             }
             ThemeStyle.VIBRANT_GLOW -> {
                 // 明澈通透：极深纯粹黑阶，通透微冷高对比与光影质感
@@ -450,59 +426,34 @@ fun buildThemeColors(
                     else -> MorandiLightColors
                 }
             }
-            ThemeStyle.WARM_EARTHY -> {
-                val earthHue = (hue * 0.25f + 38f * 0.75f) % 360f
-                val earthSat = 0.10f
-                when (contrast) {
-                    "SOFT" -> AppColors(
-                        bg = hslToColor(earthHue, earthSat, 0.94f),
-                        panel = hslToColor(earthHue, earthSat * 0.7f, 0.97f),
-                        panelHi = hslToColor(earthHue, earthSat, 0.90f),
-                        accent = accent,
-                        accentHi = blendColors(accent, Color.Black, 0.12f),
-                        onAccent = Color.White,
-                        text = Color(0xFF38332C),
-                        subText = Color(0xFF8F867B),
-                        canvasBg = hslToColor(earthHue, earthSat * 0.4f, 0.89f),
-                        border = Color.Transparent,
-                        icon = Color(0xFF736A5E),
-                        scrim = Color(0x3D000000),
-                        gridLine = Color(0x1F000000),
-                        canvasShadow = Color(0x1F000000),
-                    )
-                    "HIGH" -> AppColors(
-                        bg = hslToColor(earthHue, earthSat, 0.92f),
-                        panel = Color(0xFFFFFFFF),
-                        panelHi = hslToColor(earthHue, earthSat, 0.88f),
-                        accent = accent,
-                        accentHi = blendColors(accent, Color.Black, 0.16f),
-                        onAccent = Color.White,
-                        text = Color(0xFF1F1A14),
-                        subText = Color(0xFF756C60),
-                        canvasBg = hslToColor(earthHue, earthSat * 0.4f, 0.86f),
-                        border = Color.Transparent,
-                        icon = Color(0xFF5A5145),
-                        scrim = Color(0x3D000000),
-                        gridLine = Color(0x1F000000),
-                        canvasShadow = Color(0x1F000000),
-                    )
-                    else -> AppColors(
-                        bg = hslToColor(earthHue, earthSat, 0.93f),
-                        panel = hslToColor(earthHue, earthSat * 0.6f, 0.965f),
-                        panelHi = hslToColor(earthHue, earthSat, 0.89f),
-                        accent = accent,
-                        accentHi = blendColors(accent, Color.Black, 0.12f),
-                        onAccent = Color.White,
-                        text = Color(0xFF2C2720),
-                        subText = Color(0xFF857C70),
-                        canvasBg = hslToColor(earthHue, earthSat * 0.4f, 0.88f),
-                        border = Color.Transparent,
-                        icon = Color(0xFF696054),
-                        scrim = Color(0x3D000000),
-                        gridLine = Color(0x1F000000),
-                        canvasShadow = Color(0x1F000000),
-                    )
-                }
+            ThemeStyle.ONE_UI -> when (contrast) {
+                "SOFT" -> MorandiLightColors.copy(
+                    bg = Color(0xFFF2F2F5),
+                    panel = Color(0xFFFAFBFC),
+                    panelHi = Color(0xFFEBEBEF),
+                    text = Color(0xFF303034),
+                    subText = Color(0xFF65656B),
+                    icon = Color(0xFF606066),
+                    canvasBg = Color(0xFFE6E6E6),
+                )
+                "HIGH" -> MorandiLightColors.copy(
+                    bg = Color(0xFFE4E4E9),
+                    panel = Color.White,
+                    panelHi = Color(0xFFDCDCE1),
+                    text = Color.Black,
+                    subText = Color(0xFF404046),
+                    icon = Color(0xFF303034),
+                    canvasBg = Color(0xFFD4D4D4),
+                )
+                else -> MorandiLightColors.copy(
+                    bg = Color(0xFFEBEBEF),
+                    panel = Color.White,
+                    panelHi = Color(0xFFE7E7EC),
+                    text = Color(0xFF121214),
+                    subText = Color(0xFF5C5C62),
+                    icon = Color(0xFF505056),
+                    canvasBg = Color(0xFFDFDFDF),
+                )
             }
             ThemeStyle.VIBRANT_GLOW -> {
                 val coolHue = if (accentSat > 0.05f) hue else 220f
@@ -637,6 +588,7 @@ fun buildThemeColors(
     val errorColor = if (isDark) Color(0xFFD46A6A) else Color(0xFFD04444)
     val warningColor = if (isDark) Color(0xFFD97757) else Color(0xFFC25E3C)
     return baseColors.copy(
+        style = style,
         accent = accent,
         accentHi = accentHi,
         onAccent = computeOnAccent(accent),

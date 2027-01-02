@@ -262,6 +262,7 @@ internal fun PaintViewModel.updateCanvasGridSizeDp(sizeDp: Int) {
 internal const val PREF_MONET_ENABLED = "monetEnabled"
 internal const val PREF_ACCENT_COLOR = "accentColor"
 internal const val PREF_CUSTOM_ACCENT = "custom_accent"
+internal const val PREF_THEME_STYLE = "themeStyle"
 
 internal fun PaintViewModel.updateAccentColor(hex: String, custom: Boolean = isCustomAccent(hex)) {
     if (!isAccentHex(hex)) return
@@ -313,11 +314,11 @@ internal fun PaintViewModel.updateThemeContrast(contrast: String) {
 }
 
 internal fun PaintViewModel.updateThemeStyle(style: String) {
-    themeStyle = style
+    themeStyle = ThemeStyle.fromId(style)
     if (isAppContextReady()) {
         prefs
             .edit()
-            .putString("themeStyle", style)
+            .putString(PREF_THEME_STYLE, themeStyle)
             .apply()
     }
     applyCurrentTheme()

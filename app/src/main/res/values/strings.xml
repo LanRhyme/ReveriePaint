@@ -485,7 +485,6 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
-    <string name="settings_main_desc">Application preferences, interface themes, and drawing hardware settings</string>
     <string name="settings_search_hint">Search settings</string>
     <string name="settings_search_empty">No matching settings</string>
     <string name="settings_layout">Interface &amp; Layout</string>
@@ -503,9 +502,6 @@
     <string name="canvas_group_project">Project &amp; Layers</string>
     <string name="canvas_group_transform">Transform &amp; Adjust</string>
     <string name="settings_group_preferences">Preferences</string>
-    <string name="settings_group_tools">Preferences &amp; Hardware</string>
-    <string name="settings_group_creation_copyright">Creation &amp; Copyright</string>
-    <string name="settings_group_app_info">App Info</string>
     <string name="settings_group_system">System &amp; About</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_sub">Morandi muted palette &amp; Monet dynamic accents</string>
@@ -3452,7 +3448,7 @@
 
     <!-- Theme Settings -->
     <string name="theme_settings_title">Theme Settings</string>
-    <string name="theme_settings_subtitle">Global Morandi palette, dark mode, and UI scaling</string>
+    <string name="theme_settings_subtitle">Color style, accent color, and backgrounds</string>
     <string name="theme_category_color_appearance">Colors &amp; Theme</string>
     <string name="theme_category_panels_scale">Panels &amp; Scale</string>
     <string name="theme_category_workspace_layout">Workspace &amp; Layout</string>
@@ -3473,8 +3469,8 @@
     <string name="theme_style_morandi_tinted_desc">Subtly tints surfaces and cavity with primary hue for cohesive immersion</string>
     <string name="theme_style_neutral_studio">Neutral</string>
     <string name="theme_style_neutral_studio_desc">Zero-bias neutral graphite dark palette for color precision</string>
-    <string name="theme_style_warm_earthy">Earthy</string>
-    <string name="theme_style_warm_earthy_desc">Warm muted earthen and organic paper tone</string>
+    <string name="theme_style_one_ui">Layered</string>
+    <string name="theme_style_one_ui_desc">One UI–inspired white cards on light gray or charcoal cards on black</string>
     <string name="theme_style_vibrant_glow">Vibrant</string>
     <string name="theme_style_vibrant_glow_desc">Deep rich contrast with luminous glass accents</string>
     <string name="theme_monet_title">Monet wallpaper colors</string>
@@ -4082,7 +4078,6 @@
     <string name="canvas_toast_scale_success">Scaled image to %1$d × %2$d</string>
     <string name="settings_sync">Sync &amp; Backup</string>
     <string name="settings_nav_sync_sub">Sync and back up data via WebDAV or local archives</string>
-    <string name="settings_group_sync">Sync &amp; Backup</string>
     <string name="sync_page_title">Sync &amp; Backup</string>
     <string name="sync_page_subtitle">Account-free; data stays on your own server</string>
     <string name="sync_category_server">Server</string>

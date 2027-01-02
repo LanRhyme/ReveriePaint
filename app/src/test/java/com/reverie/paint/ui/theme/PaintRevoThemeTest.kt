@@ -10,8 +10,10 @@ import com.reverie.paint.model.ThemeStyle
 import com.reverie.paint.model.UiAnimationSpeed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import top.reverienook.revo.ui.RevoColors
 import top.reverienook.revo.ui.RevoContrast
 import top.reverienook.revo.ui.RevoMotion
 import top.reverienook.revo.ui.RevoPalette
@@ -45,7 +47,6 @@ class PaintRevoThemeTest {
         val styles = mapOf(
             ThemeStyle.MORANDI_TINTED to RevoPalette.Morandi,
             ThemeStyle.NEUTRAL_STUDIO to RevoPalette.Neutral,
-            ThemeStyle.WARM_EARTHY to RevoPalette.Earth,
             ThemeStyle.VIBRANT_GLOW to RevoPalette.Glow,
             "unknown" to RevoPalette.Morandi,
         )
@@ -55,11 +56,39 @@ class PaintRevoThemeTest {
             "HIGH" to RevoContrast.High,
             "" to RevoContrast.Standard,
         )
-        for ((name, palette) in styles) {
-            for ((level, contrast) in contrasts) {
-                val style = paintRevoStyle(false, Color.Blue, 18.dp, name, level, UiAnimationSpeed.NORMAL, false)
-                assertEquals(palette, style.palette)
-                assertEquals(contrast, style.contrast)
+        for (dark in listOf(false, true)) {
+            val cards = if (dark) RevoPalette.Neutral else RevoPalette.Glow
+            for ((name, palette) in styles + (ThemeStyle.ONE_UI to cards)) {
+                for ((level, contrast) in contrasts) {
+                    val style = paintRevoStyle(dark, Color.Blue, 18.dp, name, level, UiAnimationSpeed.NORMAL, false)
+                    assertEquals(palette, style.palette)
+                    assertEquals(contrast, style.contrast)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `layered cards use the app palette while RevoUI keeps its accent colors`() {
+        val base = RevoColors(
+            bg = Color.Gray, panel = Color.DarkGray, panelHi = Color.LightGray,
+            text = Color.White, subText = Color.Gray, icon = Color.Gray, border = Color.Transparent,
+            accent = Color.Cyan, accentHi = Color.Blue, onAccent = Color.Black, scrim = Color.Black,
+        )
+        for (dark in listOf(false, true)) {
+            for (contrast in listOf("SOFT", "STANDARD", "HIGH")) {
+                val app = buildThemeColors(dark, base.accent, contrast, ThemeStyle.ONE_UI)
+                val resolved = base.withPaintSurfaces(app)
+                assertEquals(app.bg, resolved.bg)
+                assertEquals(app.panel, resolved.panel)
+                assertEquals(app.panelHi, resolved.panelHi)
+                assertEquals(app.text, resolved.text)
+                assertEquals(app.subText, resolved.subText)
+                assertEquals(base.accent, resolved.accent)
+                assertEquals(base.accentHi, resolved.accentHi)
+                assertEquals(base.onAccent, resolved.onAccent)
+                val neutral = buildThemeColors(dark, base.accent, contrast, ThemeStyle.NEUTRAL_STUDIO)
+                assertSame(base, base.withPaintSurfaces(neutral))
             }
         }
     }
@@ -72,7 +101,7 @@ class PaintRevoThemeTest {
             UiAnimationSpeed.OFF to RevoMotion.Off,
         )) {
             for (blur in listOf(false, true)) {
-                val style = paintRevoStyle(true, Color.Red, 18.dp, ThemeStyle.WARM_EARTHY, "HIGH", speed, blur)
+                val style = paintRevoStyle(true, Color.Red, 18.dp, ThemeStyle.ONE_UI, "HIGH", speed, blur)
                 assertEquals(motion, style.motion)
                 assertEquals(blur, style.blurEnabled)
             }

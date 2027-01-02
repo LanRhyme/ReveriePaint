@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.painterResource
@@ -37,11 +38,13 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.ui.painting.TextInputGuard
 import top.reverienook.revo.ui.RevoIconButton
 import top.reverienook.revo.ui.RevoSettingCard
+import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingGroupScope
 import top.reverienook.revo.ui.RevoSettingHeader
 import top.reverienook.revo.ui.RevoSettingSegment
 import top.reverienook.revo.ui.RevoTextInput
 import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.revoTraceBorder
 
 /** 设置子页共用标题和滚动容器，保留单栏返回、双栏宽度与搜索定位 */
 @Composable
@@ -53,35 +56,65 @@ internal fun PaintSettingsPage(
     onBack: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    SettingsScrollContainer {
-        Column(
-            Modifier.widthIn(max = LocalSettingsContentMaxWidth.current)
-                .fillMaxWidth()
-                .padding(if (compact) 12.dp else 20.dp),
-        ) {
-            val pageTitle = stringResource(title)
-            RevoSettingHeader(
-                title = pageTitle,
-                subtitle = subtitle?.let { stringResource(it) }.orEmpty(),
-                modifier = Modifier.settingsAnchor(pageTitle).padding(bottom = if (showBackButton) 16.dp else 12.dp),
-                navigationIcon = if (showBackButton) {
-                    {
-                        RevoIconButton(stringResource(R.string.common_back), onBack, size = 36.dp) { tint, size ->
-                            Icon(painterResource(R.drawable.ic_arrow_left), null, Modifier.size(size), tint)
-                        }
+    val pageTitle = stringResource(title)
+    val width = Modifier.widthIn(max = LocalSettingsContentMaxWidth.current).fillMaxWidth()
+    val inset = if (compact) 12.dp else 16.dp
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        RevoSettingHeader(
+            title = pageTitle,
+            subtitle = subtitle?.let { stringResource(it) }.orEmpty(),
+            modifier = width.padding(horizontal = inset, vertical = 8.dp),
+            navigationIcon = if (showBackButton) {
+                {
+                    RevoIconButton(
+                        stringResource(R.string.common_back), onBack, tint = RevoTheme.colors.text,
+                    ) { tint, size ->
+                        Icon(painterResource(R.drawable.ic_arrow_left), null, Modifier.size(size), tint)
                     }
-                } else null,
-            )
-            content()
-            Spacer(Modifier.height(80.dp))
+                }
+            } else null,
+        )
+        SettingsScrollContainer(edgeHeight = 12.dp) {
+            Column(width.settingsAnchor(pageTitle).padding(horizontal = inset)) {
+                content()
+                Spacer(Modifier.height(108.dp))
+            }
         }
     }
 }
 
-// 搜索索引使用原始标题，即使动态取色使可见标题变化，也要能定位到同一行
-internal fun RevoSettingGroupScope.searchItem(title: String, content: @Composable (String) -> Unit) {
-    item(key = title, highlighted = SettingsFocus.highlightTitle == title) {
-        Box(Modifier.settingsAnchor(title)) { content(title) }
+// 搜索定位只描边，避免选中填色改变卡片和控件的对比度。
+@Composable
+private fun Modifier.searchTarget(title: String, first: Boolean, last: Boolean): Modifier =
+    settingsAnchor(title).revoTraceBorder(
+        visible = SettingsFocus.highlightTitle == title,
+        shape = settingGroupShape(first, last),
+        color = RevoTheme.colors.accent.copy(alpha = 0.72f),
+        width = 1.dp,
+    )
+
+@Composable
+internal fun PaintSettingGroup(content: PaintSettingGroupScope.() -> Unit) {
+    RevoSettingGroup { PaintSettingGroupScope(this).content() }
+}
+
+internal class PaintSettingGroupScope(private val group: RevoSettingGroupScope) {
+    // RevoSettingGroup 收集完所有可见行后才组合内容，普通行也会影响描边的首尾圆角。
+    private var count = 0
+
+    fun item(key: Any? = null, content: @Composable ColumnScope.() -> Unit) {
+        count++
+        group.item(key = key, content = content)
+    }
+
+    // 搜索索引使用原始标题，即使动态取色使可见标题变化，也要能定位到同一行
+    fun searchItem(title: String, content: @Composable (String) -> Unit) {
+        val index = count
+        item(key = title) {
+            Box(Modifier.fillMaxWidth().searchTarget(title, first = index == 0, last = index == count - 1)) {
+                content(title)
+            }
+        }
     }
 }
 
@@ -95,10 +128,9 @@ internal fun PaintSettingCard(
 ) {
     val title = stringResource(titleRes)
     RevoSettingCard(
-        modifier = Modifier.settingsAnchor(title),
+        modifier = Modifier.searchTarget(title, first, last),
         first = first,
         last = last,
-        highlighted = SettingsFocus.highlightTitle == title,
     ) { content(title) }
 }
 

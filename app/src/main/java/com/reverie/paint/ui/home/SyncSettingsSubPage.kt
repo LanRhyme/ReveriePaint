@@ -59,7 +59,6 @@ import top.reverienook.revo.ui.RevoBadge
 import top.reverienook.revo.ui.RevoLinearProgressIndicator
 import top.reverienook.revo.ui.RevoSettingCard
 import top.reverienook.revo.ui.RevoSettingDropdown
-import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingInfoCard
 import top.reverienook.revo.ui.RevoSettingNavigation
 import top.reverienook.revo.ui.RevoSettingSwitch
@@ -123,7 +122,7 @@ internal fun SyncSettingsSubPage(
                 val folder = stringResource(R.string.sync_field_folder)
                 val username = stringResource(R.string.sync_field_username)
                 val password = stringResource(R.string.sync_field_password)
-                RevoSettingGroup {
+                PaintSettingGroup {
                     searchItem(server) { label ->
                         PaintSettingInput(
                             vm, label, draftServer, { draftServer = it },
@@ -167,7 +166,7 @@ internal fun SyncSettingsSubPage(
                 )
                 val testing = state.status == SyncConnectionStatus.TESTING
                 Spacer(Modifier.height(8.dp))
-                RevoSettingGroup {
+                PaintSettingGroup {
                     searchItem(connect) {
                         SyncAction(
                             text = stringResource(
@@ -229,7 +228,7 @@ internal fun SyncSettingsSubPage(
             }
 
             else -> {
-                RevoSettingGroup {
+                PaintSettingGroup {
                     searchItem(connect) { title ->
                         SyncAction(title) { vm.openSyncEditor() }
                     }
@@ -242,7 +241,7 @@ internal fun SyncSettingsSubPage(
         Spacer(Modifier.height(8.dp))
         SettingCategoryTitle(stringResource(R.string.sync_category_security))
         val trust = stringResource(R.string.sync_trust_self_signed)
-        RevoSettingGroup {
+        PaintSettingGroup {
             searchItem(trust) { title ->
                 RevoSettingSwitch(
                     title = title,
@@ -261,7 +260,7 @@ internal fun SyncSettingsSubPage(
         val wifi = stringResource(R.string.sync_wifi_only)
         val onExit = stringResource(R.string.sync_on_exit)
         val periodic = stringResource(R.string.sync_periodic_backup)
-        RevoSettingGroup {
+        PaintSettingGroup {
             searchItem(autoBackup) { title ->
                 RevoSettingSwitch(
                     icon = { SettingIcon(R.drawable.ic_cloud, tint = LocalContentColor.current) },
@@ -329,7 +328,7 @@ internal fun SyncSettingsSubPage(
 
         Spacer(Modifier.height(14.dp))
         SettingCategoryTitle(stringResource(R.string.sync_category_scopes))
-        RevoSettingGroup {
+        PaintSettingGroup {
             BackupCategory.entries.forEach { category ->
                 item(key = category) {
                     RevoSettingSwitch(
@@ -349,7 +348,7 @@ internal fun SyncSettingsSubPage(
         Spacer(Modifier.height(8.dp))
         val export = stringResource(R.string.backup_export_title)
         val restore = stringResource(R.string.backup_restore_title)
-        RevoSettingGroup {
+        PaintSettingGroup {
             searchItem(export) { title ->
                 RevoSettingNavigation(
                     icon = { SettingIcon(R.drawable.ic_save_as, tint = LocalContentColor.current) },
@@ -422,7 +421,7 @@ private fun LocalBackupPlanSettings(vm: PaintViewModel) {
     }
     val directory = stringResource(R.string.backup_directory_title)
     val schedule = stringResource(R.string.backup_schedule_title)
-    RevoSettingGroup {
+    PaintSettingGroup {
         searchItem(directory) { title ->
             RevoSettingNavigation(
                 title = title,

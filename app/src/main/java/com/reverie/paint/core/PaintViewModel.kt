@@ -761,7 +761,7 @@ class PaintViewModel : ViewModel() {
     var monetEnabled by mutableStateOf(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) // 莫奈动态取色，默认开启（Android 12 以下不支持）
     var themeMode by mutableStateOf("DARK") // "DARK", "LIGHT", "SYSTEM"
     var themeContrast by mutableStateOf("STANDARD") // "SOFT", "STANDARD", "HIGH"
-    var themeStyle by mutableStateOf(ThemeStyle.MORANDI_TINTED) // MORANDI_TINTED, NEUTRAL_STUDIO, WARM_EARTHY, VIBRANT_GLOW
+    var themeStyle by mutableStateOf(ThemeStyle.MORANDI_TINTED)
     var uiCornerScale by mutableFloatStateOf(1.0f) // 全局 UI 圆角缩放 (0.0 - 1.6)
     var appUiScale by mutableFloatStateOf(1.0f) // 全局 UI 缩放 (0.80 - 1.25)
     var appFontScale by mutableFloatStateOf(1.0f) // 全局字体缩放 (0.85 - 1.30)

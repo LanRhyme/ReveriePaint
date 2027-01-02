@@ -60,6 +60,7 @@ import com.reverie.paint.ui.components.surfaceRim
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.PaintRevoTheme
 import com.reverie.paint.ui.theme.glassRimBrush
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -243,7 +244,7 @@ private fun HomeNavigation(
     // 图文间距 5 dp，两侧内边距各 6 dp。外层 Row 在窄屏先给新建按钮留位。
     val slot = maxOf(minSlot, with(LocalDensity.current) { maxLabel.toDp() } + iconSize + 17.dp)
     val style = RevoTheme.current
-    RevoTheme(if (blurDock) style else style.copy(blurEnabled = false)) {
+    PaintRevoTheme(if (blurDock) style else style.copy(blurEnabled = false)) {
         RevoNavigationBar(modifier.width(slot * count + 6.dp)) {
             if (showHomeTab) {
                 RevoNavigationBarItem(selection.home, { onSelectTab(0) }, home) {

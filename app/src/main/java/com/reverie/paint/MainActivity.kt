@@ -57,6 +57,7 @@ import com.reverie.paint.ui.painting.plugin.PluginManagerMountState
 import com.reverie.paint.ui.theme.LocalPaintRevoStyle
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.PaintRevoTheme
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.paintRevoStyle
 
 class MainActivity : ComponentActivity() {
@@ -156,13 +157,7 @@ class MainActivity : ComponentActivity() {
                     androidx.core.view.WindowInsetsCompat.Type.systemBars(),
                 )
                 currentViewModel?.let { vm ->
-                    val isDark = vm.isCurrentlyDark()
-                    val colors = if (isDark) {
-                        com.reverie.paint.ui.theme.MorandiDarkColors
-                    } else {
-                        com.reverie.paint.ui.theme.MorandiLightColors
-                    }
-                    applySystemBarsTheme(colors, isDark)
+                    applySystemBarsTheme(Theme.current, vm.isCurrentlyDark())
                 }
             }
         }
@@ -230,8 +225,6 @@ class MainActivity : ComponentActivity() {
         vm.registerMemoryPressureCallbacks()
         // 提前在 onCreate 启动笔刷加载，与 Compose UI 挂载和首帧渲染并发执行，彻底消除冷启动进入画布时笔刷面板的延迟与白屏
         vm.loadBrushPresets()
-        val initialColors = if (initialIsDark) com.reverie.paint.ui.theme.MorandiDarkColors else com.reverie.paint.ui.theme.MorandiLightColors
-        applySystemBarsTheme(initialColors, initialIsDark)
         val initialImmerse = (vm.currentPage == Page.PAINTING)
         applyImmersive(initialImmerse, vm.extendToCutout)
         setContent {
@@ -239,7 +232,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(isSystemInDarkTheme()) {
                 if (vm.themeMode == "SYSTEM") vm.applyCurrentTheme()
             }
-            val theme = com.reverie.paint.ui.theme.Theme.current
+            val theme = Theme.current
             val isDark = vm.isCurrentlyDark()
             androidx.compose.runtime.LaunchedEffect(theme, isDark) {
                 applySystemBarsTheme(theme, isDark)

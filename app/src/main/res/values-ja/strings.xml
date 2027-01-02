@@ -297,7 +297,6 @@
 
     <!-- Settings -->
     <string name="settings_title">設定(S)</string>
-    <string name="settings_main_desc">アプリ環境設定、UIテーマ、描画ハードウェア設定</string>
     <string name="settings_group_touch_stylus">タッチとスタイラスペン</string>
     <string name="pigment_mixing">顔料の混色</string>
     <string name="pigment_mixing_hint">同じレイヤーでの重ね塗り、水彩、ぼかしで絵の具の混ざり方を再現します。次のストロークから反映され、作品に保存されます</string>
@@ -308,9 +307,6 @@
     <string name="canvas_group_project">プロジェクトとレイヤー</string>
     <string name="canvas_group_transform">変形と調整</string>
     <string name="settings_group_preferences">環境設定</string>
-    <string name="settings_group_tools">環境設定とハードウェア</string>
-    <string name="settings_group_creation_copyright">著作権情報</string>
-    <string name="settings_group_app_info">アプリ情報</string>
     <string name="settings_group_system">システムとバージョン情報</string>
     <string name="settings_theme">テーマ設定</string>
     <string name="settings_theme_sub">モランディ調の落ち着いたパレットとモネ動的カラー抽出</string>
@@ -2254,7 +2250,7 @@
 
     <!-- Theme Settings -->
     <string name="theme_settings_title">テーマ設定</string>
-    <string name="theme_settings_subtitle">モランディカラーパレット、ダークモード、UIの表示倍率</string>
+    <string name="theme_settings_subtitle">カラースタイル、アクセントカラー、背景</string>
     <string name="theme_category_color_appearance">カラーとテーマ</string>
     <string name="theme_category_panels_scale">パネルとサイズ</string>
     <string name="theme_category_workspace_layout">ワークスペースとレイアウト</string>
@@ -2798,7 +2794,6 @@
     <string name="canvas_toast_scale_success">画像を %1$d × %2$d に拡大縮小しました</string>
     <string name="settings_sync">同期とバックアップ</string>
     <string name="settings_nav_sync_sub">WebDAVクラウド同期またはローカルアーカイブでデータをバックアップします</string>
-    <string name="settings_group_sync">同期とバックアップ</string>
     <string name="sync_page_title">同期とバックアップ</string>
     <string name="sync_page_subtitle">アカウント不要、データはお使いのサーバーに保存されます</string>
     <string name="sync_category_server">サーバー</string>
@@ -3732,8 +3727,8 @@
     <string name="theme_style_morandi_tinted_desc">メインカラーに基づく落ち着いた低彩度のトーンで統一感を演出</string>
     <string name="theme_style_neutral_studio">ニュートラル</string>
     <string name="theme_style_neutral_studio_desc">色偏りのないニュートラルグレー、正確な色確認に適したスタジオ仕様</string>
-    <string name="theme_style_warm_earthy">アースウォーム</string>
-    <string name="theme_style_warm_earthy_desc">温かみのある紙のような質感と目に優しいアーストーン</string>
+    <string name="theme_style_one_ui">レイヤード</string>
+    <string name="theme_style_one_ui_desc">One UI のように、白・黒・グレーの明暗で背景とカードを区別</string>
     <string name="theme_style_vibrant_glow">ヴィブラント</string>
     <string name="theme_style_vibrant_glow_desc">深みのある背景色とコントラストの高いクリアなガラス風アクセント</string>
     <string name="theme_canvas_grid_title">背景グリッド</string>

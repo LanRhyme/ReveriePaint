@@ -162,6 +162,7 @@ import com.reverie.paint.model.ReleaseNotesLocalizer
 import com.reverie.paint.model.StudioNewsActionType
 import com.reverie.paint.model.StudioNewsFeed
 import com.reverie.paint.model.StudioNewsItem
+import com.reverie.paint.model.ThemeStyle
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.WaveRect
 import com.reverie.paint.ui.create.MAX_CANVAS_SIZE
@@ -1473,7 +1474,11 @@ internal fun StudioGlassSurface(
     val rimBrush = remember(isDark) { glassRimBrush(isDark) }
     val shadowColor = if (isDark) Color.Black.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.06f)
     val glassAlpha = if (isDark) 0.44f else 0.64f
-    val fallbackAlpha = if (isDark) 0.74f else 0.88f
+    val fallbackAlpha = when {
+        colors.style == ThemeStyle.ONE_UI -> 1f
+        isDark -> 0.74f
+        else -> 0.88f
+    }
 
     val interactionSource = remember { MutableInteractionSource() }
     val baseModifier = modifier

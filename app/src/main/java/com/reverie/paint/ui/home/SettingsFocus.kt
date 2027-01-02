@@ -104,7 +104,8 @@ internal fun SettingsScrollContainer(
 ) {
     val scrollState = rememberScrollState()
     val registry = remember(scrollState) { SettingsAnchorRegistry(scrollState) }
-    val topInset = with(LocalDensity.current) { 120.dp.toPx() }
+    // 标题栏固定在滚动容器外，定位时在目标行上方保留一行上下文。
+    val topInset = with(LocalDensity.current) { 52.dp.toPx() }
 
     RevoSettingsScrollContainer(
         modifier = Modifier.onGloballyPositioned { registry.attachContainer(it) },

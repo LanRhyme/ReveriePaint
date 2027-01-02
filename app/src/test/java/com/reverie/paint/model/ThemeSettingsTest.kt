@@ -4,6 +4,8 @@
 
 package com.reverie.paint.model
 
+import androidx.compose.ui.graphics.Color
+import com.reverie.paint.ui.theme.buildThemeColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -91,22 +93,28 @@ class ThemeSettingsTest {
     }
 
     @Test
-    fun `ThemeStyle algorithmic generators produce distinct harmonious palettes`() {
-        val accent = androidx.compose.ui.graphics.Color(0xFFBDB79A) // Antigravity Gold
-        val morandi = com.reverie.paint.ui.theme.buildThemeColors(isDark = true, accent = accent, style = com.reverie.paint.model.ThemeStyle.MORANDI_TINTED)
-        val neutral = com.reverie.paint.ui.theme.buildThemeColors(isDark = true, accent = accent, style = com.reverie.paint.model.ThemeStyle.NEUTRAL_STUDIO)
-        val warm = com.reverie.paint.ui.theme.buildThemeColors(isDark = true, accent = accent, style = com.reverie.paint.model.ThemeStyle.WARM_EARTHY)
-        val vibrant = com.reverie.paint.ui.theme.buildThemeColors(isDark = true, accent = accent, style = com.reverie.paint.model.ThemeStyle.VIBRANT_GLOW)
+    fun `retired earthy style migrates while missing or unknown styles use the original default`() {
+        assertEquals(ThemeStyle.ONE_UI, ThemeStyle.fromId("WARM_EARTHY"))
+        for (id in listOf(null, "", "unknown")) {
+            assertEquals(ThemeStyle.MORANDI_TINTED, ThemeStyle.fromId(id))
+        }
+    }
 
-        assertEquals("Accent must be preserved across styles", accent, morandi.accent)
-        assertEquals("Accent must be preserved across styles", accent, neutral.accent)
-        assertEquals("Accent must be preserved across styles", accent, warm.accent)
-        assertEquals("Accent must be preserved across styles", accent, vibrant.accent)
-
-        // Morandi tinted background should have subtle chroma, neutral should be pure grey
-        assertNotEquals("Morandi tinted background must differ from neutral", neutral.bg, morandi.bg)
-        assertNotEquals("Warm earthy background must differ from neutral", neutral.bg, warm.bg)
-        assertNotEquals("Vibrant glow background must differ from neutral", neutral.bg, vibrant.bg)
+    @Test
+    fun `saved styles retain distinct surfaces and the selected accent`() {
+        val accent = Color(0xFFBDB79A)
+        val styles = listOf(
+            ThemeStyle.MORANDI_TINTED, ThemeStyle.NEUTRAL_STUDIO, ThemeStyle.ONE_UI, ThemeStyle.VIBRANT_GLOW,
+        )
+        for (dark in listOf(false, true)) {
+            val surfaces = styles.map { style ->
+                assertEquals(style, ThemeStyle.fromId(style))
+                val colors = buildThemeColors(dark, accent, style = style)
+                assertEquals(accent, colors.accent)
+                colors.bg to colors.panel
+            }
+            assertEquals(styles.size, surfaces.distinct().size)
+        }
     }
 
     @Test
