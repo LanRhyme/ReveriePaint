@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicReferenceArray
 //  1. lockPixels 的目标是瓦片 (512x512), 不是整幅画布 —— 未被命中的瓦片位图引用不变,
 //     HWUI 直接复用显存里的旧纹理, 本帧纹理上传量 = 命中瓦片面积。
 //  2. 命中集合按**离散脏区**逐个求, 不取脏区并集: 两个对角 dab 只上传那两块。
-//  3. 没有整幅 front/back 同步: 换下来的旧瓦片进冷却区, 下一帧才允许被重写,
+//  3. 没有整幅 front/back 同步: 换下来的旧瓦片经三级冷却后才允许被重写,
 //     onDraw 交给过 HWUI 的位图不会被就地写 (COW); 没交给过的才就地写。
 //
 // 除 discardTileGridForDocumentSwitch 外, 本文件的函数都只在渲染线程上调用。
@@ -467,7 +467,7 @@ private fun PaintViewModel.ensureDisplayTileGrid(w: Int, h: Int): PublishedTiles
         scheduleRender(immediate = true)
         return null
     }
-    st.beginStaging(grid, allocated)
+    st.beginStaging(grid, allocated, constrained = deviceMemory.constrained)
     displayBufferInvalid = false
     clearRenderWrittenRect()
     if (PerfTrace.enabled) {

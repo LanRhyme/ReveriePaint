@@ -302,8 +302,8 @@ internal fun CanvasTouchView.drawDisplayTiles(canvas: Canvas, tiles: PublishedTi
     if (window != null) {
         canvas.restore()
         frame?.drawing?.fill(null)
-        vm?.displayTiles?.let { it.windowDrawCount++ }
     }
+    vm?.displayTiles?.let { it.drawCount++ }
 }
 
 // scale 已包含适屏比例。缩小时始终过滤, 避免最近邻采样跳过细线。

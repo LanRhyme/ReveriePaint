@@ -11,8 +11,6 @@ import com.reverie.paint.core.brushstore.BrushIdentity
 import com.reverie.paint.core.brushstore.BrushStoreBootstrap
 import com.reverie.paint.core.brushstore.ResourceDirs
 import com.reverie.paint.core.brushstore.ResourceStore
-import android.app.ActivityManager
-import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.provider.OpenableColumns
@@ -79,23 +77,6 @@ internal fun PaintViewModel.needsBuiltInBrushSync(): Boolean {
     return presetCount < 100 || brushCount < 100
 }
 
-private fun PaintViewModel.computeNativeBrushCacheBudgetMb(): Int {
-    return try {
-        val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        val info = ActivityManager.MemoryInfo()
-        am?.getMemoryInfo(info)
-        val totalGb = info.totalMem / (1024.0 * 1024.0 * 1024.0)
-        when {
-            info.totalMem <= 0L -> 48
-            totalGb <= 4.5 -> 32
-            totalGb <= 8.5 -> 48
-            else -> 64
-        }
-    } catch (_: Throwable) {
-        48
-    }
-}
-
 /**
  * 正常冷启动进入画布时，若预设全列表仍在后台索引中，先按上次记录的工具与 presetId
  * 在渲染线程索引笔尖/纹理目录并加载这一支预设，用户可立即落笔绘画。
@@ -107,7 +88,7 @@ internal fun PaintViewModel.primeActiveBrushForCanvasEntry() {
     val state = toolBrushStates[savedToolId]
     val targetPresetId = state?.presetId.orEmpty()
     val savedMemory = if (targetPresetId.isNotEmpty()) state?.paramMemory?.get(targetPresetId) else null
-    val budgetMb = computeNativeBrushCacheBudgetMb()
+    val budgetMb = deviceMemory.brushCacheMb
 
     viewModelScope.launch(Dispatchers.IO) {
         val dir = ResourceDirs.presets(appContext.filesDir)
@@ -186,7 +167,6 @@ internal fun PaintViewModel.loadBrushPresets(force: Boolean = false) {
     if (force) activeBrushPrimed = false
     val needsSync = needsBuiltInBrushSync()
     isUpdatingBuiltInBrushes = needsSync
-    loadToolOptions()
     loadViewSettings()
     loadShortcuts()
     loadToolBrushStates()
@@ -441,7 +421,7 @@ private fun PaintViewModel.loadBrushPresetsAfterAssets(
     // Compose state on the MAIN thread: mutableStateOf written from the
     // render HandlerThread is not reliably visible to composition.
     val list = ArrayList<BrushPresetInfo>()
-    val budgetMb = computeNativeBrushCacheBudgetMb()
+    val budgetMb = deviceMemory.brushCacheMb
     runCore(after = {
         try {
             android.util.Log.d("ReveriePaint", "loadBrushPresets assign=${list.size}")

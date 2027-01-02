@@ -223,7 +223,10 @@ class MainActivity : ComponentActivity() {
         vm.appContext = applicationContext
         vm.recordLaunch()
         vm.initPerformanceHintSession()
+        // 设置恢复会合并调试属性和用户偏好。首帧前只恢复一次，避免重复扫描和重置面板状态。
+        PerfTrace.refreshFromSystemProp()
         vm.syncSettingsFromPrefs()
+        vm.registerMemoryPressureCallbacks()
         // 提前在 onCreate 启动笔刷加载，与 Compose UI 挂载和首帧渲染并发执行，彻底消除冷启动进入画布时笔刷面板的延迟与白屏
         vm.loadBrushPresets()
         val initialColors = if (initialIsDark) com.reverie.paint.ui.theme.MorandiDarkColors else com.reverie.paint.ui.theme.MorandiLightColors
@@ -240,27 +243,8 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.LaunchedEffect(theme, isDark) {
                 applySystemBarsTheme(theme, isDark)
             }
-            androidx.compose.runtime.LaunchedEffect(Unit) {
-                vm.appContext = applicationContext
-                // 内存压力回调: 系统在 OOM 之前主动丢可重建的缓存 (回放帧缓存/
-                // 图层缩略图), 而不是让进程被杀
-                vm.registerMemoryPressureCallbacks()
-                // 性能打点默认关闭, 只有显式 setprop debug.reverie.perf 1 才打开
-                com.reverie.paint.core.PerfTrace.refreshFromSystemProp()
-                vm.getOrCreateStylusDriver(applicationContext)
-                vm.getOrCreateTabletManager(applicationContext)
-                vm.updateColorPickerMode(
-                    applicationContext
-                        .getSharedPreferences(
-                            "paint_prefs",
-                            android.content.Context.MODE_PRIVATE,
-                        ).getString("colorPickerMode", "SQUARE")
-                        ?: "SQUARE",
-                )
-                // Restore all persisted settings (accent color, opacities, immersive, cutout)
-                vm.syncSettingsFromPrefs()
-                vm.refreshProjects()
-                vm.loadBrushPresets()
+            LaunchedEffect(Unit) {
+                // HomePage 进入时刷新画廊，手写笔与数位板由 onResume 连接。
                 handleIncomingIntent(intent)
             }
             val appPage = vm.currentPage

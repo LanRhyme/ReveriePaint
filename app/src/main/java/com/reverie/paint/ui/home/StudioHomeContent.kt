@@ -60,6 +60,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -94,6 +95,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -1402,7 +1404,6 @@ private fun HiddenCardsTray(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -1451,11 +1452,17 @@ private fun HiddenCardsTray(
     }
 }
 
+internal val LocalLightweightStudioCards = staticCompositionLocalOf { false }
+
 @Composable
 internal fun StudioGlassSurface(
     colors: AppColors,
     hazeState: HazeState?,
-    shape: Shape = PaintCornerShape(Theme.corners.panel),
+    shape: Shape = if (LocalLightweightStudioCards.current) {
+        RoundedCornerShape(Theme.corners.panel)
+    } else {
+        PaintCornerShape(Theme.corners.panel)
+    },
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     emphasized: Boolean = false,
@@ -1472,7 +1479,11 @@ internal fun StudioGlassSurface(
     val baseModifier = modifier
         .then(if (onClick != null) Modifier.pressScale(interactionSource) else Modifier)
         .shadow(
-            elevation = if (isDark) 12.dp else 8.dp,
+            elevation = when {
+                LocalLightweightStudioCards.current -> 0.dp
+                isDark -> 12.dp
+                else -> 8.dp
+            },
             shape = shape,
             spotColor = shadowColor,
             ambientColor = shadowColor,
@@ -1787,7 +1798,6 @@ private fun EaselSpotlightCard(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(if (isPhone) 12.dp else 16.dp),
         modifier = modifier
             .fillMaxWidth()
@@ -2126,7 +2136,6 @@ private fun DailyQuoteCard(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         onClick = if (!isEditing) onCopy else null,
         modifier = modifier.fillMaxWidth(),
@@ -2236,7 +2245,6 @@ private fun DelicateHeatmapCard(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         onClick = if (playing) null else onClick,
         modifier = modifier.fillMaxWidth(),
@@ -2363,29 +2371,7 @@ private fun DelicateHeatmapCard(
 
                     Spacer(Modifier.width(4.dp))
 
-                    val cellShape = Theme.cornerShape(2.5.dp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(gapDp)) {
-                        for (week in gridWeeks) {
-                            Column(verticalArrangement = Arrangement.spacedBy(gapDp)) {
-                                for (dateStr in week) {
-                                    val level = stats.dailyActivities[dateStr]?.level ?: 0
-                                    val cellColor = when (level) {
-                                        1 -> colors.accent.copy(alpha = 0.28f)
-                                        2 -> colors.accent.copy(alpha = 0.52f)
-                                        3 -> colors.accent.copy(alpha = 0.78f)
-                                        4 -> colors.accent
-                                        else -> colors.subText.copy(alpha = 0.14f)
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .size(cellDp)
-                                            .clip(cellShape)
-                                            .background(cellColor),
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    StudioActivityGrid(gridWeeks, stats, colors, cellDp, gapDp)
                 }
 
                 Spacer(Modifier.height(10.dp))
@@ -2418,8 +2404,7 @@ private fun DelicateHeatmapCard(
                             Box(
                                 modifier = Modifier
                                     .size(7.dp)
-                                    .clip(legendShape)
-                                    .background(c),
+                                    .background(c, legendShape),
                             )
                         }
                     }
@@ -2442,7 +2427,6 @@ private fun QuickCanvasCard(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         modifier = modifier.fillMaxWidth(),
     ) {

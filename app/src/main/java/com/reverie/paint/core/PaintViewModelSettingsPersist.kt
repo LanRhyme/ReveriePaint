@@ -168,6 +168,9 @@ internal fun PaintViewModel.updateRenderScheduleMode(mode: com.reverie.paint.mod
 
 internal fun PaintViewModel.syncSettingsFromPrefs() {
     if (isAppContextReady()) {
+        // 一次恢复会读数百个键，复用本次的文件句柄，避免每个键都调用 Context.getSharedPreferences。
+        val prefs = this.prefs
+        colorPickerMode = prefs.getString("colorPickerMode", "SQUARE") ?: "SQUARE"
         com.reverie.paint.core.stylus.FrontBufferProbe.warmUpPreservedContentCheck(appContext)
         // Toolbar choices must restore even when no brush parameter cache has been saved yet.
         loadPinnedTools()
@@ -261,10 +264,10 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         )
         selectionMaskColorHex = prefs.getString("selection_mask_color", "#141416") ?: "#141416"
         selectionMaskOpacity = prefs.getFloat("selection_mask_opacity", 0.47f).coerceIn(0.10f, 0.90f)
-        blurBackground = prefs.getBoolean("blurBackground", true) &&
-            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
-        canvasOpenWaveEnabled = prefs.getBoolean("canvasOpenWaveEnabled", true) &&
-            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+        val supportsEffects = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        val defaultEffects = !deviceMemory.constrained
+        blurBackground = supportsEffects && prefs.getBoolean("blurBackground", defaultEffects)
+        canvasOpenWaveEnabled = supportsEffects && prefs.getBoolean("canvasOpenWaveEnabled", defaultEffects)
         val savedAccent = prefs.getString(PREF_ACCENT_COLOR, null)?.takeIf(::isAccentHex)
         accentColorHex = savedAccent ?: DEFAULT_ACCENT_HEX
         customAccent = savedAccent != null && prefs.getBoolean(PREF_CUSTOM_ACCENT, isCustomAccent(savedAccent))
@@ -279,7 +282,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         homeCustomBgScaleMode = prefs.getString("home_custom_bg_scale", "CROP") ?: "CROP"
         homeCustomBgMaskAlpha = prefs.getFloat("home_custom_bg_mask", 0.2f).coerceIn(0f, 0.8f)
         homeCustomBgVersion = System.currentTimeMillis()
-        homeShaderPrecheckRecommended = DeviceUtils.isDeviceCapableForDefaultShader(appContext)
+        homeShaderPrecheckRecommended = DeviceUtils.isDeviceCapableForDefaultShader(appContext, deviceMemory)
         homeShaderEnabled = if (prefs.contains("home_shader_enabled")) {
             prefs.getBoolean("home_shader_enabled", homeShaderPrecheckRecommended)
         } else {
@@ -516,8 +519,8 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         layerFlashEnabled = prefs.getBoolean("layerFlashEnabled", false)
         maxUndoSteps = prefs.getInt("maxUndoSteps", 50).coerceIn(10, 200)
         promptSaveOnExit = prefs.getBoolean("promptSaveOnExit", true)
-        renderScheduleMode = com.reverie.paint.model.RenderScheduleMode.fromId(
-            prefs.getInt("renderScheduleMode", com.reverie.paint.model.RenderScheduleMode.PERFORMANCE.id)
+        renderScheduleMode = RenderScheduleMode.fromId(
+            prefs.getInt("renderScheduleMode", deviceMemory.defaultRenderSchedule.id),
         )
         timelapseRecordingEnabled = prefs.getBoolean("timelapse_recording", true)
         timelapseMinIntervalMs = prefs.getLong("timelapse_min_interval_ms", 200L).coerceIn(100L, 5000L)

@@ -127,7 +127,9 @@ fun DistortionWaveStage(
     val densityObj = LocalDensity.current
     val density = densityObj.density
     val scope = rememberCoroutineScope()
-    val rootLayer = rememberGraphicsLayer()
+    // 保留页面所在的组合位置，关闭特效时不创建截图图层，也不编译转场着色器。
+    val waveEnabled = vm.canvasOpenWaveEnabled
+    val rootLayer = if (waveEnabled) rememberGraphicsLayer() else null
 
     val themeColors = Theme.current
     val isDark = vm.isCurrentlyDark()
@@ -138,8 +140,8 @@ fun DistortionWaveStage(
         )
     }
 
-    val shaderPipeline = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    val shaderPipeline = remember(waveEnabled) {
+        if (waveEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             DistortionWaveShaderPipeline.createOrNull()
         } else {
             null
@@ -149,7 +151,7 @@ fun DistortionWaveStage(
     var viewportPx by remember { mutableStateOf(IntSize.Zero) }
     var captureArmed by remember { mutableStateOf(false) }
 
-    val controller = remember(vm, scope, shaderPipeline) {
+    val controller = remember(vm, scope, rootLayer, shaderPipeline) {
         DistortionWaveController(
             vm = vm,
             context = context,
@@ -158,14 +160,17 @@ fun DistortionWaveStage(
             readDensity = { densityObj.density },
             readViewportPx = { viewportPx },
             readCornerRadiusDp = { resolveScreenCornerRadiusDp(view, densityObj.density) },
-            captureRootBitmap = {
+            captureRootBitmap = capture@{
+                if (rootLayer == null) return@capture null
                 captureArmed = true
-                // 等两帧以确保 drawWithContent 在本轮 draw 阶段把最新页面录进 rootLayer
-                withFrameNanos { }
-                withFrameNanos { }
-                val bmp = runCatching { rootLayer.toImageBitmap().asAndroidBitmap() }.getOrNull()
-                captureArmed = false
-                bmp
+                try {
+                    // 等两帧以确保 drawWithContent 在本轮 draw 阶段把最新页面录进 rootLayer
+                    withFrameNanos { }
+                    withFrameNanos { }
+                    runCatching { rootLayer.toImageBitmap().asAndroidBitmap() }.getOrNull()
+                } finally {
+                    captureArmed = false
+                }
             },
         )
     }
@@ -189,7 +194,7 @@ fun DistortionWaveStage(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithContent {
-                    if (captureArmed) {
+                    if (captureArmed && rootLayer != null) {
                         rootLayer.record {
                             this@drawWithContent.drawContent()
                         }

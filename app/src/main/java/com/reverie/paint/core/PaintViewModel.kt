@@ -752,8 +752,9 @@ class PaintViewModel : ViewModel() {
     // UI & View Settings (persisted)
     var uiOpacity by mutableFloatStateOf(1.0f) // For Top and Left panels
     var popupPanelOpacity by mutableFloatStateOf(0.95f) // For floating panels
-    var blurBackground by mutableStateOf(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) // 背景毛玻璃效果，默认开启（API<31 设备不支持模糊，自动回退实色）
-    var canvasOpenWaveEnabled by mutableStateOf(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) // 打开/新建画布扭曲波纹特效，默认开启（Android 12 以下强制关闭）
+    // 在首次组合前按设备能力和已保存的选择恢复。
+    var blurBackground by mutableStateOf(false)
+    var canvasOpenWaveEnabled by mutableStateOf(false)
     var accentColorHex by mutableStateOf(DEFAULT_ACCENT_HEX)
     var customAccent by mutableStateOf(false)
     var monetEnabled by mutableStateOf(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) // 莫奈动态取色，默认开启（Android 12 以下不支持）
@@ -1696,7 +1697,10 @@ class PaintViewModel : ViewModel() {
 
     @MainThread
     internal fun detachCanvasHost(host: CanvasViewHost) {
-        if (canvas.detach(host)) panelOcclusion.onChanged = null
+        if (canvas.detach(host)) {
+            panelOcclusion.onChanged = null
+            releaseInactiveCanvasBuffers()
+        }
     }
 
     /**
@@ -2388,6 +2392,8 @@ class PaintViewModel : ViewModel() {
 
     /** Injected by MainActivity; the engine needs it for file paths. */
     lateinit var appContext: android.content.Context
+
+    internal val deviceMemory by lazy { DeviceUtils.memoryProfile(appContext) }
 
     /**
      * 统一的偏好文件访问器 (MODE_PRIVATE)。

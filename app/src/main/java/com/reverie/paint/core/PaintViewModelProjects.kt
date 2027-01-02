@@ -2010,6 +2010,8 @@ private fun PaintViewModel.performGoHomeNow() {
     editingTextItemId = null
     show3DPosePanel = false
     currentPage = Page.HOME
+    // 从回放等已无 CanvasView 的页面退出，不会再收到画布解绑回调。
+    releaseInactiveCanvasBuffers()
     refreshProjects()
 }
 

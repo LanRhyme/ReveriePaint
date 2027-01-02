@@ -32,7 +32,9 @@ internal fun PaintViewModel.prepareInfiniteGrid(w: Int, h: Int, window: Infinite
     }
     val grid = window.grid
     val canReuse = !displayBufferInvalid && staged == null && !state.needsFullWrite.any { it }
-    state.beginStaging(DisplayTileGrid(w, h), AtomicReferenceArray(grid.tileCount), window)
+    state.beginStaging(
+        DisplayTileGrid(w, h), AtomicReferenceArray(grid.tileCount), window, constrained = deviceMemory.constrained,
+    )
     val next = checkNotNull(state.staging)
     if (canReuse && previous?.window != null) {
         for (i in 0 until grid.tileCount) {

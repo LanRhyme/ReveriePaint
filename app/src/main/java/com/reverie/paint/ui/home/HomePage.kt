@@ -618,31 +618,33 @@ fun HomePage(vm: PaintViewModel) {
             // None 仍会保留一帧退场内容。透明背景下必须立即移除旧页及它的悬浮栏。
             if (!Motion.enabled && tabIndex != selectedTab) return@AnimatedContent
             if (tabIndex == 0 && studioHomeVisible) {
-                StudioHomeContent(
-                    vm = vm,
-                    colors = colors,
-                    todayKey = todayKey,
-                    scene = holiday,
-                    backdropHazeState = if (hasCustomBg) backdropHazeState else null,
-                    selectedHeroPath = selectedHeroPath,
-                    onSelectHeroPath = { vm.updateHomeHeroProjectPath(it) },
-                    onOpenStats = {
-                        vm.settingsInitialSubPage = "STATISTICS"
-                        vm.homeSelectedTab = 2
-                    },
-                    onOpenAuthorSettings = {
-                        vm.settingsInitialSubPage = "AUTHOR"
-                        vm.homeSelectedTab = 2
-                    },
-                    onOpenBook3d = { artworks ->
-                        book3dAlbumName = ""
-                        book3dProjects = artworks
-                        showBook3d = true
-                    },
-                    onOpenAutoSaveHistory = {
-                        showAutoSaveHistoryDialog = true
-                    },
-                )
+                CompositionLocalProvider(LocalLightweightStudioCards provides vm.deviceMemory.constrained) {
+                    StudioHomeContent(
+                        vm = vm,
+                        colors = colors,
+                        todayKey = todayKey,
+                        scene = holiday,
+                        backdropHazeState = if (hasCustomBg) backdropHazeState else null,
+                        selectedHeroPath = selectedHeroPath,
+                        onSelectHeroPath = { vm.updateHomeHeroProjectPath(it) },
+                        onOpenStats = {
+                            vm.settingsInitialSubPage = "STATISTICS"
+                            vm.homeSelectedTab = 2
+                        },
+                        onOpenAuthorSettings = {
+                            vm.settingsInitialSubPage = "AUTHOR"
+                            vm.homeSelectedTab = 2
+                        },
+                        onOpenBook3d = { artworks ->
+                            book3dAlbumName = ""
+                            book3dProjects = artworks
+                            showBook3d = true
+                        },
+                        onOpenAutoSaveHistory = {
+                            showAutoSaveHistoryDialog = true
+                        },
+                    )
+                }
             } else if (tabIndex == 1 || (tabIndex == 0 && !studioHomeVisible)) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val density = LocalDensity.current

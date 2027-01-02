@@ -458,6 +458,8 @@ internal fun PaintViewModel.doRenderBody() {
     renderScheduled = false
     renderFollowUpPending = false
     renderDeferCount = 0
+    // 启动时加载笔刷、退出后迟到的渲染请求都不需要创建显示网格。
+    if (!currentPage.needsCanvasBuffers) return
     val rh = renderHandler
     val w = renderW
     val h = renderH
@@ -649,6 +651,22 @@ internal fun PaintViewModel.publishRenderWrittenRect(l: Int, t: Int, r: Int, b: 
 internal fun PaintViewModel.clearRenderWrittenRect() {
     hasWrittenRect = false
     renderDirtySnapshot = null
+}
+
+internal val Page.needsCanvasBuffers: Boolean
+    get() = this == Page.PAINTING || this == Page.REPLAY
+
+/** 退出动画仍可能读取最后一帧。等画布解绑再丢引用，切入回放或重建 Activity 时保留。 */
+internal fun PaintViewModel.releaseInactiveCanvasBuffers() {
+    if (currentPage.needsCanvasBuffers || canvasHost != null) return
+    val session = documentTasks
+    renderHandler?.post {
+        if (documentTasks !== session || currentPage.needsCanvasBuffers) return@post
+        clearDisplayTileGrid()
+        releaseFullCanvasBuffers()
+        displayBitmap = null
+        displayBufferInvalid = true
+    }
 }
 
 /** 瓦片网格发布后整图 front/back 缓冲用不上了: 丢掉引用 (不 recycle, HWUI 可能还持有)。 */

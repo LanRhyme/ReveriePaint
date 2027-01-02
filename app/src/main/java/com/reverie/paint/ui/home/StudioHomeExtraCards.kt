@@ -383,7 +383,6 @@ internal fun ColorInspirationCard(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -601,7 +600,6 @@ internal fun TopBrushesCard(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
@@ -720,7 +718,6 @@ internal fun CreationMilestonesCard(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 15.dp),
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),

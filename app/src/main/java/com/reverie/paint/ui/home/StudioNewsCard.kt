@@ -161,7 +161,6 @@ internal fun StudioNewsCard(
     StudioGlassSurface(
         colors = colors,
         hazeState = hazeState,
-        shape = PaintCornerShape(Theme.corners.panel),
         contentPadding = PaddingValues(16.dp),
         onClick = { onClickItem(items[currentIndex]) },
         modifier = modifier.fillMaxWidth(),

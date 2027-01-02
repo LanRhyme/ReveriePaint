@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.util.DisplayMetrics
 import android.view.WindowManager
+import com.reverie.paint.model.DeviceMemoryProfile
 import com.reverie.paint.model.HomeShaderPerfPolicy
 import kotlin.math.max
 import kotlin.math.min
@@ -76,24 +77,31 @@ object DeviceUtils {
         return isTabletMetrics(sw, layoutSize)
     }
 
-    /**
-     * Evaluates whether the device hardware is suited to enable the animated home backdrop by default.
-     */
-    fun isDeviceCapableForDefaultShader(context: Context): Boolean {
+    internal fun memoryProfile(context: Context): DeviceMemoryProfile {
+        val am = runCatching { context.getSystemService(ActivityManager::class.java) }.getOrNull()
+        val totalMb = runCatching {
+            val info = ActivityManager.MemoryInfo()
+            am?.getMemoryInfo(info)
+            info.totalMem / (1024L * 1024L)
+        }.getOrDefault(0L)
+        return DeviceMemoryProfile(totalMb, runCatching { am?.isLowRamDevice == true }.getOrDefault(false))
+    }
+
+    /** The power and display checks only apply to the animated home backdrop. */
+    fun isDeviceCapableForDefaultShader(
+        context: Context,
+        memory: DeviceMemoryProfile = memoryProfile(context),
+    ): Boolean {
+        if (memory.constrained) return false
         return try {
-            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            val memInfo = ActivityManager.MemoryInfo()
-            am?.getMemoryInfo(memInfo)
-            val totalMemMb = if (memInfo.totalMem > 0L) memInfo.totalMem / (1024L * 1024L) else 0L
-            val isLowRam = am?.isLowRamDevice == true
             val isPowerSave = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
             val cpuCores = Runtime.getRuntime().availableProcessors()
             val dm = context.resources.displayMetrics
             val maxEdge = max(dm.widthPixels, dm.heightPixels)
             HomeShaderPerfPolicy.isDeviceCapableForDefaultShader(
-                totalMemoryMb = totalMemMb,
+                totalMemoryMb = memory.totalMemoryMb,
                 cpuCores = cpuCores,
-                isLowRamDevice = isLowRam,
+                isLowRamDevice = memory.isLowRamDevice,
                 isPowerSaveMode = isPowerSave,
                 maxDisplayEdgePx = maxEdge,
                 sdkInt = Build.VERSION.SDK_INT,
