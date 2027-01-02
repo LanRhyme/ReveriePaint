@@ -2,6 +2,25 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.17.4] - 2027-01-02
+
+### Features
+- **Appearance** — Choose the new Layered style for clearer separation between cards and the background in light and dark themes
+- **Drawing Assist** — Assign shortcuts to toggle guide snapping or close the Drawing Assist panel without changing your guides
+
+### Bug Fixes
+- **Infinite canvas** — Vector drawing, trimming and erasing, Liquify, Contiguous Selection, Similar Color Selection and selection adjustments now work beyond the original canvas bounds
+- **Stroke endings** — Raster, mirrored and vector strokes now reach the pen lift point without cutting the tip short or extending it past the stroke
+- **Pen tablets** — Fixed duplicate cursors and drawing being limited to half the screen in landscape orientation
+- **Wacom Pro Pen 3** — The third side button no longer triggers the second button’s action and you can assign separate shortcuts to the button at the end of the pen
+- **Navigation and editing** — Fixed the Home navigation bar, undo slider and plug-in tabs jumping back after release
+- **Time-lapse playback** — Progress moves smoothly between frames, holding a control keeps playback running and loops include the last frame
+
+### Improvements
+- **Drawing performance** — Reduced stuttering while drawing on low-memory devices and lowered resource use on the Home screen
+- **Settings and tools** — Settings headings collapse as you scroll, search matches use an outline and fewer controls compete for attention in tool panels and export options
+- **Drop-down menus** — Menus expand from the control you used and fold back toward it, with a checkmark that stays on your current choice as you browse
+
 ## [v1.17.3] - 2027-01-02
 
 ### Features
