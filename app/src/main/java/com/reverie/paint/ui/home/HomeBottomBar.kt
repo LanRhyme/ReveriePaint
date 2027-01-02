@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -69,6 +70,14 @@ import top.reverienook.revo.ui.liquidLean
 import top.reverienook.revo.ui.pressGrow
 
 internal val HOME_DOCK_HEIGHT = 48.dp
+
+/** 松手时导航滑块会立即核对选中项，不能等下一次重组才把新的布尔值交给各个槽位。 */
+internal class HomeTabSelection(readTab: () -> Int) {
+    val current by derivedStateOf(readTab)
+    val home = derivedStateOf { current == 0 }
+    val gallery = derivedStateOf { current == 1 }
+    val settings = derivedStateOf { current == 2 }
+}
 
 /**
  * 外部投影（参考 dsh-Go `_GlassShadowPainter`）：
@@ -169,7 +178,7 @@ internal fun Modifier.homeLiquidGlassSurface(
 internal fun HomeBottomBar(
     colors: AppColors,
     vm: PaintViewModel,
-    selectedTab: Int,
+    selection: HomeTabSelection,
     showHomeTab: Boolean = true,
     blurDock: Boolean = true,
     modifier: Modifier = Modifier,
@@ -192,7 +201,7 @@ internal fun HomeBottomBar(
             horizontalArrangement = Arrangement.spacedBy(if (isCompactPhone) 8.dp else 10.dp),
         ) {
             HomeNavigation(
-                selectedTab = selectedTab,
+                selection = selection,
                 showHomeTab = showHomeTab,
                 compact = isCompactPhone,
                 blurDock = blurDock,
@@ -212,7 +221,7 @@ internal fun HomeBottomBar(
 /** 保留主页等宽槽和独立的新建按钮，拖动、形变、裁切及松手交给同一个 RevoUI 导航滑块。 */
 @Composable
 private fun HomeNavigation(
-    selectedTab: Int,
+    selection: HomeTabSelection,
     showHomeTab: Boolean,
     compact: Boolean,
     blurDock: Boolean,
@@ -237,14 +246,14 @@ private fun HomeNavigation(
     RevoTheme(if (blurDock) style else style.copy(blurEnabled = false)) {
         RevoNavigationBar(modifier.width(slot * count + 6.dp)) {
             if (showHomeTab) {
-                RevoNavigationBarItem(selectedTab == 0, { onSelectTab(0) }, home) {
+                RevoNavigationBarItem(selection.home, { onSelectTab(0) }, home) {
                     Icon(painterResource(R.drawable.ic_home), null, Modifier.size(iconSize))
                 }
             }
-            RevoNavigationBarItem(selectedTab == 1, { onSelectTab(1) }, gallery) {
+            RevoNavigationBarItem(selection.gallery, { onSelectTab(1) }, gallery) {
                 Icon(painterResource(R.drawable.ic_brush), null, Modifier.size(iconSize))
             }
-            RevoNavigationBarItem(selectedTab == 2, { onSelectTab(2) }, settings) {
+            RevoNavigationBarItem(selection.settings, { onSelectTab(2) }, settings) {
                 Icon(painterResource(R.drawable.ic_settings), null, Modifier.size(iconSize))
             }
         }

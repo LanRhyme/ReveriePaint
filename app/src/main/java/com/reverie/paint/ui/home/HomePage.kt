@@ -89,7 +89,10 @@ import top.reverienook.revo.ui.revoDialogSurface
 fun HomePage(vm: PaintViewModel) {
     val colors = Theme.current
     val studioHomeVisible = vm.studioHomeVisible
-    val selectedTab = if (!studioHomeVisible && vm.homeSelectedTab == 0) 1 else vm.homeSelectedTab
+    val tabSelection = remember(vm) {
+        HomeTabSelection { vm.currentHomeEntryMode().sanitizeSelectedTab(vm.homeSelectedTab) }
+    }
+    val selectedTab = tabSelection.current
     val context = LocalContext.current
     val hazeState = remember { HazeState() }
     val backdropHazeState = remember { HazeState() }
@@ -1534,7 +1537,7 @@ fun HomePage(vm: PaintViewModel) {
                     colors = colors,
                     vm = vm,
                     april = april,
-                    selectedTab = selectedTab,
+                    selection = tabSelection,
                     showHomeTab = studioHomeVisible,
                     blurDock = barBlur,
                 )
