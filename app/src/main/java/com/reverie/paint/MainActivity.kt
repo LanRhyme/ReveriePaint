@@ -24,7 +24,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
@@ -43,6 +42,8 @@ import com.reverie.paint.core.Page
 import com.reverie.paint.core.stylus.PenPostureHandler
 import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.stylus.XiaomiStylusAdapter
+import com.reverie.paint.core.tablet.GraphicsTabletManager
+import com.reverie.paint.ui.installTabletPointerResolver
 import com.reverie.paint.ui.components.transition.appPageTransition
 import com.reverie.paint.ui.create.CreatePage
 import com.reverie.paint.ui.dialog.UpdateDialog
@@ -271,6 +272,7 @@ class MainActivity : ComponentActivity() {
             // 管理页未挂载时由这里渲染, 保证任何页面都有可见反馈
             com.reverie.paint.ui.painting.plugin.PluginExternalInstallFeedback(vm)
         }
+        installTabletPointerResolver(vm)
         setupDragAndDrop()
     }
 
@@ -596,9 +598,15 @@ class MainActivity : ComponentActivity() {
                     false
                 }
             }
-            tabletMgr.isCanvasCursorActiveProvider = { winX, winY ->
+            tabletMgr.isCanvasCursorActiveProvider = GraphicsTabletManager.CanvasCursorQuery { winX, winY ->
                 vm.activeTouchView
-                    ?.showsOwnBrushCursorAtWindowPos(winX, winY) == true
+                    ?.showsOwnBrushCursorAtWindowPos(winX, winY, hoverLocation) == true
+            }
+            tabletMgr.onTabletHoverEnded = {
+                val tv = vm.activeTouchView
+                if (tv != null && tv.localIsHovering && !tv.localIsTouching) {
+                    tv.onDirectHover(0f, 0f, MotionEvent.ACTION_HOVER_EXIT)
+                }
             }
             tabletMgr.onActivityResume(this)
             val shouldImmerse = (vm.currentPage == Page.PAINTING)
@@ -615,9 +623,10 @@ class MainActivity : ComponentActivity() {
         if (vm != null) {
             val driver = vm.stylusDriver ?: vm.getOrCreateStylusDriver(this)
             driver.onActivityPause(this)
+            vm.tabletManager?.onActivityPause()
             vm.tabletManager?.canvasBoundsProvider = null
             vm.tabletManager?.isCanvasCursorActiveProvider = null
-            vm.tabletManager?.onActivityPause()
+            vm.tabletManager?.onTabletHoverEnded = null
         }
     }
 
@@ -635,6 +644,7 @@ class MainActivity : ComponentActivity() {
         super.onWindowFocusChanged(hasFocus)
         currentViewModel?.pluginInput?.focus(hasFocus)
         if (!hasFocus) {
+            currentViewModel?.tabletManager?.onFocusLost()
             currentViewModel?.volumeKeys?.reset()
             currentViewModel?.clearTemporaryToolHold()
         }
@@ -665,6 +675,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
+        currentViewModel?.tabletManager?.onWindowChanged()
         currentViewModel?.let { vm ->
             val shouldImmerse = (vm.currentPage == Page.PAINTING)
             applyImmersive(shouldImmerse, vm.extendToCutout)
@@ -696,11 +707,12 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val vm = currentViewModel
+        val tabletMgr = vm?.tabletManager
+        if (tabletMgr?.consumeDuplicate(ev) == true) return true
         // Some digitizers stop delivering stylus hover without HOVER_EXIT, even for taps over a panel.
         if (ev.actionMasked == MotionEvent.ACTION_DOWN && ev.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
             vm?.activeTouchView?.interruptPenHover()
         }
-        val tabletMgr = vm?.tabletManager
         val isSynthetic = tabletMgr?.isDispatchingSynthetic == true
         if (!isSynthetic && penPostureHandler?.invoke(ev) == true) {
             return true
@@ -722,6 +734,7 @@ class MainActivity : ComponentActivity() {
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
         val vm = currentViewModel
         val tabletMgr = vm?.tabletManager
+        if (tabletMgr?.consumeDuplicate(ev) == true) return true
         val decorView = window?.decorView
         val isSynthetic = tabletMgr?.isDispatchingSynthetic == true
         if (!isSynthetic && penPostureHandler?.invoke(ev) == true) {
@@ -871,14 +884,6 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
-    val stageHoverModifier = if (vm.tabletSystemPointerHidden) {
-        Modifier.pointerHoverIcon(
-            com.reverie.paint.ui.theme.systemNullPointerIcon(context),
-            overrideDescendants = true,
-        )
-    } else {
-        Modifier
-    }
     val baseDensity = androidx.compose.ui.platform.LocalDensity.current
     val scaleAnimSpec = Motion.spatial<Float>(300, visibilityThreshold = 0.0005f)
     val animatedAppUiScale = if (Motion.enabled) {
@@ -896,7 +901,7 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.ui.platform.LocalDensity provides appScaledDensity,
     ) {
-    com.reverie.paint.ui.components.transition.DistortionWaveStage(vm = vm, modifier = stageHoverModifier) {
+    com.reverie.paint.ui.components.transition.DistortionWaveStage(vm = vm) {
         val layoutDirection = LocalLayoutDirection.current
         val maxTravelPx = with(appScaledDensity) { 40.dp.roundToPx() }
         androidx.compose.animation.AnimatedContent(

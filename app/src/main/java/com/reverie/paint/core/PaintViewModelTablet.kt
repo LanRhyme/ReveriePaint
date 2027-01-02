@@ -32,6 +32,7 @@ internal fun PaintViewModel.updateTabletDriverMode(mode: String) {
 
 internal fun PaintViewModel.updateTabletRotationMode(mode: String) {
     tabletRotationMode = mode
+    tabletManager?.resetCursor()
     if (isAppContextReady()) {
         prefs.edit().putString("tabletRotationMode", mode).apply()
     }
@@ -39,16 +40,15 @@ internal fun PaintViewModel.updateTabletRotationMode(mode: String) {
 
 internal fun PaintViewModel.updateTabletMappingScope(scope: String) {
     tabletMappingScope = scope
+    tabletManager?.resetCursor()
     if (isAppContextReady()) {
         prefs.edit().putString("tabletMappingScope", scope).apply()
-    }
-    if (scope == "CANVAS_ONLY") {
-        tabletGlobalCursorVisible = false
     }
 }
 
 internal fun PaintViewModel.updateTabletAspectMode(mode: String) {
     tabletAspectMode = mode
+    tabletManager?.resetCursor()
     if (isAppContextReady()) {
         prefs.edit().putString("tabletAspectMode", mode).apply()
     }

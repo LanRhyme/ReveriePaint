@@ -1086,7 +1086,6 @@ class PaintViewModel : ViewModel() {
     var tabletStatusRevision by mutableIntStateOf(0)
     var tabletUsbStreaming by mutableStateOf(false)
     var tabletGlobalCursorVisible by mutableStateOf(false)
-    var tabletSystemPointerHidden by mutableStateOf(false)
     var tabletGlobalCursorX by mutableFloatStateOf(0f)
     var tabletGlobalCursorY by mutableFloatStateOf(0f)
     var tabletGlobalCursorEraser by mutableStateOf(false)

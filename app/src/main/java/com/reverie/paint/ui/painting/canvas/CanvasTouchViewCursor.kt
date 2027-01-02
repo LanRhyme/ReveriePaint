@@ -257,14 +257,13 @@ internal fun CanvasTouchView.isHoverOverUi(x: Float, y: Float): Boolean {
     return v.panelOcclusion.hitTest(x + v.panelOcclusion.canvasX, y + v.panelOcclusion.canvasY)
 }
 
-internal fun CanvasTouchView.showsOwnBrushCursorAtWindowPos(winX: Float, winY: Float): Boolean {
+internal fun CanvasTouchView.showsOwnBrushCursorAtWindowPos(winX: Float, winY: Float, loc: IntArray): Boolean {
     if (!isAttachedToWindow || width <= 0 || height <= 0) return false
     val v = vm ?: return false
     if (v.cursorStyleMode == 4) return false
     val t = effTool()
     val hasBrushCursor = t == Tool.BRUSH || t == Tool.ERASER || t == Tool.SMUDGE || t == Tool.LIQUIFY
     if (!hasBrushCursor) return false
-    val loc = IntArray(2)
     getLocationInWindow(loc)
     val lx = winX - loc[0]
     val ly = winY - loc[1]

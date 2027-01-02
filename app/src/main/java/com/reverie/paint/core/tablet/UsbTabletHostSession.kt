@@ -35,6 +35,7 @@ import com.reverie.paint.model.UcLogicDeviceBounds
 internal class UsbTabletHostSession(
     context: Context,
     private val onStateChanged: () -> Unit,
+    private val onTabletAttached: () -> Unit,
     private val onPermissionResolved: (Boolean) -> Unit,
     private val onFrame: (MutableTabletHidFrame) -> Unit,
 ) {
@@ -71,6 +72,7 @@ internal class UsbTabletHostSession(
         private set
 
     private var activeDevice: UsbDevice? = null
+    @Volatile
     private var connection: UsbDeviceConnection? = null
     private var claimedInterface: UsbInterface? = null
     private var readerThread: Thread? = null
@@ -129,7 +131,9 @@ internal class UsbTabletHostSession(
                     onPermissionResolved(granted)
                 }
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
-                    onStateChanged()
+                    if (usbDeviceExtra(intent)?.let(TabletDeviceDetector::isHidTabletUsbDevice) == true) {
+                        onTabletAttached()
+                    }
                 }
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> {
                     val dev = usbDeviceExtra(intent)
@@ -359,13 +363,14 @@ internal class UsbTabletHostSession(
         var undecodedPackets = 0
         var loggedRawSamples = 0
 
-        while (running) {
+        // A previous reader can still be returning from bulkTransfer after a fast reconnect.
+        while (running && connection === conn) {
             val read = try {
                 conn.bulkTransfer(endpoint, buf, pktSize, 40)
             } catch (_: Throwable) {
                 -1
             }
-            if (!running) break
+            if (!running || connection !== conn) break
             if (read < 0) {
                 // 超时 (-1) 在无笔靠近时属正常空闲; 仅在设备拔出导致连续报错时检查
                 consecutiveErrors++
@@ -392,7 +397,7 @@ internal class UsbTabletHostSession(
             if (decoded) {
                 decodedFrames++
                 undecodedPackets = 0
-                enqueueFrame(scratch)
+                enqueueFrame(conn, scratch)
             } else {
                 undecodedPackets++
                 if (loggedRawSamples < 3) {
@@ -402,17 +407,21 @@ internal class UsbTabletHostSession(
                 }
                 if (undecodedPackets >= UNDECODED_WATCHDOG_LIMIT && decodedFrames == 0L) {
                     Log.w(TAG, "Stopping USB session after $undecodedPackets undecoded packets with 0 decoded frames")
-                    lastStatusDetail = "unsupported_report_format"
-                    running = false
-                    mainHandler.post { stop() }
+                    mainHandler.post {
+                        if (connection === conn) {
+                            lastStatusDetail = "unsupported_report_format"
+                            stop()
+                        }
+                    }
                     break
                 }
             }
         }
     }
 
-    private fun enqueueFrame(src: MutableTabletHidFrame) {
+    private fun enqueueFrame(conn: UsbDeviceConnection, src: MutableTabletHidFrame) {
         val shouldPost = synchronized(ringLock) {
+            if (connection !== conn) return
             if (ringCount >= RING_SIZE) {
                 // 满队列时丢弃最老的纯移动悬停帧, 保留最新点位
                 ringHead = (ringHead + 1) % RING_SIZE

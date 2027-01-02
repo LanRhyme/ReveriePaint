@@ -12,6 +12,8 @@ import android.hardware.usb.UsbManager
 import android.os.Build
 import android.view.InputDevice
 import android.view.MotionEvent
+import com.reverie.paint.model.TabletInputNode
+import com.reverie.paint.model.TabletInputs
 import com.reverie.paint.model.TabletVendorFamily
 import com.reverie.paint.model.TabletVendorRegistry
 
@@ -22,7 +24,7 @@ internal data class ConnectedTabletSnapshot(
     val vendorId: Int?,
     val productId: Int?,
     val vendorFamily: TabletVendorFamily,
-    val inputDeviceId: Int?,
+    val inputs: TabletInputs,
     val aspectRatio: Float,
     val motionMinX: Float,
     val motionMaxX: Float,
@@ -31,8 +33,8 @@ internal data class ConnectedTabletSnapshot(
     val usbDevice: UsbDevice?,
     val hasUsbPermission: Boolean,
 ) {
-    val isMotionEventSource: Boolean get() = inputDeviceId != null
-    val hasMotionBounds: Boolean get() = motionMaxX > motionMinX && motionMaxY > motionMinY
+    val inputDeviceId: Int? get() = inputs.primary?.id
+    val isMotionEventSource: Boolean get() = inputs.primary != null
 }
 
 internal object TabletDeviceDetector {
@@ -47,20 +49,24 @@ internal object TabletDeviceDetector {
         return externalTabletKeywords.any { lower.contains(it) }
     }
 
-    fun isExternalTabletInputDevice(dev: InputDevice): Boolean {
-        if (dev.isVirtual) return false
-        val isExternal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) dev.isExternal else false
-        val sources = dev.sources
-        val hasStylus = (sources and InputDevice.SOURCE_STYLUS) == InputDevice.SOURCE_STYLUS ||
-            (sources and InputDevice.SOURCE_BLUETOOTH_STYLUS) == InputDevice.SOURCE_BLUETOOTH_STYLUS
-        if (!hasStylus) return false
-        if (dev.getMotionRange(MotionEvent.AXIS_X) == null || dev.getMotionRange(MotionEvent.AXIS_Y) == null) {
-            return false
+    private fun inputNode(dev: InputDevice, usb: UsbDevice?): TabletInputNode? {
+        if (dev.id <= 0 || dev.isVirtual) return null
+        val pen = dev.supportsSource(InputDevice.SOURCE_STYLUS) ||
+            dev.supportsSource(InputDevice.SOURCE_BLUETOOTH_STYLUS)
+        val mouse = dev.supportsSource(InputDevice.SOURCE_MOUSE)
+        if (!pen && !mouse) return null
+        val paired = usb != null && dev.vendorId > 0 &&
+            dev.vendorId == usb.vendorId && dev.productId == usb.productId
+        val external = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            dev.isExternal
+        } else {
+            isLikelyExternalTabletName(dev.name)
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            return isExternal || (dev.vendorId > 0 && TabletVendorRegistry.isKnownTabletVendor(dev.vendorId))
-        }
-        return isLikelyExternalTabletName(dev.name)
+        if (!paired && !external) return null
+        if (!pen && !paired && !TabletVendorRegistry.isKnownTabletVendor(dev.vendorId)) return null
+        val absolute = dev.getMotionRange(MotionEvent.AXIS_X) != null &&
+            dev.getMotionRange(MotionEvent.AXIS_Y) != null
+        return TabletInputNode(dev.id, dev.vendorId, dev.productId, pen, mouse, absolute)
     }
 
     fun isHidTabletUsbDevice(device: UsbDevice): Boolean {
@@ -102,21 +108,6 @@ internal object TabletDeviceDetector {
             null
         }
 
-        var matchedInput: InputDevice? = null
-        if (inputManager != null) {
-            for (id in inputManager.inputDeviceIds) {
-                val dev = try {
-                    inputManager.getInputDevice(id)
-                } catch (_: Throwable) {
-                    null
-                } ?: continue
-                if (isExternalTabletInputDevice(dev)) {
-                    matchedInput = dev
-                    break
-                }
-            }
-        }
-
         var matchedUsb: UsbDevice? = null
         var hasUsbPermission = false
         if (usbManager != null) {
@@ -135,6 +126,16 @@ internal object TabletDeviceDetector {
             }
         }
 
+        val nodes = ArrayList<TabletInputNode>()
+        if (inputManager != null) {
+            for (id in inputManager.inputDeviceIds) {
+                val dev = runCatching { inputManager.getInputDevice(id) }.getOrNull() ?: continue
+                val node = inputNode(dev, matchedUsb) ?: continue
+                nodes.add(node)
+            }
+        }
+        val inputs = TabletInputs(nodes, matchedUsb?.vendorId ?: 0, matchedUsb?.productId ?: 0)
+        val matchedInput = inputs.primary?.let { runCatching { inputManager?.getInputDevice(it.id) }.getOrNull() }
         val vendorId = matchedUsb?.vendorId ?: matchedInput?.vendorId?.takeIf { it > 0 }
         val productId = matchedUsb?.productId ?: matchedInput?.productId?.takeIf { it > 0 }
         val usbName = matchedUsb?.let {
@@ -171,7 +172,7 @@ internal object TabletDeviceDetector {
             vendorId = vendorId,
             productId = productId,
             vendorFamily = family,
-            inputDeviceId = matchedInput?.id,
+            inputs = inputs,
             aspectRatio = aspect,
             motionMinX = minX,
             motionMaxX = maxX,
@@ -182,17 +183,6 @@ internal object TabletDeviceDetector {
         )
     }
 
-    /** 热路径快速判定某 MotionEvent 是否来自外接数位板。 */
-    fun isExternalTabletEvent(event: MotionEvent, cachedDeviceId: Int?): Boolean {
-        val devId = event.deviceId
-        if (devId <= 0) return false
-        if (cachedDeviceId != null) {
-            return devId == cachedDeviceId
-        }
-        val dev = event.device ?: return false
-        return isExternalTabletInputDevice(dev)
-    }
-
     fun collectDiagnosticsSummary(context: Context): String {
         val sb = StringBuilder()
         val snap = inspect(context)
@@ -200,7 +190,8 @@ internal object TabletDeviceDetector {
         sb.append("vid=${snap.vendorId?.let { "0x%04X".format(it) } ?: "null"}, ")
         sb.append("pid=${snap.productId?.let { "0x%04X".format(it) } ?: "null"}, ")
         sb.append("family=${snap.vendorFamily}, inputId=${snap.inputDeviceId}, ")
-        sb.append("hasMotionBounds=${snap.hasMotionBounds}, hasUsbPerm=${snap.hasUsbPermission}\n")
+        sb.append("x=${snap.motionMinX}..${snap.motionMaxX}, y=${snap.motionMinY}..${snap.motionMaxY}, ")
+        sb.append("hasUsbPerm=${snap.hasUsbPermission}\n")
 
         val inputManager = try {
             context.getSystemService(Context.INPUT_SERVICE) as? InputManager

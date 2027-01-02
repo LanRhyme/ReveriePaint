@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -30,6 +29,7 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.collab.CollabStatusButton
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.systemHoverIcon
 import com.reverie.paint.ui.theme.PaintCornerShape
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -82,14 +82,7 @@ fun TopBar(
         .then(sizeModifier)
         // 顶栏真实屏幕边界 (root 坐标) 回写 ViewModel, 供 CanvasTouchView 做前缓冲的 UI 避让
         .then(if (embedded) Modifier else Modifier.reportUiSlot(vm, UiPanelSlot.TOP_BAR))
-        .pointerHoverIcon(
-            if (vm.tabletSystemPointerHidden) {
-                com.reverie.paint.ui.theme.systemNullPointerIcon(context)
-            } else {
-                com.reverie.paint.ui.theme.systemDefaultPointerIcon(context)
-            },
-            overrideDescendants = true,
-        )
+        .systemHoverIcon(context)
         .clip(shape)
         .then(
             if (vm.blurBackground && hazeState != null) {
